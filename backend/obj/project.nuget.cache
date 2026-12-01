@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "iY+Q6hx2LPQ=",
+  "success": true,
+  "projectFilePath": "/home/eymen/gits/tubitak/backend/backend.csproj",
+  "expectedPackageFiles": [
+    "/home/eymen/.nuget/packages/microsoft.aspnetcore.openapi/10.0.14/microsoft.aspnetcore.openapi.10.0.14.nupkg.sha512",
+    "/home/eymen/.nuget/packages/microsoft.openapi/2.12.2/microsoft.openapi.2.12.2.nupkg.sha512",
+    "/home/eymen/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.14/microsoft.aspnetcore.app.ref.10.0.14.nupkg.sha512"
+  ],
+  "logs": []
+}
