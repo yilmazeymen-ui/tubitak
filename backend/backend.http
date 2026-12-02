@@ -1,14 +1,101 @@
 @backend_HostAddress = http://localhost:5240
+@userToken = <USER_JWT_TOKEN>
+@adminToken = <ADMIN_JWT_TOKEN>
 
 GET {{backend_HostAddress}}/health/db
 Accept: application/json
 
-###
+### 81 İl Listesi
 
-GET {{backend_HostAddress}}/api/places
+GET {{backend_HostAddress}}/api/cities
 Accept: application/json
 
-###
+### Yalnızca Onaylı Mekanı Olan İller
+
+GET {{backend_HostAddress}}/api/cities?onlyWithPlaces=true
+Accept: application/json
+
+### Onaylı Mekanlar (Tümü veya İl Filtreli)
+
+GET {{backend_HostAddress}}/api/places?cityId=17
+Accept: application/json
+
+### Tek Mekan Detayı
 
 GET {{backend_HostAddress}}/api/places/truva_ati
 Accept: application/json
+
+### Kullanıcı Kaydı
+
+POST {{backend_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "kullanici@example.com",
+  "displayName": "Ahmet Yılmaz",
+  "password": "UserPass123!"
+}
+
+### Kullanıcı / Admin Girişi
+
+POST {{backend_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "kullanici@example.com",
+  "password": "UserPass123!"
+}
+
+### Yeni Mekan Önerisi Gönder (Anonim Seçeneği ile)
+
+POST {{backend_HostAddress}}/api/submissions
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "cityId": 34,
+  "name": "Galata Kulesi",
+  "subtitle": "Beyoğlu • Tarihî Gözetleme Kulesi",
+  "category": "monument",
+  "era": "ottoman",
+  "yearLabel": "1348",
+  "latitude": 41.0256,
+  "longitude": 28.9741,
+  "symbolType": "castle",
+  "summary": "İstanbul silüetinin en bilinen tarihî simgelerinden biri.",
+  "history": "1348 yılında Cenevizliler tarafından inşa edilmiştir.",
+  "culturalNote": "Haliç ve Boğaz'a hâkim panoramik manzarası ile ünlüdür.",
+  "address": "Bereketzade Mah., Galata Kulesi Sk., Beyoğlu / İstanbul",
+  "isAnonymous": true,
+  "sources": [
+    "İstanbul İl Kültür ve Turizm Müdürlüğü"
+  ]
+}
+
+### Kendi Gönderimlerim
+
+GET {{backend_HostAddress}}/api/submissions/mine
+Authorization: Bearer {{userToken}}
+
+### Admin: Onay Bekleyen Kayıtlar (Gerçek Gönderen Bilgisi Dahil)
+
+GET {{backend_HostAddress}}/api/admin/submissions?status=Pending
+Authorization: Bearer {{adminToken}}
+
+### Admin: Kaydı Onayla
+
+POST {{backend_HostAddress}}/api/admin/submissions/PLACE_ID/approve
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{}
+
+### Admin: Kaydı Reddet
+
+POST {{backend_HostAddress}}/api/admin/submissions/PLACE_ID/reject
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "reason": "Tarihçe bilgisi ve kaynak belirtilmemiş."
+}

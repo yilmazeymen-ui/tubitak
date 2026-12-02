@@ -5,6 +5,8 @@ namespace backend.Data;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<City> Cities => Set<City>();
+    public DbSet<User> Users => Set<User>();
     public DbSet<HistoricalPlace> HistoricalPlaces => Set<HistoricalPlace>();
     public DbSet<PlacePhoto> PlacePhotos => Set<PlacePhoto>();
     public DbSet<PlaceSource> PlaceSources => Set<PlaceSource>();

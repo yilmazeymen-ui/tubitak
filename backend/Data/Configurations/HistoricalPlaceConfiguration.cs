@@ -21,9 +21,6 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
             .HasColumnName("stop_number")
             .IsRequired();
 
-        builder.HasIndex(p => p.StopNumber)
-            .IsUnique();
-
         builder.Property(p => p.Name)
             .HasColumnName("name")
             .HasMaxLength(200)
@@ -87,10 +84,68 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
             .HasMaxLength(500)
             .IsRequired();
 
+        builder.Property(p => p.CityId)
+            .HasColumnName("city_id")
+            .IsRequired();
+
+        builder.Property(p => p.Status)
+            .HasColumnName("status")
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired();
+
+        builder.Property(p => p.IsAnonymous)
+            .HasColumnName("is_anonymous")
+            .IsRequired();
+
+        builder.Property(p => p.SubmittedByUserId)
+            .HasColumnName("submitted_by_user_id");
+
+        builder.Property(p => p.ReviewedByUserId)
+            .HasColumnName("reviewed_by_user_id");
+
+        builder.Property(p => p.CreatedAtUtc)
+            .HasColumnName("created_at_utc")
+            .IsRequired();
+
+        builder.Property(p => p.UpdatedAtUtc)
+            .HasColumnName("updated_at_utc");
+
+        builder.Property(p => p.ReviewedAtUtc)
+            .HasColumnName("reviewed_at_utc");
+
+        builder.Property(p => p.RejectionReason)
+            .HasColumnName("rejection_reason")
+            .HasMaxLength(1000);
+
+        builder.HasOne(p => p.City)
+            .WithMany(c => c.Places)
+            .HasForeignKey(p => p.CityId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(p => p.SubmittedByUser)
+            .WithMany(u => u.SubmittedPlaces)
+            .HasForeignKey(p => p.SubmittedByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(p => p.ReviewedByUser)
+            .WithMany(u => u.ReviewedPlaces)
+            .HasForeignKey(p => p.ReviewedByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(p => new { p.CityId, p.Status });
+        builder.HasIndex(p => new { p.Status, p.CreatedAtUtc });
+
+        var seedCreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
         builder.HasData(
             new HistoricalPlace
             {
                 Id = "truva_ati",
+                CityId = 17,
+                Status = ModerationStatus.Approved,
+                IsAnonymous = false,
+                CreatedAtUtc = seedCreatedAt,
                 StopNumber = 1,
                 Name = "Truva Atı",
                 Subtitle = "Kordon Boyu • Antik Miras Simgesi",
@@ -109,6 +164,10 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
             new HistoricalPlace
             {
                 Id = "saat_kulesi",
+                CityId = 17,
+                Status = ModerationStatus.Approved,
+                IsAnonymous = false,
+                CreatedAtUtc = seedCreatedAt,
                 StopNumber = 2,
                 Name = "Çanakkale Saat Kulesi",
                 Subtitle = "İskele Meydanı • Osmanlı Kent Anıtı",
@@ -127,6 +186,10 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
             new HistoricalPlace
             {
                 Id = "yali_camii",
+                CityId = 17,
+                Status = ModerationStatus.Approved,
+                IsAnonymous = false,
+                CreatedAtUtc = seedCreatedAt,
                 StopNumber = 3,
                 Name = "Yalı Camii",
                 Subtitle = "Tarihî Merkez • Osmanlı Camii Mimarisi",
@@ -145,6 +208,10 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
             new HistoricalPlace
             {
                 Id = "aynali_carsi",
+                CityId = 17,
+                Status = ModerationStatus.Approved,
+                IsAnonymous = false,
+                CreatedAtUtc = seedCreatedAt,
                 StopNumber = 4,
                 Name = "Aynalı Çarşı",
                 Subtitle = "Tarihî Bedesten • Türkülerin Çarşısı",
@@ -163,6 +230,10 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
             new HistoricalPlace
             {
                 Id = "cimenlik_kalesi",
+                CityId = 17,
+                Status = ModerationStatus.Approved,
+                IsAnonymous = false,
+                CreatedAtUtc = seedCreatedAt,
                 StopNumber = 5,
                 Name = "Çimenlik Kalesi",
                 Subtitle = "Kale-i Sultaniye • Boğaz Savunma Kalesi",

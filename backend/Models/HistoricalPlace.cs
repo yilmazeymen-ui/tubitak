@@ -18,6 +18,20 @@ public class HistoricalPlace
     public string CulturalNote { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
 
+    public int CityId { get; set; }
+    public City City { get; set; } = null!;
+
+    public ModerationStatus Status { get; set; } = ModerationStatus.Pending;
+    public bool IsAnonymous { get; set; }
+    public Guid? SubmittedByUserId { get; set; }
+    public User? SubmittedByUser { get; set; }
+    public Guid? ReviewedByUserId { get; set; }
+    public User? ReviewedByUser { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? UpdatedAtUtc { get; set; }
+    public DateTime? ReviewedAtUtc { get; set; }
+    public string? RejectionReason { get; set; }
+
     public ICollection<PlacePhoto> Photos { get; set; } = [];
     public ICollection<PlaceSource> Sources { get; set; } = [];
 }

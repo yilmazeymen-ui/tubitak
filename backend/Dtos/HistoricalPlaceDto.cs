@@ -24,7 +24,12 @@ public record HistoricalPlaceDto(
     string History,
     string CulturalNote,
     string Address,
-    IReadOnlyList<string> Sources
+    IReadOnlyList<string> Sources,
+    int CityId,
+    string CityName,
+    string CitySlug,
+    bool IsAnonymous,
+    string? ContributorName
 )
 {
     public static HistoricalPlaceDto FromEntity(HistoricalPlace place) =>
@@ -51,6 +56,13 @@ public record HistoricalPlaceDto(
             Sources: place.Sources
                 .OrderBy(source => source.SortOrder)
                 .Select(source => source.Name)
-                .ToList()
+                .ToList(),
+            CityId: place.CityId,
+            CityName: place.City?.Name ?? string.Empty,
+            CitySlug: place.City?.Slug ?? string.Empty,
+            IsAnonymous: place.IsAnonymous,
+            ContributorName: place.SubmittedByUserId is null
+                ? null
+                : (place.IsAnonymous ? "Anonim" : place.SubmittedByUser?.DisplayName)
         );
 }

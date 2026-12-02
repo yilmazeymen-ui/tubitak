@@ -1,11 +1,16 @@
+using System.Text;
 using backend.Data;
-using backend.Dtos;
+using backend.Endpoints;
+using backend.Models;
+using backend.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
 builder.Services.AddCors(options =>
@@ -29,9 +34,47 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySQL(connectionString, mysqlOptions =>
         mysqlOptions.EnableRetryOnFailure()));
 
+builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddSingleton<JwtTokenService>();
+builder.Services.AddSingleton<LocalPhotoStorageService>();
+
+var jwtSecretKey = builder.Configuration["Jwt:SecretKey"];
+var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "tubitak-backend";
+var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "tubitak-clients";
+
+if (!EF.IsDesignTime && (string.IsNullOrWhiteSpace(jwtSecretKey) || jwtSecretKey.Length < 32))
+{
+    throw new InvalidOperationException(
+        "JWT secret key 'Jwt:SecretKey' is not configured or shorter than 32 characters. " +
+        "Set it via User Secrets (dotnet user-secrets set \"Jwt:SecretKey\" \"...\") " +
+        "or the Jwt__SecretKey environment variable.");
+}
+
+var effectiveKey = !string.IsNullOrWhiteSpace(jwtSecretKey) && jwtSecretKey.Length >= 32
+    ? jwtSecretKey
+    : new string('0', 32);
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtIssuer,
+            ValidAudience = jwtAudience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(effectiveKey)),
+            ClockSkew = TimeSpan.FromMinutes(1)
+        };
+    });
+
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -43,6 +86,22 @@ else
 
 app.UseCors("FrontendPolicy");
 
+var uploadsRoot = Path.Combine(
+    string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
+        ? Path.Combine(app.Environment.ContentRootPath, "wwwroot")
+        : app.Environment.WebRootPath,
+    "uploads");
+Directory.CreateDirectory(uploadsRoot);
+
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsRoot),
+    RequestPath = "/uploads"
+});
+
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapGet("/health/db", async (AppDbContext dbContext, CancellationToken cancellationToken) =>
 {
     var canConnect = await dbContext.Database.CanConnectAsync(cancellationToken);
@@ -52,32 +111,15 @@ app.MapGet("/health/db", async (AppDbContext dbContext, CancellationToken cancel
 })
 .WithName("GetDatabaseHealth");
 
-app.MapGet("/api/places", async (AppDbContext dbContext, CancellationToken cancellationToken) =>
+app.MapAuthEndpoints();
+app.MapCityEndpoints();
+app.MapPlaceEndpoints();
+app.MapSubmissionEndpoints();
+app.MapAdminEndpoints();
+
+if (!EF.IsDesignTime)
 {
-    var places = await dbContext.HistoricalPlaces
-        .AsNoTracking()
-        .Include(p => p.Photos)
-        .Include(p => p.Sources)
-        .OrderBy(p => p.StopNumber)
-        .ToListAsync(cancellationToken);
-
-    var dtos = places.Select(HistoricalPlaceDto.FromEntity).ToList();
-    return Results.Ok(dtos);
-})
-.WithName("GetHistoricalPlaces");
-
-app.MapGet("/api/places/{id}", async (string id, AppDbContext dbContext, CancellationToken cancellationToken) =>
-{
-    var place = await dbContext.HistoricalPlaces
-        .AsNoTracking()
-        .Include(p => p.Photos)
-        .Include(p => p.Sources)
-        .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-
-    return place is null
-        ? Results.NotFound(new { message = $"Historical place '{id}' was not found." })
-        : Results.Ok(HistoricalPlaceDto.FromEntity(place));
-})
-.WithName("GetHistoricalPlaceById");
+    await AdminSeeder.SeedAsync(app.Services, app.Configuration, app.Logger);
+}
 
 app.Run();
