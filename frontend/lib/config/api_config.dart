@@ -1,11 +1,10 @@
-import 'package:flutter/foundation.dart';
-
 /// Backend API temel URL yapılandırması.
 ///
 /// Çalıştırırken `--dart-define=API_BASE_URL=http://<ip>:5240` ile değiştirilebilir.
 class ApiConfig {
   const ApiConfig._();
 
+  static const String _defaultBaseUrl = 'https://api.adimadimcanakkale.com.tr';
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
 
   static String get baseUrl {
@@ -15,10 +14,6 @@ class ApiConfig {
           : _envBaseUrl;
     }
 
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:5240';
-    }
-
-    return 'http://localhost:5240';
+    return _defaultBaseUrl;
   }
 }
