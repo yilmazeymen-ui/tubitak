@@ -1,13 +1,16 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../theme/app_theme.dart';
 
 enum PlaceCategory {
-  monument('Anıt & Simge', AppColors.troyCrimson),
-  clockTower('Saat Kulesi', AppColors.antiqueGold),
-  mosque('Camii', AppColors.oliveGreen),
-  bazaar('Çarşı & Kültür', AppColors.bronze),
+  monument('Anıt & Simge', AppColors.primaryBlue),
+  clockTower('Saat Kulesi', AppColors.deepBlue),
+  mosque('Camii', AppColors.oceanTeal),
+  bazaar('Çarşı & Kültür', AppColors.indigo),
   castle('Kale & Müze', AppColors.navy);
 
   const PlaceCategory(this.label, this.color);
@@ -41,11 +44,15 @@ enum HistoricalEra {
 }
 
 enum PlaceSymbolType {
-  trojanHorse,
-  clockTower,
-  mosque,
-  bazaar,
-  castle;
+  trojanHorse('Truva Atı'),
+  clockTower('Saat Kulesi'),
+  mosque('Camii'),
+  bazaar('Çarşı'),
+  castle('Kale');
+
+  const PlaceSymbolType(this.label);
+
+  final String label;
 
   static PlaceSymbolType fromJson(String value) {
     return PlaceSymbolType.values.firstWhere(
@@ -68,8 +75,41 @@ class PlacePhoto {
     );
   }
 
+  factory PlacePhoto.fromBytes({
+    required Uint8List bytes,
+    required String caption,
+    String mimeType = 'image/jpeg',
+  }) {
+    final encoded = base64Encode(bytes);
+    return PlacePhoto(
+      assetPath: 'data:$mimeType;base64,$encoded',
+      caption: caption,
+    );
+  }
+
   final String assetPath;
   final String caption;
+
+  bool get isDataUri => assetPath.startsWith('data:image/');
+
+  bool get isNetworkImage =>
+      assetPath.startsWith('http://') || assetPath.startsWith('https://');
+
+  Uint8List? decodeDataUri() {
+    if (!isDataUri) return null;
+    final commaIdx = assetPath.indexOf(',');
+    if (commaIdx == -1 || commaIdx + 1 >= assetPath.length) return null;
+    try {
+      return base64Decode(assetPath.substring(commaIdx + 1));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic> toJson() => {
+        'assetPath': assetPath,
+        'caption': caption,
+      };
 }
 
 class HistoricalPlace {
@@ -90,9 +130,13 @@ class HistoricalPlace {
     required this.culturalNote,
     required this.address,
     required this.sources,
+    this.isLocalCustom = false,
   });
 
-  factory HistoricalPlace.fromJson(Map<String, dynamic> json) {
+  factory HistoricalPlace.fromJson(
+    Map<String, dynamic> json, {
+    bool? isLocalCustom,
+  }) {
     final photosJson = json['photos'] as List<dynamic>? ?? const [];
     final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
 
@@ -100,7 +144,7 @@ class HistoricalPlace {
       id: json['id'] as String,
       stopNumber: (json['stopNumber'] as num).toInt(),
       name: json['name'] as String,
-      subtitle: json['subtitle'] as String,
+      subtitle: json['subtitle'] as String? ?? '',
       category: PlaceCategory.fromJson(json['category'] as String? ?? ''),
       era: HistoricalEra.fromJson(json['era'] as String? ?? ''),
       yearLabel: json['yearLabel'] as String? ?? '',
@@ -118,6 +162,8 @@ class HistoricalPlace {
       culturalNote: json['culturalNote'] as String? ?? '',
       address: json['address'] as String? ?? '',
       sources: sourcesJson.map((item) => item.toString()).toList(),
+      isLocalCustom:
+          isLocalCustom ?? (json['isLocalCustom'] as bool? ?? false),
     );
   }
 
@@ -137,4 +183,28 @@ class HistoricalPlace {
   final String culturalNote;
   final String address;
   final List<String> sources;
+
+  /// Kullanıcı tarafından haritada "Konum Ekle" ile yerel olarak eklenen durak.
+  final bool isLocalCustom;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'stopNumber': stopNumber,
+        'name': name,
+        'subtitle': subtitle,
+        'category': category.name,
+        'era': era.name,
+        'yearLabel': yearLabel,
+        'latitude': coordinates.latitude,
+        'longitude': coordinates.longitude,
+        'symbolType': symbolType.name,
+        'imageFolder': imageFolder,
+        'photos': photos.map((p) => p.toJson()).toList(),
+        'summary': summary,
+        'history': history,
+        'culturalNote': culturalNote,
+        'address': address,
+        'sources': sources,
+        'isLocalCustom': isLocalCustom,
+      };
 }

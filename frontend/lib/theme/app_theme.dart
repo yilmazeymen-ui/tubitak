@@ -1,45 +1,81 @@
 import 'package:flutter/material.dart';
 
+/// flutter.dev esinli modern mavi tonları ve ferah beyaz renk paleti.
 class AppColors {
-  static const Color navy = Color(0xFF16324F);
-  static const Color deepSea = Color(0xFF0F2439);
-  static const Color troyCrimson = Color(0xFFB83B2A);
-  static const Color antiqueGold = Color(0xFFC8922E);
-  static const Color oliveGreen = Color(0xFF2E6F5E);
-  static const Color bronze = Color(0xFF7B4F2B);
-  static const Color parchment = Color(0xFFF7F3EC);
-  static const Color cardSurface = Color(0xFFFFFDF9);
-  static const Color ink = Color(0xFF1E293B);
-  static const Color mutedInk = Color(0xFF526071);
-  static const Color border = Color(0xFFE3DACB);
+  static const Color primaryBlue = Color(0xFF027DFD); // Flutter vivid blue
+  static const Color deepBlue = Color(0xFF0553B1); // Flutter royal blue
+  static const Color navy = Color(0xFF042B59); // Flutter deep navy
+  static const Color deepSea = Color(0xFF041E42);
+  static const Color skyBlue = Color(0xFF13B9FD); // Flutter sky accent
+  static const Color softSky = Color(0xFFEAF4FF); // Light blue tint
+  static const Color iceSurface = Color(0xFFF5F9FF); // Clean subtle surface
+  static const Color white = Color(0xFFFFFFFF);
+  static const Color cardSurface = Color(0xFFFFFFFF);
+  static const Color ink = Color(0xFF0F1F38);
+  static const Color mutedInk = Color(0xFF4A607A);
+  static const Color border = Color(0xFFD6E5F7);
+
+  // Harita kategorileri için uyumlu mavi/camgöbeği tonları
+  static const Color cobalt = Color(0xFF1D4ED8);
+  static const Color oceanTeal = Color(0xFF0284C7);
+  static const Color indigo = Color(0xFF3B5BDB);
+  static const Color errorRed = Color(0xFFD93025);
 }
 
 class AppTheme {
   static ThemeData get lightTheme {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.navy,
-      primary: AppColors.navy,
-      secondary: AppColors.troyCrimson,
-      tertiary: AppColors.antiqueGold,
-      surface: AppColors.cardSurface,
+      seedColor: AppColors.primaryBlue,
+      primary: AppColors.primaryBlue,
+      secondary: AppColors.deepBlue,
+      tertiary: AppColors.skyBlue,
+      surface: AppColors.white,
     );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: AppColors.parchment,
+      scaffoldBackgroundColor: AppColors.white,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.primaryBlue,
+          foregroundColor: AppColors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          textStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.deepBlue,
+          side: const BorderSide(color: AppColors.primaryBlue, width: 1.4),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          textStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+      ),
       cardTheme: CardThemeData(
         color: AppColors.cardSurface,
         elevation: 2,
-        shadowColor: AppColors.navy.withValues(alpha: 0.12),
+        shadowColor: AppColors.deepBlue.withValues(alpha: 0.10),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: AppColors.border, width: 1),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.cardSurface,
-        selectedColor: AppColors.navy,
+        backgroundColor: AppColors.white,
+        selectedColor: AppColors.primaryBlue,
         labelStyle: const TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
@@ -48,32 +84,32 @@ class AppTheme {
         secondaryLabelStyle: const TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: Colors.white,
+          color: AppColors.white,
         ),
         side: const BorderSide(color: AppColors.border),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(999),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.cardSurface,
+        fillColor: AppColors.iceSurface,
         hintStyle: const TextStyle(color: AppColors.mutedInk, fontSize: 14),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 12,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(999),
           borderSide: const BorderSide(color: AppColors.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(999),
           borderSide: const BorderSide(color: AppColors.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.navy, width: 1.6),
+          borderRadius: BorderRadius.circular(999),
+          borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.6),
         ),
       ),
     );

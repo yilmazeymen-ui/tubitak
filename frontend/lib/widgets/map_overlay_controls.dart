@@ -27,6 +27,7 @@ class TopMapBar extends StatelessWidget {
     required this.onClearSearch,
     required this.onCategorySelected,
     required this.onPlacePicked,
+    this.onBackToMenu,
   });
 
   final TextEditingController searchController;
@@ -37,6 +38,7 @@ class TopMapBar extends StatelessWidget {
   final VoidCallback onClearSearch;
   final ValueChanged<PlaceCategory?> onCategorySelected;
   final ValueChanged<HistoricalPlace> onPlacePicked;
+  final VoidCallback? onBackToMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +64,29 @@ class TopMapBar extends StatelessWidget {
                 children: [
                   Row(
                     children: [
+                      if (onBackToMenu != null) ...[
+                        Tooltip(
+                          message: 'Ana Menüye Dön',
+                          child: Material(
+                            color: AppColors.softSky,
+                            borderRadius: BorderRadius.circular(10),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: onBackToMenu,
+                              child: const SizedBox(
+                                width: 36,
+                                height: 36,
+                                child: Icon(
+                                  Icons.arrow_back_rounded,
+                                  size: 20,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       Container(
                         width: 36,
                         height: 36,
@@ -224,12 +249,14 @@ class TopMapBar extends StatelessWidget {
   }
 }
 
-/// Harita sağ/alt kontrolleri: Uydu/Harita geçişi, Rota, Zoom ve Merkez.
+/// Harita sağ/alt kontrolleri: Konum Ekle, Uydu/Harita geçişi, Rota, Zoom ve Merkez.
 class MapActionButtons extends StatelessWidget {
   const MapActionButtons({
     super.key,
     required this.layerMode,
     required this.showRoute,
+    required this.isPickingLocation,
+    required this.onToggleAddLocation,
     required this.onToggleLayer,
     required this.onToggleRoute,
     required this.onZoomIn,
@@ -239,6 +266,8 @@ class MapActionButtons extends StatelessWidget {
 
   final MapLayerMode layerMode;
   final bool showRoute;
+  final bool isPickingLocation;
+  final VoidCallback onToggleAddLocation;
   final VoidCallback onToggleLayer;
   final VoidCallback onToggleRoute;
   final VoidCallback onZoomIn;
@@ -255,6 +284,20 @@ class MapActionButtons extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
+        // Yeni Konum Ekle butonu (haritadan nokta seçme modunu açar)
+        _FloatingMapPillButton(
+          icon: isPickingLocation
+              ? Icons.close_rounded
+              : Icons.add_location_alt_rounded,
+          label: isPickingLocation ? 'Seçimi İptal Et' : 'Konum Ekle',
+          isActive: true,
+          activeColor: isPickingLocation
+              ? AppColors.errorRed
+              : AppColors.primaryBlue,
+          onTap: onToggleAddLocation,
+        ),
+        const SizedBox(height: 8),
+
         // Uydu (Kuş Bakışı) <-> Sokak Haritası butonu
         _FloatingMapPillButton(
           icon: nextLayer.icon,
@@ -363,18 +406,20 @@ class _FloatingMapPillButton extends StatelessWidget {
     required this.label,
     required this.isActive,
     required this.onTap,
+    this.activeColor = AppColors.navy,
   });
 
   final IconData icon;
   final String label;
   final bool isActive;
   final VoidCallback onTap;
+  final Color activeColor;
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: isActive
-          ? AppColors.navy
+          ? activeColor
           : AppColors.cardSurface.withValues(alpha: 0.96),
       elevation: 5,
       shadowColor: Colors.black.withValues(alpha: 0.22),

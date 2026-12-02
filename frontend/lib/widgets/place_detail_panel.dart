@@ -15,6 +15,7 @@ class PlaceDetailPanel extends StatefulWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onFocusMap,
+    this.onDeleteCustomPlace,
     this.scrollController,
     this.isBottomSheet = false,
   });
@@ -26,6 +27,7 @@ class PlaceDetailPanel extends StatefulWidget {
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onFocusMap;
+  final VoidCallback? onDeleteCustomPlace;
   final ScrollController? scrollController;
   final bool isBottomSheet;
 
@@ -138,7 +140,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                           ),
                           _BadgeChip(
                             label: '${place.era.label} • ${place.yearLabel}',
-                            backgroundColor: AppColors.parchment,
+                            backgroundColor: AppColors.iceSurface,
                             textColor: AppColors.mutedInk,
                           ),
                         ],
@@ -171,7 +173,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppColors.parchment,
+                          color: AppColors.iceSurface,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: AppColors.border),
                         ),
@@ -187,7 +189,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                       ),
                       const SizedBox(height: 18),
 
-                      // Tarihçe bölümü
+                      // Tarihçe bölümü (kültürel not ayrı kutu olmadan ikinci paragraf olarak eklenir)
                       const _SectionTitle(
                         icon: Icons.menu_book_rounded,
                         title: 'Tarihçe',
@@ -201,54 +203,17 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                           color: AppColors.ink,
                         ),
                       ),
-                      const SizedBox(height: 18),
-
-                      // Sosyal ve kültürel önem kutusu
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: accent.withValues(alpha: 0.25),
+                      if (place.culturalNote.trim().isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          place.culturalNote,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            height: 1.6,
+                            color: AppColors.ink,
                           ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.auto_awesome_rounded,
-                                  size: 18,
-                                  color: accent,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Sosyal ve Kültürel Önemi',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: accent,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              place.culturalNote,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                height: 1.55,
-                                color: AppColors.ink,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      ],
                       const SizedBox(height: 18),
 
                       // Konum bilgisi
@@ -339,7 +304,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: const BoxDecoration(
-              color: AppColors.parchment,
+              color: AppColors.iceSurface,
               border: Border(top: BorderSide(color: AppColors.border)),
             ),
             child: Row(
@@ -407,12 +372,21 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
             },
           ),
 
-          // Üst sağ: Tam ekran & kapat butonları
+          // Üst sağ: Özel konum sil, tam ekran & kapat butonları
           Positioned(
             top: 12,
             right: 12,
             child: Row(
               children: [
+                if (place.isLocalCustom &&
+                    widget.onDeleteCustomPlace != null) ...[
+                  _CircleOverlayButton(
+                    icon: Icons.delete_outline_rounded,
+                    tooltip: 'Eklenen konumu sil',
+                    onTap: widget.onDeleteCustomPlace!,
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 _CircleOverlayButton(
                   icon: Icons.fullscreen_rounded,
                   tooltip: 'Tam ekran incele',
@@ -614,6 +588,17 @@ class _PlacePhotoView extends StatelessWidget {
           ],
         ),
       );
+    }
+
+    if (photo.isDataUri) {
+      final bytes = photo.decodeDataUri();
+      if (bytes != null) {
+        return Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          errorBuilder: placeholder,
+        );
+      }
     }
 
     if (_isNetworkImage) {
