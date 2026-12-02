@@ -6,6 +6,7 @@ import 'package:frontend/main.dart';
 import 'package:frontend/services/places_api_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const String _sampleApiResponse = '''
 [
@@ -61,8 +62,12 @@ const String _sampleApiResponse = '''
 ''';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets(
-    'Adım Adım Çanakkale haritası sunucudan verileri çeker ve sembol detayı görüntülenir',
+    'Uygulama Ana Menü ile açılır, haritaya geçip sunucu verilerini ve sembol detayını gösterir',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -91,8 +96,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Başlık ve sunucudan gelen harita sembolleri ekranda olmalı
-      expect(find.text('Adım Adım Çanakkale'), findsOneWidget);
+      // Açılışta doğrudan Ana Menü ve Playfair Display sloganı görünmeli
+      expect(find.textContaining('Adım Adım Çanakkale'), findsOneWidget);
+      expect(find.text('Haritayı Keşfet'), findsOneWidget);
+      expect(find.text('Adım Adım Rota Başlat'), findsOneWidget);
+      expect(find.text('Tarihî Duraklar'), findsOneWidget);
+      expect(find.text('Proje Hakkında'), findsOneWidget);
+
+      // Haritayı Keşfet kartına tıklayınca harita açılmalı ve veriler gelmeli
+      await tester.ensureVisible(find.text('Haritayı Keşfet'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Haritayı Keşfet'));
+      await tester.pumpAndSettle();
+
       expect(find.text('Truva Atı'), findsOneWidget);
       expect(find.text('Çanakkale Saat Kulesi'), findsOneWidget);
 
@@ -101,7 +117,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Tarihçe'), findsOneWidget);
-      expect(find.text('Sosyal ve Kültürel Önemi'), findsOneWidget);
+      expect(find.text('Sosyal ve Kültürel Önemi'), findsNothing);
+      expect(
+        find.text('Kordon yürüyüşünün buluşma noktasıdır.'),
+        findsOneWidget,
+      );
       expect(find.text('Sonraki Durak'), findsOneWidget);
 
       // Uydu <-> Sokak Haritası geçişi çalışmalı
@@ -112,6 +132,11 @@ void main() {
         find.text('Harita Verisi: © OpenStreetMap katkıda bulunanlar'),
         findsOneWidget,
       );
+
+      // Ana Menüye Dön butonu ile tekrar menüye dönülebilmeli
+      await tester.tap(find.byTooltip('Ana Menüye Dön'));
+      await tester.pumpAndSettle();
+      expect(find.text('Haritayı Keşfet'), findsOneWidget);
     },
   );
 
@@ -149,6 +174,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Menüden haritaya geç
+      await tester.tap(find.text('Haritayı Şimdi Aç'));
+      await tester.pumpAndSettle();
+
       expect(find.text('Durak Verileri Alınamadı'), findsOneWidget);
       expect(find.text('Tekrar Dene'), findsOneWidget);
 
@@ -157,6 +186,72 @@ void main() {
 
       expect(find.text('Truva Atı'), findsOneWidget);
       expect(find.text('Çanakkale Saat Kulesi'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Konum Ekle ile haritadan nokta seçilip yeni durak eklenebilir',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final mockClient = MockClient((request) async {
+        return http.Response.bytes(
+          utf8.encode(_sampleApiResponse),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final apiService = PlacesApiService(
+        baseUrl: 'http://localhost:5240',
+        client: mockClient,
+      );
+
+      await tester.pumpWidget(
+        AdimAdimCanakkaleApp(
+          enableNetworkTiles: false,
+          placesApiService: apiService,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Haritaya geç
+      await tester.tap(find.text('Haritayı Şimdi Aç'));
+      await tester.pumpAndSettle();
+
+      // Konum Ekle butonuna tıkla -> harita seçim modu açılmalı
+      await tester.tap(find.text('Konum Ekle'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Haritada yeni konum eklemek istediğiniz noktaya tıklayın'),
+        findsOneWidget,
+      );
+
+      // Harita üzerinde boş bir noktaya tıkla (double-tap süresi sonrası onTap tetiklenir)
+      await tester.tapAt(const Offset(640, 420));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.text('Yeni Konum Ekle'), findsOneWidget);
+
+      // Sıra ve Konum Adı bilgilerini doldurup ekle
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Konum Adı *'),
+        'Kilitbahir Kalesi',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kısa Özet Yazısı'),
+        'Boğazın Avrupa yakasındaki tarihî savunma kalesi.',
+      );
+
+      await tester.tap(find.text('Haritaya Ekle'));
+      await tester.pumpAndSettle();
+
+      // Yeni eklenen durak haritada ve detay panelinde görünmeli
+      expect(find.text('Kilitbahir Kalesi'), findsAtLeastNWidgets(1));
+      expect(find.text('Durak 3'), findsOneWidget);
     },
   );
 }

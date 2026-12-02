@@ -123,7 +123,7 @@ class _PlaceMarkerWidgetState extends State<PlaceMarkerWidget> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: widget.isSelected
-                        ? AppColors.antiqueGold
+                        ? AppColors.skyBlue
                         : AppColors.navy.withValues(alpha: 0.16),
                     width: widget.isSelected ? 1.4 : 1,
                   ),

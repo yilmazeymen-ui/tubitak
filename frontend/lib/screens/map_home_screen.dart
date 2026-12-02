@@ -4,8 +4,10 @@ import 'package:latlong2/latlong.dart';
 
 import '../config/map_config.dart';
 import '../models/historical_place.dart';
+import '../services/local_places_storage.dart';
 import '../services/places_api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/add_place_dialog.dart';
 import '../widgets/map_overlay_controls.dart';
 import '../widgets/place_detail_panel.dart';
 import '../widgets/place_marker.dart';
@@ -15,12 +17,20 @@ class MapHomeScreen extends StatefulWidget {
     super.key,
     this.apiService,
     this.enableNetworkTiles = true,
+    this.initialShowRoute = true,
+    this.autoSelectFirstStop = false,
+    this.initialPlaceId,
+    this.onBackToMenu,
   });
 
   final PlacesApiService? apiService;
 
   /// Widget testlerinde ağ isteği yapmamak için `false` verilebilir.
   final bool enableNetworkTiles;
+  final bool initialShowRoute;
+  final bool autoSelectFirstStop;
+  final String? initialPlaceId;
+  final VoidCallback? onBackToMenu;
 
   @override
   State<MapHomeScreen> createState() => _MapHomeScreenState();
@@ -33,16 +43,23 @@ class _MapHomeScreenState extends State<MapHomeScreen>
 
   late final PlacesApiService _apiService;
   late final bool _ownsApiService;
+  final LocalPlacesStorage _localStorage = const LocalPlacesStorage();
 
+  List<HistoricalPlace> _serverPlaces = const [];
+  List<HistoricalPlace> _customPlaces = const [];
   List<HistoricalPlace> _places = const [];
   bool _isLoading = true;
   String? _errorMessage;
 
   MapLayerMode _layerMode = MapLayerMode.satellite;
-  bool _showRoute = true;
+  late bool _showRoute;
   PlaceCategory? _selectedCategory;
   String _searchQuery = '';
   HistoricalPlace? _selectedPlace;
+  bool _initialSelectionApplied = false;
+
+  bool _isPickingLocation = false;
+  LatLng? _pendingPinLocation;
 
   static const double _initialZoom = 15.2;
   static const double _minZoom = 11.0;
@@ -51,9 +68,28 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   @override
   void initState() {
     super.initState();
+    _showRoute = widget.initialShowRoute;
     _ownsApiService = widget.apiService == null;
     _apiService = widget.apiService ?? PlacesApiService();
     _loadPlaces();
+  }
+
+  List<HistoricalPlace> _mergeAndSortPlaces(
+    List<HistoricalPlace> server,
+    List<HistoricalPlace> custom,
+  ) {
+    final combined = [...server, ...custom];
+    combined.sort((a, b) => a.stopNumber.compareTo(b.stopNumber));
+    return combined;
+  }
+
+  int get _nextSuggestedStopNumber {
+    if (_places.isEmpty) return 1;
+    var maxStop = 0;
+    for (final p in _places) {
+      if (p.stopNumber > maxStop) maxStop = p.stopNumber;
+    }
+    return maxStop + 1;
   }
 
   Future<void> _loadPlaces() async {
@@ -62,30 +98,157 @@ class _MapHomeScreenState extends State<MapHomeScreen>
       _errorMessage = null;
     });
 
+    final savedCustom = await _localStorage.loadCustomPlaces();
+
     try {
       final fetchedPlaces = await _apiService.fetchPlaces();
       if (!mounted) return;
+
+      final merged = _mergeAndSortPlaces(fetchedPlaces, savedCustom);
+
+      HistoricalPlace? autoSelected;
+      if (!_initialSelectionApplied && merged.isNotEmpty) {
+        _initialSelectionApplied = true;
+        if (widget.initialPlaceId != null) {
+          for (final place in merged) {
+            if (place.id == widget.initialPlaceId) {
+              autoSelected = place;
+              break;
+            }
+          }
+        } else if (widget.autoSelectFirstStop) {
+          autoSelected = merged.first;
+        }
+      }
+
       setState(() {
-        _places = fetchedPlaces;
+        _serverPlaces = fetchedPlaces;
+        _customPlaces = savedCustom;
+        _places = merged;
         _isLoading = false;
-        if (_selectedPlace != null &&
-            !fetchedPlaces.any((p) => p.id == _selectedPlace!.id)) {
+        if (autoSelected != null) {
+          _selectedPlace = autoSelected;
+        } else if (_selectedPlace != null &&
+            !merged.any((p) => p.id == _selectedPlace!.id)) {
           _selectedPlace = null;
         }
       });
+
+      if (autoSelected != null) {
+        final target = autoSelected.coordinates;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _animatedMapMove(target, 16.5);
+          }
+        });
+      }
     } on PlacesApiException catch (e) {
       if (!mounted) return;
       setState(() {
+        _customPlaces = savedCustom;
+        _places = _mergeAndSortPlaces(const [], savedCustom);
         _isLoading = false;
         _errorMessage = e.message;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
+        _customPlaces = savedCustom;
+        _places = _mergeAndSortPlaces(const [], savedCustom);
         _isLoading = false;
         _errorMessage = 'Veriler yüklenirken beklenmeyen bir hata oluştu.';
       });
     }
+  }
+
+  void _toggleLocationPickingMode() {
+    setState(() {
+      _isPickingLocation = !_isPickingLocation;
+      _pendingPinLocation = null;
+      if (_isPickingLocation) {
+        _selectedPlace = null;
+      }
+    });
+  }
+
+  Future<void> _handlePickedMapPoint(LatLng point) async {
+    setState(() {
+      _isPickingLocation = false;
+      _pendingPinLocation = point;
+    });
+
+    final created = await showDialog<HistoricalPlace>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AddPlaceDialog(
+        coordinates: point,
+        suggestedStopNumber: _nextSuggestedStopNumber,
+        onRepickOnMap: () {
+          setState(() {
+            _pendingPinLocation = null;
+            _isPickingLocation = true;
+          });
+        },
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (created == null) {
+      setState(() => _pendingPinLocation = null);
+      return;
+    }
+
+    final updatedCustom = [..._customPlaces, created];
+    final merged = _mergeAndSortPlaces(_serverPlaces, updatedCustom);
+
+    setState(() {
+      _customPlaces = updatedCustom;
+      _places = merged;
+      _pendingPinLocation = null;
+      _selectedCategory = null;
+      _selectedPlace = created;
+      _errorMessage = null;
+    });
+
+    await _localStorage.saveCustomPlaces(updatedCustom);
+    if (!mounted) return;
+
+    _animatedMapMove(created.coordinates, 16.5);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '"${created.name}" (${created.stopNumber}. durak) haritaya eklendi.',
+        ),
+        backgroundColor: AppColors.navy,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _deleteCustomPlace(HistoricalPlace place) async {
+    final updatedCustom =
+        _customPlaces.where((p) => p.id != place.id).toList();
+    final merged = _mergeAndSortPlaces(_serverPlaces, updatedCustom);
+
+    setState(() {
+      _customPlaces = updatedCustom;
+      _places = merged;
+      if (_selectedPlace?.id == place.id) {
+        _selectedPlace = null;
+      }
+    });
+
+    await _localStorage.saveCustomPlaces(updatedCustom);
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('"${place.name}" haritadan kaldırıldı.'),
+        backgroundColor: AppColors.navy,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   List<HistoricalPlace> get _filteredPlaces {
@@ -222,73 +385,169 @@ class _MapHomeScreenState extends State<MapHomeScreen>
       body: Stack(
         children: [
           // 1. Etkileşimli Harita Katmanı
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: canakkaleCenter,
-              initialZoom: _initialZoom,
-              minZoom: _minZoom,
-              maxZoom: _maxZoom,
-              cameraConstraint: CameraConstraint.contain(
-                bounds: LatLngBounds(
-                  canakkaleSouthWestBound,
-                  canakkaleNorthEastBound,
+          MouseRegion(
+            cursor: _isPickingLocation
+                ? SystemMouseCursors.precise
+                : MouseCursor.defer,
+            child: FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: canakkaleCenter,
+                initialZoom: _initialZoom,
+                minZoom: _minZoom,
+                maxZoom: _maxZoom,
+                cameraConstraint: CameraConstraint.contain(
+                  bounds: LatLngBounds(
+                    canakkaleSouthWestBound,
+                    canakkaleNorthEastBound,
+                  ),
                 ),
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                ),
+                onTap: (_, latLng) {
+                  if (_isPickingLocation) {
+                    _handlePickedMapPoint(latLng);
+                    return;
+                  }
+                  if (!isWide && _selectedPlace != null) {
+                    setState(() => _selectedPlace = null);
+                  }
+                },
               ),
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-              onTap: (_, _) {
-                if (!isWide && _selectedPlace != null) {
-                  setState(() => _selectedPlace = null);
-                }
-              },
-            ),
-            children: [
-              if (widget.enableNetworkTiles)
-                TileLayer(
-                  key: ValueKey(_layerMode),
-                  urlTemplate: _tileUrl,
-                  userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
-                  maxNativeZoom: 19,
-                )
-              else
-                const ColoredBox(color: Color(0xFFDCE6EE)),
+              children: [
+                if (widget.enableNetworkTiles)
+                  TileLayer(
+                    key: ValueKey(_layerMode),
+                    urlTemplate: _tileUrl,
+                    userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
+                    maxNativeZoom: 19,
+                  )
+                else
+                  const ColoredBox(color: Color(0xFFDCE6EE)),
 
-              // Adım Adım Yürüyüş Rotası çizgisi
-              if (_showRoute && visiblePlaces.length >= 2)
-                PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: visiblePlaces.map((p) => p.coordinates).toList(),
-                      strokeWidth: 4,
-                      color: AppColors.antiqueGold.withValues(alpha: 0.92),
-                      borderStrokeWidth: 2,
-                      borderColor: AppColors.navy.withValues(alpha: 0.7),
-                      pattern: StrokePattern.dashed(segments: const [10, 7]),
-                    ),
+                // Adım Adım Yürüyüş Rotası çizgisi
+                if (_showRoute && visiblePlaces.length >= 2)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points:
+                            visiblePlaces.map((p) => p.coordinates).toList(),
+                        strokeWidth: 4,
+                        color: AppColors.skyBlue.withValues(alpha: 0.95),
+                        borderStrokeWidth: 2,
+                        borderColor: AppColors.navy.withValues(alpha: 0.7),
+                        pattern: StrokePattern.dashed(segments: const [10, 7]),
+                      ),
+                    ],
+                  ),
+
+                // Özel sembollü tarihi nokta marker'ları + seçilen geçici pin
+                MarkerLayer(
+                  markers: [
+                    ...visiblePlaces.map((place) {
+                      final isSelected = selected?.id == place.id;
+                      return Marker(
+                        point: place.coordinates,
+                        width: 156,
+                        height: 98,
+                        alignment: Alignment.center,
+                        child: PlaceMarkerWidget(
+                          place: place,
+                          isSelected: isSelected,
+                          onTap: () {
+                            if (_isPickingLocation) {
+                              _handlePickedMapPoint(place.coordinates);
+                            } else {
+                              _selectPlace(place);
+                            }
+                          },
+                        ),
+                      );
+                    }),
+                    if (_pendingPinLocation != null)
+                      Marker(
+                        point: _pendingPinLocation!,
+                        width: 56,
+                        height: 56,
+                        alignment: Alignment.center,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryBlue,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 3),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primaryBlue
+                                    .withValues(alpha: 0.45),
+                                blurRadius: 14,
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.add_location_alt_rounded,
+                            color: Colors.white,
+                            size: 28,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-
-              // Özel sembollü tarihi nokta marker'ları
-              MarkerLayer(
-                markers: visiblePlaces.map((place) {
-                  final isSelected = selected?.id == place.id;
-                  return Marker(
-                    point: place.coordinates,
-                    width: 156,
-                    height: 98,
-                    alignment: Alignment.center,
-                    child: PlaceMarkerWidget(
-                      place: place,
-                      isSelected: isSelected,
-                      onTap: () => _selectPlace(place),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
+              ],
+            ),
           ),
+
+          // Konum seçme modu üst bilgi çubuğu
+          if (_isPickingLocation)
+            Positioned(
+              top: 16,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                child: Center(
+                  child: Material(
+                    color: AppColors.primaryBlue,
+                    elevation: 10,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 10, 10, 10),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.touch_app_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          const Text(
+                            'Haritada yeni konum eklemek istediğiniz noktaya tıklayın',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          TextButton(
+                            onPressed: _toggleLocationPickingMode,
+                            style: TextButton.styleFrom(
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.2),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            child: const Text('İptal'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
           // 2. Üst-Sol: Başlık, Arama ve Kategori Filtreleri
           SafeArea(
@@ -317,6 +576,63 @@ class _MapHomeScreenState extends State<MapHomeScreen>
             ),
           ),
 
+          // 2b. Sağ Üst: Yuvarlatılmış "Ana Menü" butonu
+          if (widget.onBackToMenu != null)
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              top: 16,
+              right: isWide && selected != null ? 436 : 16,
+              child: SafeArea(
+                child: Tooltip(
+                  message: 'Ana Menüye Dön',
+                  child: Material(
+                    color: AppColors.primaryBlue,
+                    elevation: 6,
+                    shadowColor: Colors.black.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(999),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: widget.onBackToMenu,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 11,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.35),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.home_rounded,
+                              size: 18,
+                              color: Colors.white,
+                            ),
+                            SizedBox(width: 7),
+                            Text(
+                              'Ana Menü',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
           // 3. Sağ / Alt-Sağ Harita Kontrolleri (Uydu/Harita, Rota, Zoom)
           AnimatedPositioned(
             duration: const Duration(milliseconds: 240),
@@ -327,6 +643,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               child: MapActionButtons(
                 layerMode: _layerMode,
                 showRoute: _showRoute,
+                isPickingLocation: _isPickingLocation,
+                onToggleAddLocation: _toggleLocationPickingMode,
                 onToggleLayer: () => setState(() {
                   _layerMode = _layerMode == MapLayerMode.satellite
                       ? MapLayerMode.street
@@ -372,7 +690,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                         children: [
                           Icon(
                             Icons.touch_app_rounded,
-                            color: AppColors.antiqueGold,
+                            color: AppColors.skyBlue,
                             size: 18,
                           ),
                           SizedBox(width: 8),
@@ -444,6 +762,9 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                           onNext: () => _stepToAdjacentPlace(1),
                           onFocusMap: () =>
                               _animatedMapMove(selected.coordinates, 17.2),
+                          onDeleteCustomPlace: selected.isLocalCustom
+                              ? () => _deleteCustomPlace(selected)
+                              : null,
                         ),
                 ),
               ),
@@ -468,6 +789,9 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                   onNext: () => _stepToAdjacentPlace(1),
                   onFocusMap: () =>
                       _animatedMapMove(selected.coordinates, 17.2),
+                  onDeleteCustomPlace: selected.isLocalCustom
+                      ? () => _deleteCustomPlace(selected)
+                      : null,
                 );
               },
             ),
@@ -501,7 +825,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.4,
-                            color: AppColors.antiqueGold,
+                            color: AppColors.skyBlue,
                           ),
                         ),
                         SizedBox(width: 12),
@@ -519,7 +843,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                 ),
               ),
             )
-          else if (_errorMessage != null)
+          else if (_errorMessage != null && !_isPickingLocation)
             Positioned.fill(
               child: Center(
                 child: ConstrainedBox(
@@ -540,7 +864,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                           const Icon(
                             Icons.cloud_off_rounded,
                             size: 38,
-                            color: AppColors.troyCrimson,
+                            color: AppColors.errorRed,
                           ),
                           const SizedBox(height: 10),
                           const Text(
