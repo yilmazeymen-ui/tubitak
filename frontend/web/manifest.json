@@ -1,11 +1,11 @@
 {
-    "name": "frontend",
-    "short_name": "frontend",
+    "name": "Adım Adım Çanakkale",
+    "short_name": "Çanakkale",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#16324F",
+    "theme_color": "#16324F",
+    "description": "TÜBİTAK 2204 Tarih ve Sosyal Kültür Etkileşimli Harita Uygulaması.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
