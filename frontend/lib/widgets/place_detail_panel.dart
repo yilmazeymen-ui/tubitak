@@ -533,83 +533,101 @@ class _PlacePhotoView extends StatelessWidget {
   final PlacePhoto photo;
   final Color accent;
 
+  bool get _isNetworkImage =>
+      photo.assetPath.startsWith('http://') ||
+      photo.assetPath.startsWith('https://');
+
   @override
   Widget build(BuildContext context) {
+    Widget placeholder(
+      BuildContext context,
+      Object error,
+      StackTrace? stackTrace,
+    ) {
+      return Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppColors.navy,
+              Color.lerp(AppColors.navy, accent, 0.55) ?? accent,
+            ],
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 42),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.35),
+                  width: 1.5,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: PlaceSymbol(
+                type: place.symbolType,
+                size: 30,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${place.name} — Görsel Alanı',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 5),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 4,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.28),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                photo.assetPath,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  fontSize: 11,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_isNetworkImage) {
+      return Image.network(
+        photo.assetPath,
+        fit: BoxFit.cover,
+        errorBuilder: placeholder,
+      );
+    }
+
     return Image.asset(
       photo.assetPath,
       fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) {
-        return Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                AppColors.navy,
-                Color.lerp(AppColors.navy, accent, 0.55) ?? accent,
-              ],
-            ),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 42),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.35),
-                    width: 1.5,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: PlaceSymbol(
-                  type: place.symbolType,
-                  size: 30,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '${place.name} — Görsel Alanı',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 5),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.28),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  photo.assetPath,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    fontSize: 11,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+      errorBuilder: placeholder,
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'screens/map_home_screen.dart';
+import 'services/places_api_service.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -11,9 +12,11 @@ class AdimAdimCanakkaleApp extends StatelessWidget {
   const AdimAdimCanakkaleApp({
     super.key,
     this.enableNetworkTiles = true,
+    this.placesApiService,
   });
 
   final bool enableNetworkTiles;
+  final PlacesApiService? placesApiService;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +24,10 @@ class AdimAdimCanakkaleApp extends StatelessWidget {
       title: 'Adım Adım Çanakkale',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: MapHomeScreen(enableNetworkTiles: enableNetworkTiles),
+      home: MapHomeScreen(
+        enableNetworkTiles: enableNetworkTiles,
+        apiService: placesApiService,
+      ),
     );
   }
 }

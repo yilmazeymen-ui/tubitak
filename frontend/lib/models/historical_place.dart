@@ -14,6 +14,13 @@ enum PlaceCategory {
 
   final String label;
   final Color color;
+
+  static PlaceCategory fromJson(String value) {
+    return PlaceCategory.values.firstWhere(
+      (e) => e.name.toLowerCase() == value.toLowerCase(),
+      orElse: () => PlaceCategory.monument,
+    );
+  }
 }
 
 enum HistoricalEra {
@@ -24,6 +31,13 @@ enum HistoricalEra {
   const HistoricalEra(this.label);
 
   final String label;
+
+  static HistoricalEra fromJson(String value) {
+    return HistoricalEra.values.firstWhere(
+      (e) => e.name.toLowerCase() == value.toLowerCase(),
+      orElse: () => HistoricalEra.ottoman,
+    );
+  }
 }
 
 enum PlaceSymbolType {
@@ -31,7 +45,14 @@ enum PlaceSymbolType {
   clockTower,
   mosque,
   bazaar,
-  castle,
+  castle;
+
+  static PlaceSymbolType fromJson(String value) {
+    return PlaceSymbolType.values.firstWhere(
+      (e) => e.name.toLowerCase() == value.toLowerCase(),
+      orElse: () => PlaceSymbolType.trojanHorse,
+    );
+  }
 }
 
 class PlacePhoto {
@@ -39,6 +60,13 @@ class PlacePhoto {
     required this.assetPath,
     required this.caption,
   });
+
+  factory PlacePhoto.fromJson(Map<String, dynamic> json) {
+    return PlacePhoto(
+      assetPath: json['assetPath'] as String? ?? '',
+      caption: json['caption'] as String? ?? '',
+    );
+  }
 
   final String assetPath;
   final String caption;
@@ -63,6 +91,35 @@ class HistoricalPlace {
     required this.address,
     required this.sources,
   });
+
+  factory HistoricalPlace.fromJson(Map<String, dynamic> json) {
+    final photosJson = json['photos'] as List<dynamic>? ?? const [];
+    final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
+
+    return HistoricalPlace(
+      id: json['id'] as String,
+      stopNumber: (json['stopNumber'] as num).toInt(),
+      name: json['name'] as String,
+      subtitle: json['subtitle'] as String,
+      category: PlaceCategory.fromJson(json['category'] as String? ?? ''),
+      era: HistoricalEra.fromJson(json['era'] as String? ?? ''),
+      yearLabel: json['yearLabel'] as String? ?? '',
+      coordinates: LatLng(
+        (json['latitude'] as num).toDouble(),
+        (json['longitude'] as num).toDouble(),
+      ),
+      symbolType: PlaceSymbolType.fromJson(json['symbolType'] as String? ?? ''),
+      imageFolder: json['imageFolder'] as String? ?? '',
+      photos: photosJson
+          .map((item) => PlacePhoto.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      summary: json['summary'] as String? ?? '',
+      history: json['history'] as String? ?? '',
+      culturalNote: json['culturalNote'] as String? ?? '',
+      address: json['address'] as String? ?? '',
+      sources: sourcesJson.map((item) => item.toString()).toList(),
+    );
+  }
 
   final String id;
   final int stopNumber;

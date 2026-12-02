@@ -4,3 +4,11 @@ GET {{backend_HostAddress}}/health/db
 Accept: application/json
 
 ###
+
+GET {{backend_HostAddress}}/api/places
+Accept: application/json
+
+###
+
+GET {{backend_HostAddress}}/api/places/truva_ati
+Accept: application/json

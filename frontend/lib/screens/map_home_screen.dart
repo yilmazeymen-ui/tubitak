@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../data/canakkale_places.dart';
+import '../config/map_config.dart';
 import '../models/historical_place.dart';
+import '../services/places_api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/map_overlay_controls.dart';
 import '../widgets/place_detail_panel.dart';
@@ -12,11 +13,11 @@ import '../widgets/place_marker.dart';
 class MapHomeScreen extends StatefulWidget {
   const MapHomeScreen({
     super.key,
-    this.places = canakkalePlaces,
+    this.apiService,
     this.enableNetworkTiles = true,
   });
 
-  final List<HistoricalPlace> places;
+  final PlacesApiService? apiService;
 
   /// Widget testlerinde ağ isteği yapmamak için `false` verilebilir.
   final bool enableNetworkTiles;
@@ -30,6 +31,13 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   final MapController _mapController = MapController();
   final TextEditingController _searchController = TextEditingController();
 
+  late final PlacesApiService _apiService;
+  late final bool _ownsApiService;
+
+  List<HistoricalPlace> _places = const [];
+  bool _isLoading = true;
+  String? _errorMessage;
+
   MapLayerMode _layerMode = MapLayerMode.satellite;
   bool _showRoute = true;
   PlaceCategory? _selectedCategory;
@@ -40,9 +48,49 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   static const double _minZoom = 11.0;
   static const double _maxZoom = 18.5;
 
+  @override
+  void initState() {
+    super.initState();
+    _ownsApiService = widget.apiService == null;
+    _apiService = widget.apiService ?? PlacesApiService();
+    _loadPlaces();
+  }
+
+  Future<void> _loadPlaces() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final fetchedPlaces = await _apiService.fetchPlaces();
+      if (!mounted) return;
+      setState(() {
+        _places = fetchedPlaces;
+        _isLoading = false;
+        if (_selectedPlace != null &&
+            !fetchedPlaces.any((p) => p.id == _selectedPlace!.id)) {
+          _selectedPlace = null;
+        }
+      });
+    } on PlacesApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Veriler yüklenirken beklenmeyen bir hata oluştu.';
+      });
+    }
+  }
+
   List<HistoricalPlace> get _filteredPlaces {
     final query = _searchQuery.trim().toLowerCase();
-    return widget.places.where((place) {
+    return _places.where((place) {
       final matchesCategory =
           _selectedCategory == null || place.category == _selectedCategory;
       final matchesQuery = query.isEmpty ||
@@ -56,6 +104,9 @@ class _MapHomeScreenState extends State<MapHomeScreen>
 
   @override
   void dispose() {
+    if (_ownsApiService) {
+      _apiService.dispose();
+    }
     _searchController.dispose();
     _mapController.dispose();
     super.dispose();
@@ -118,7 +169,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   }
 
   void _stepToAdjacentPlace(int delta) {
-    final list = _filteredPlaces.isNotEmpty ? _filteredPlaces : widget.places;
+    final list = _filteredPlaces.isNotEmpty ? _filteredPlaces : _places;
     if (list.isEmpty) return;
 
     final currentIdx = _selectedPlace == null
@@ -157,8 +208,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     final selectedIndex = selected == null
         ? -1
         : visiblePlaces.indexWhere((p) => p.id == selected.id);
-    final navList = visiblePlaces.isNotEmpty ? visiblePlaces : widget.places;
-    final effectiveIndex = selected == null
+    final navList = visiblePlaces.isNotEmpty ? visiblePlaces : _places;
+    final effectiveIndex = selected == null || navList.isEmpty
         ? 0
         : (selectedIndex != -1
             ? selectedIndex
@@ -298,7 +349,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (selected == null)
+                  if (selected == null && !_isLoading && _errorMessage == null && _places.isNotEmpty)
                     Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(
@@ -419,6 +470,110 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                       _animatedMapMove(selected.coordinates, 17.2),
                 );
               },
+            ),
+
+          // 7. Sunucu Yükleme veya Hata Durumu Katmanı
+          if (_isLoading)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.navy.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: AppColors.antiqueGold,
+                          ),
+                        ),
+                        SizedBox(width: 12),
+                        Text(
+                          'Tarihî duraklar sunucudan yükleniyor...',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else if (_errorMessage != null)
+            Positioned.fill(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 380),
+                  child: Card(
+                    margin: const EdgeInsets.all(20),
+                    elevation: 10,
+                    color: AppColors.cardSurface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: const BorderSide(color: AppColors.border),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.cloud_off_rounded,
+                            size: 38,
+                            color: AppColors.troyCrimson,
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Durak Verileri Alınamadı',
+                            style: TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _errorMessage!,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.45,
+                              color: AppColors.mutedInk,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: _loadPlaces,
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Tekrar Dene'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
         ],
       ),
