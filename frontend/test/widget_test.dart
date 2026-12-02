@@ -96,12 +96,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Açılışta doğrudan Ana Menü ve Playfair Display sloganı görünmeli
+      // Açılışta doğrudan Ana Menü, istatistik şeridi ve tarihî yerler vitrini görünmeli
       expect(find.textContaining('Adım Adım Çanakkale'), findsOneWidget);
       expect(find.text('Haritayı Keşfet'), findsOneWidget);
       expect(find.text('Adım Adım Rota Başlat'), findsOneWidget);
       expect(find.text('Tarihî Duraklar'), findsOneWidget);
       expect(find.text('Proje Hakkında'), findsOneWidget);
+      expect(find.text('Tarihî yapı'), findsOneWidget);
+      expect(find.text('Restore edilmiş yapı'), findsOneWidget);
+      expect(find.text('Farklı konum bölgesi'), findsOneWidget);
+      expect(find.text('Çanakkale\'nin Tarihî Yerleri'), findsOneWidget);
 
       // Haritayı Keşfet kartına tıklayınca harita açılmalı ve veriler gelmeli
       await tester.ensureVisible(find.text('Haritayı Keşfet'));
@@ -148,10 +152,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      var attempts = 0;
+      var serverDown = true;
       final mockClient = MockClient((request) async {
-        attempts++;
-        if (attempts == 1) {
+        if (serverDown) {
           return http.Response('Internal Server Error', 500);
         }
         return http.Response.bytes(
@@ -181,6 +184,8 @@ void main() {
       expect(find.text('Durak Verileri Alınamadı'), findsOneWidget);
       expect(find.text('Tekrar Dene'), findsOneWidget);
 
+      // Sunucu ayağa kalktıktan sonra Tekrar Dene çalışmalı
+      serverDown = false;
       await tester.tap(find.text('Tekrar Dene'));
       await tester.pumpAndSettle();
 
