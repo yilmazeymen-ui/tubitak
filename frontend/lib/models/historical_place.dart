@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../config/api_config.dart';
 import '../theme/app_theme.dart';
 
 enum PlaceCategory {
@@ -93,7 +94,11 @@ class PlacePhoto {
   bool get isDataUri => assetPath.startsWith('data:image/');
 
   bool get isNetworkImage =>
-      assetPath.startsWith('http://') || assetPath.startsWith('https://');
+      assetPath.startsWith('http://') ||
+      assetPath.startsWith('https://') ||
+      assetPath.startsWith('/uploads/');
+
+  String get resolvedUrl => ApiConfig.resolveMediaUrl(assetPath);
 
   Uint8List? decodeDataUri() {
     if (!isDataUri) return null;

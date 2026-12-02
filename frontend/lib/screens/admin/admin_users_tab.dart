@@ -1,0 +1,287 @@
+import 'package:flutter/material.dart';
+
+import '../../models/admin_models.dart';
+import '../../services/admin_api_service.dart';
+import '../../theme/app_theme.dart';
+
+class AdminUsersTab extends StatefulWidget {
+  const AdminUsersTab({
+    super.key,
+    required this.apiService,
+    required this.currentUserId,
+    required this.users,
+    required this.isLoading,
+    required this.onDataChanged,
+    required this.onUnauthorized,
+  });
+
+  final AdminApiService apiService;
+  final String currentUserId;
+  final List<AdminUserItem> users;
+  final bool isLoading;
+  final Future<void> Function() onDataChanged;
+  final VoidCallback onUnauthorized;
+
+  @override
+  State<AdminUsersTab> createState() => _AdminUsersTabState();
+}
+
+class _AdminUsersTabState extends State<AdminUsersTab> {
+  String _searchQuery = '';
+  String? _roleFilter;
+  bool _isMutating = false;
+
+  List<AdminUserItem> get _filteredUsers {
+    final q = _searchQuery.trim().toLowerCase();
+    return widget.users.where((u) {
+      if (_roleFilter != null &&
+          u.role.toLowerCase() != _roleFilter!.toLowerCase()) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final match = u.displayName.toLowerCase().contains(q) ||
+            u.email.toLowerCase().contains(q);
+        if (!match) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? AppColors.errorRed : AppColors.navy,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _changeRole(AdminUserItem user, String newRole) async {
+    if (user.role == newRole) return;
+    setState(() => _isMutating = true);
+    try {
+      await widget.apiService.updateUserRole(user.id, newRole);
+      await widget.onDataChanged();
+      _showSnack('${user.displayName} rolü "$newRole" olarak güncellendi.');
+    } on AdminApiException catch (e) {
+      if (e.statusCode == 401) {
+        widget.onUnauthorized();
+        return;
+      }
+      _showSnack(e.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _isMutating = false);
+    }
+  }
+
+  Future<void> _toggleStatus(AdminUserItem user, bool isActive) async {
+    setState(() => _isMutating = true);
+    try {
+      await widget.apiService.updateUserStatus(user.id, isActive);
+      await widget.onDataChanged();
+      _showSnack(
+        '${user.displayName} hesabı ${isActive ? 'aktif' : 'pasif'} yapıldı.',
+      );
+    } on AdminApiException catch (e) {
+      if (e.statusCode == 401) {
+        widget.onUnauthorized();
+        return;
+      }
+      _showSnack(e.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _isMutating = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _filteredUsers;
+
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Text(
+                'Kullanıcı Yönetimi',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.navy,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Chip(label: Text('${filtered.length} kullanıcı')),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 280,
+                child: TextField(
+                  decoration: const InputDecoration(
+                    hintText: 'Ad veya e-posta ara...',
+                    prefixIcon: Icon(Icons.search_rounded, size: 20),
+                    isDense: true,
+                  ),
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                ),
+              ),
+              ChoiceChip(
+                label: const Text('Tümü'),
+                selected: _roleFilter == null,
+                onSelected: (_) => setState(() => _roleFilter = null),
+              ),
+              ChoiceChip(
+                label: const Text('Admin'),
+                selected: _roleFilter == 'Admin',
+                onSelected: (_) => setState(() => _roleFilter = 'Admin'),
+              ),
+              ChoiceChip(
+                label: const Text('User'),
+                selected: _roleFilter == 'User',
+                onSelected: (_) => setState(() => _roleFilter = 'User'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (widget.isLoading && widget.users.isEmpty)
+            const Expanded(child: Center(child: CircularProgressIndicator()))
+          else if (filtered.isEmpty)
+            const Expanded(
+              child: Center(
+                child: Text(
+                  'Kriterlere uyan kullanıcı bulunamadı.',
+                  style: TextStyle(color: AppColors.mutedInk),
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: ListView.separated(
+                itemCount: filtered.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  final user = filtered[index];
+                  final isSelf = user.id == widget.currentUserId;
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Wrap(
+                        spacing: 16,
+                        runSpacing: 12,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 360,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      user.displayName,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.navy,
+                                      ),
+                                    ),
+                                    if (isSelf) ...[
+                                      const SizedBox(width: 8),
+                                      const Chip(
+                                        visualDensity: VisualDensity.compact,
+                                        label: Text('Siz'),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  user.email,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.mutedInk,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Gönderi: ${user.submissionCount} • Kayıt: ${user.createdAtUtc.toLocal().toString().substring(0, 16)}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.mutedInk,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Wrap(
+                            spacing: 16,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              SizedBox(
+                                width: 135,
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: user.isAdmin ? 'Admin' : 'User',
+                                  decoration: const InputDecoration(
+                                    labelText: 'Rol',
+                                    isDense: true,
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(value: 'User', child: Text('User')),
+                                    DropdownMenuItem(value: 'Admin', child: Text('Admin')),
+                                  ],
+                                  onChanged: (_isMutating || isSelf)
+                                      ? null
+                                      : (val) {
+                                          if (val != null) {
+                                            _changeRole(user, val);
+                                          }
+                                        },
+                                ),
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    user.isActive ? 'Aktif' : 'Pasif',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: user.isActive
+                                          ? Colors.green.shade700
+                                          : AppColors.errorRed,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Switch(
+                                    value: user.isActive,
+                                    onChanged: (_isMutating || isSelf)
+                                        ? null
+                                        : (val) => _toggleStatus(user, val),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

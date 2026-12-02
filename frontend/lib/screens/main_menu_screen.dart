@@ -598,36 +598,66 @@ class _TopNavbar extends StatelessWidget {
           bottom: BorderSide(color: AppColors.border, width: 1),
         ),
       ),
-      child: Center(
-        child: Semantics(
-          label: 'Adım Adım Çanakkale',
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _TurkishFlagBadge(height: isWide ? 28 : 22),
-              SizedBox(width: isWide ? 18 : 12),
-              Flexible(
-                child: Image.asset(
-                  'assets/images/canakkale_banner.png',
-                  height: graphicHeight,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.high,
-                  errorBuilder: (context, error, stackTrace) {
-                    return const Text(
-                      'ÇANAKKALE',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.navy,
-                      ),
-                    );
-                  },
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Semantics(
+            label: 'Adım Adım Çanakkale',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _TurkishFlagBadge(height: isWide ? 28 : 22),
+                SizedBox(width: isWide ? 18 : 12),
+                Flexible(
+                  child: Image.asset(
+                    'assets/images/canakkale_banner.png',
+                    height: graphicHeight,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const Text(
+                        'ÇANAKKALE',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.navy,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            right: 0,
+            child: Tooltip(
+              message: 'Yönetim Paneli (/admin)',
+              child: TextButton.icon(
+                onPressed: () => Navigator.of(context).pushNamed('/admin'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.mutedInk,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                ),
+                icon: const Icon(
+                  Icons.admin_panel_settings_outlined,
+                  size: 18,
+                ),
+                label: Text(
+                  isWide ? 'Yönetim' : '',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

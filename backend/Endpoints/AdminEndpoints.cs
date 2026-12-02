@@ -73,9 +73,150 @@ public static class AdminEndpoints
         })
         .WithName("AdminGetSubmissionById");
 
+        group.MapPost("/places", async (
+            AdminCreatePlaceRequest request,
+            ClaimsPrincipal principal,
+            AppDbContext dbContext,
+            CancellationToken cancellationToken) =>
+        {
+            var adminIdRaw = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!Guid.TryParse(adminIdRaw, out var adminId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var validationError = SubmissionEndpoints.ValidateSubmissionFields(
+                request.CityId,
+                request.Name,
+                request.Subtitle,
+                request.Category,
+                request.Era,
+                request.Latitude,
+                request.Longitude,
+                request.Summary,
+                request.Address);
+
+            if (validationError is not null)
+            {
+                return Results.BadRequest(new { message = validationError });
+            }
+
+            var status = ModerationStatus.Approved;
+            if (!string.IsNullOrWhiteSpace(request.Status))
+            {
+                if (!Enum.TryParse<ModerationStatus>(request.Status.Trim(), ignoreCase: true, out status))
+                {
+                    return Results.BadRequest(new { message = "Geçersiz durum. Pending, Approved veya Rejected kullanın." });
+                }
+            }
+
+            var city = await dbContext.Cities
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == request.CityId, cancellationToken);
+
+            if (city is null)
+            {
+                return Results.BadRequest(new { message = $"Geçersiz il kodu: {request.CityId}." });
+            }
+
+            var stopNumber = request.StopNumber ?? 0;
+            if (stopNumber <= 0 && status == ModerationStatus.Approved)
+            {
+                var maxStopNumber = await dbContext.HistoricalPlaces
+                    .Where(p => p.CityId == request.CityId && p.Status == ModerationStatus.Approved)
+                    .Select(p => (int?)p.StopNumber)
+                    .MaxAsync(cancellationToken) ?? 0;
+
+                stopNumber = maxStopNumber + 1;
+            }
+
+            var placeId = SlugHelper.GeneratePlaceId(request.Name);
+            var now = DateTime.UtcNow;
+
+            var place = new HistoricalPlace
+            {
+                Id = placeId,
+                CityId = request.CityId,
+                StopNumber = stopNumber,
+                Status = status,
+                IsAnonymous = request.IsAnonymous,
+                SubmittedByUserId = adminId,
+                ReviewedByUserId = status == ModerationStatus.Pending ? null : adminId,
+                ReviewedAtUtc = status == ModerationStatus.Pending ? null : now,
+                CreatedAtUtc = now,
+                Name = request.Name.Trim(),
+                Subtitle = request.Subtitle.Trim(),
+                Category = request.Category.Trim(),
+                Era = request.Era.Trim(),
+                YearLabel = request.YearLabel?.Trim() ?? string.Empty,
+                Latitude = request.Latitude,
+                Longitude = request.Longitude,
+                SymbolType = string.IsNullOrWhiteSpace(request.SymbolType) ? "trojanHorse" : request.SymbolType.Trim(),
+                ImageFolder = $"/uploads/places/{placeId}/",
+                Summary = request.Summary.Trim(),
+                History = request.History?.Trim() ?? string.Empty,
+                CulturalNote = request.CulturalNote?.Trim() ?? string.Empty,
+                Address = request.Address.Trim()
+            };
+
+            if (request.Sources is { Count: > 0 })
+            {
+                var order = 1;
+                foreach (var src in request.Sources.Where(s => !string.IsNullOrWhiteSpace(s)))
+                {
+                    place.Sources.Add(new PlaceSource
+                    {
+                        PlaceId = placeId,
+                        Name = src.Trim(),
+                        SortOrder = order++
+                    });
+                }
+            }
+
+            if (request.ExternalPhotos is { Count: > 0 })
+            {
+                var order = 1;
+                foreach (var photo in request.ExternalPhotos)
+                {
+                    if (string.IsNullOrWhiteSpace(photo.Url))
+                    {
+                        continue;
+                    }
+
+                    if (!Uri.TryCreate(photo.Url.Trim(), UriKind.Absolute, out var uri) ||
+                        (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                    {
+                        return Results.BadRequest(new { message = $"Geçersiz fotoğraf URL'si: {photo.Url}" });
+                    }
+
+                    place.Photos.Add(new PlacePhoto
+                    {
+                        PlaceId = placeId,
+                        AssetPath = uri.ToString(),
+                        Caption = photo.Caption?.Trim() ?? string.Empty,
+                        SortOrder = order++
+                    });
+                }
+            }
+
+            dbContext.HistoricalPlaces.Add(place);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            place.City = city;
+            var adminUser = await dbContext.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Id == adminId, cancellationToken);
+            place.SubmittedByUser = adminUser;
+            place.ReviewedByUser = status == ModerationStatus.Pending ? null : adminUser;
+
+            return Results.Created($"/api/admin/submissions/{place.Id}", AdminSubmissionDto.FromEntity(place));
+        })
+        .WithName("AdminCreatePlace");
+
         group.MapPut("/submissions/{id}", async (
             string id,
-            UpdatePlaceSubmissionRequest request,
+            AdminUpdatePlaceRequest request,
+            ClaimsPrincipal principal,
             AppDbContext dbContext,
             CancellationToken cancellationToken) =>
         {
@@ -117,6 +258,30 @@ public static class AdminEndpoints
                 return Results.BadRequest(new { message = $"Geçersiz il kodu: {request.CityId}." });
             }
 
+            if (!string.IsNullOrWhiteSpace(request.Status))
+            {
+                if (!Enum.TryParse<ModerationStatus>(request.Status.Trim(), ignoreCase: true, out var parsedStatus))
+                {
+                    return Results.BadRequest(new { message = "Geçersiz durum. Pending, Approved veya Rejected kullanın." });
+                }
+
+                place.Status = parsedStatus;
+                if (parsedStatus == ModerationStatus.Approved)
+                {
+                    place.RejectionReason = null;
+                    if (Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var adminId))
+                    {
+                        place.ReviewedByUserId = adminId;
+                        place.ReviewedAtUtc = DateTime.UtcNow;
+                    }
+                }
+            }
+
+            if (request.StopNumber.HasValue && request.StopNumber.Value >= 0)
+            {
+                place.StopNumber = request.StopNumber.Value;
+            }
+
             place.CityId = request.CityId;
             place.Name = request.Name.Trim();
             place.Subtitle = request.Subtitle.Trim();
@@ -151,9 +316,96 @@ public static class AdminEndpoints
 
             await dbContext.SaveChangesAsync(cancellationToken);
             place.City = city;
+            if (place.ReviewedByUserId.HasValue && place.ReviewedByUser?.Id != place.ReviewedByUserId)
+            {
+                place.ReviewedByUser = await dbContext.Users
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(u => u.Id == place.ReviewedByUserId.Value, cancellationToken);
+            }
+
             return Results.Ok(AdminSubmissionDto.FromEntity(place));
         })
         .WithName("AdminUpdateSubmission");
+
+        group.MapPost("/places/{id}/photos/external", async (
+            string id,
+            AdminAddExternalPhotoRequest request,
+            AppDbContext dbContext,
+            CancellationToken cancellationToken) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Url) ||
+                !Uri.TryCreate(request.Url.Trim(), UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                return Results.BadRequest(new { message = "Geçerli bir http/https fotoğraf URL'si giriniz." });
+            }
+
+            var place = await dbContext.HistoricalPlaces
+                .Include(p => p.Photos)
+                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+            if (place is null)
+            {
+                return Results.NotFound(new { message = $"'{id}' kaydı bulunamadı." });
+            }
+
+            var nextSortOrder = place.Photos.Count == 0 ? 1 : place.Photos.Max(p => p.SortOrder) + 1;
+            var photo = new PlacePhoto
+            {
+                PlaceId = place.Id,
+                AssetPath = uri.ToString(),
+                Caption = request.Caption?.Trim() ?? string.Empty,
+                SortOrder = nextSortOrder
+            };
+
+            place.Photos.Add(photo);
+            place.UpdatedAtUtc = DateTime.UtcNow;
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return Results.Created(
+                $"/api/admin/places/{place.Id}/photos/{photo.Id}",
+                new SubmissionPhotoDto(photo.Id, photo.AssetPath, photo.Caption, photo.SortOrder));
+        })
+        .WithName("AdminAddExternalPhoto");
+
+        group.MapPut("/places/{id}/photos/{photoId:int}", async (
+            string id,
+            int photoId,
+            AdminUpdatePhotoRequest request,
+            AppDbContext dbContext,
+            CancellationToken cancellationToken) =>
+        {
+            var place = await dbContext.HistoricalPlaces
+                .Include(p => p.Photos)
+                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+            if (place is null)
+            {
+                return Results.NotFound(new { message = $"'{id}' kaydı bulunamadı." });
+            }
+
+            var photo = place.Photos.FirstOrDefault(p => p.Id == photoId);
+            if (photo is null)
+            {
+                return Results.NotFound(new { message = "Fotoğraf bulunamadı." });
+            }
+
+            if (request.Caption is not null)
+            {
+                photo.Caption = request.Caption.Trim();
+            }
+
+            if (request.SortOrder.HasValue && request.SortOrder.Value > 0)
+            {
+                photo.SortOrder = request.SortOrder.Value;
+            }
+
+            place.UpdatedAtUtc = DateTime.UtcNow;
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return Results.Ok(new SubmissionPhotoDto(photo.Id, photo.AssetPath, photo.Caption, photo.SortOrder));
+        })
+        .WithName("AdminUpdatePhoto");
 
         group.MapPost("/submissions/{id}/approve", async (
             string id,
@@ -287,15 +539,66 @@ public static class AdminEndpoints
         })
         .WithName("AdminDeletePlace");
 
+        group.MapGet("/users", async (
+            string? search,
+            string? role,
+            AppDbContext dbContext,
+            CancellationToken cancellationToken) =>
+        {
+            var query = dbContext.Users.AsNoTracking().AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(role))
+            {
+                if (!Enum.TryParse<UserRole>(role.Trim(), ignoreCase: true, out var parsedRole))
+                {
+                    return Results.BadRequest(new { message = "Geçersiz rol filtresi. 'User' veya 'Admin' kullanın." });
+                }
+
+                query = query.Where(u => u.Role == parsedRole);
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim().ToLowerInvariant();
+                query = query.Where(u =>
+                    u.Email.ToLower().Contains(term) ||
+                    u.DisplayName.ToLower().Contains(term));
+            }
+
+            var users = await query
+                .OrderByDescending(u => u.CreatedAtUtc)
+                .Select(u => new AdminUserDto(
+                    u.Id,
+                    u.Email,
+                    u.DisplayName,
+                    u.Role.ToString(),
+                    u.IsActive,
+                    u.CreatedAtUtc,
+                    u.SubmittedPlaces.Count
+                ))
+                .ToListAsync(cancellationToken);
+
+            return Results.Ok(users);
+        })
+        .WithName("AdminGetUsers");
+
         group.MapPost("/users/{userId:guid}/role", async (
             Guid userId,
             UpdateUserRoleRequest request,
+            ClaimsPrincipal principal,
             AppDbContext dbContext,
             CancellationToken cancellationToken) =>
         {
             if (!Enum.TryParse<UserRole>(request.Role?.Trim(), ignoreCase: true, out var newRole))
             {
                 return Results.BadRequest(new { message = "Geçersiz rol. 'User' veya 'Admin' olmalıdır." });
+            }
+
+            if (Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var currentAdminId) &&
+                currentAdminId == userId &&
+                newRole != UserRole.Admin)
+            {
+                return Results.BadRequest(new { message = "Kendi admin yetkinizi kaldıramazsınız." });
             }
 
             var user = await dbContext.Users
@@ -312,6 +615,102 @@ public static class AdminEndpoints
             return Results.Ok(UserProfileDto.FromEntity(user));
         })
         .WithName("AdminUpdateUserRole");
+
+        group.MapPatch("/users/{userId:guid}/status", async (
+            Guid userId,
+            UpdateUserStatusRequest request,
+            ClaimsPrincipal principal,
+            AppDbContext dbContext,
+            CancellationToken cancellationToken) =>
+        {
+            if (Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var currentAdminId) &&
+                currentAdminId == userId &&
+                !request.IsActive)
+            {
+                return Results.BadRequest(new { message = "Kendi hesabınızı pasif hale getiremezsiniz." });
+            }
+
+            var user = await dbContext.Users
+                .Include(u => u.SubmittedPlaces)
+                .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+            if (user is null)
+            {
+                return Results.NotFound(new { message = "Kullanıcı bulunamadı." });
+            }
+
+            user.IsActive = request.IsActive;
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return Results.Ok(new AdminUserDto(
+                user.Id,
+                user.Email,
+                user.DisplayName,
+                user.Role.ToString(),
+                user.IsActive,
+                user.CreatedAtUtc,
+                user.SubmittedPlaces.Count
+            ));
+        })
+        .WithName("AdminUpdateUserStatus");
+
+        group.MapPut("/cities/{id:int}", async (
+            int id,
+            UpdateCityRequest request,
+            AppDbContext dbContext,
+            CancellationToken cancellationToken) =>
+        {
+            var name = request.Name?.Trim() ?? string.Empty;
+            var slug = request.Slug?.Trim().ToLowerInvariant() ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 100)
+            {
+                return Results.BadRequest(new { message = "İl adı zorunludur ve en fazla 100 karakter olabilir." });
+            }
+
+            if (string.IsNullOrWhiteSpace(slug) || slug.Length > 100)
+            {
+                return Results.BadRequest(new { message = "Slug zorunludur ve en fazla 100 karakter olabilir." });
+            }
+
+            if (request.Latitude is < -90 or > 90 || request.Longitude is < -180 or > 180)
+            {
+                return Results.BadRequest(new { message = "Geçerli enlem (-90..90) ve boylam (-180..180) değerleri giriniz." });
+            }
+
+            var city = await dbContext.Cities
+                .Include(c => c.Places)
+                .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+            if (city is null)
+            {
+                return Results.NotFound(new { message = $"'{id}' il kaydı bulunamadı." });
+            }
+
+            var slugExists = await dbContext.Cities
+                .AnyAsync(c => c.Id != id && c.Slug == slug, cancellationToken);
+            if (slugExists)
+            {
+                return Results.Conflict(new { message = $"'{slug}' slug değeri başka bir il tarafından kullanılıyor." });
+            }
+
+            city.Name = name;
+            city.Slug = slug;
+            city.Latitude = request.Latitude;
+            city.Longitude = request.Longitude;
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return Results.Ok(new CityDto(
+                city.Id,
+                city.Name,
+                city.Slug,
+                city.Latitude,
+                city.Longitude,
+                city.Places.Count(p => p.Status == ModerationStatus.Approved)
+            ));
+        })
+        .WithName("AdminUpdateCity");
 
         return app;
     }

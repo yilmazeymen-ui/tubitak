@@ -507,10 +507,6 @@ class _PlacePhotoView extends StatelessWidget {
   final PlacePhoto photo;
   final Color accent;
 
-  bool get _isNetworkImage =>
-      photo.assetPath.startsWith('http://') ||
-      photo.assetPath.startsWith('https://');
-
   @override
   Widget build(BuildContext context) {
     Widget placeholder(
@@ -601,9 +597,9 @@ class _PlacePhotoView extends StatelessWidget {
       }
     }
 
-    if (_isNetworkImage) {
+    if (photo.isNetworkImage) {
       return Image.network(
-        photo.assetPath,
+        photo.resolvedUrl,
         fit: BoxFit.cover,
         errorBuilder: placeholder,
       );

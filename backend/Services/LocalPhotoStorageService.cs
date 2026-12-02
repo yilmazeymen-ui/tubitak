@@ -42,7 +42,9 @@ public class LocalPhotoStorageService(IWebHostEnvironment environment, IConfigur
             return (null, "Yalnızca .jpg, .jpeg, .png ve .webp formatındaki görseller yüklenebilir.");
         }
 
-        if (!string.IsNullOrWhiteSpace(file.ContentType) && !AllowedContentTypes.Contains(file.ContentType))
+        if (!string.IsNullOrWhiteSpace(file.ContentType) &&
+            !string.Equals(file.ContentType, "application/octet-stream", StringComparison.OrdinalIgnoreCase) &&
+            !AllowedContentTypes.Contains(file.ContentType))
         {
             return (null, "Geçersiz dosya içerik tipi. Yalnızca JPEG, PNG veya WebP yüklenebilir.");
         }

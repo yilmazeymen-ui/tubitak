@@ -1,0 +1,375 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+import '../config/api_config.dart';
+import '../models/admin_models.dart';
+
+class AdminApiException implements Exception {
+  const AdminApiException(this.message, {this.statusCode});
+
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => message;
+}
+
+class PhotoUploadPayload {
+  const PhotoUploadPayload({
+    required this.bytes,
+    required this.filename,
+    this.caption = '',
+  });
+
+  final Uint8List bytes;
+  final String filename;
+  final String caption;
+}
+
+class AdminApiService {
+  AdminApiService({
+    required this.token,
+    String? baseUrl,
+    http.Client? client,
+    this.timeout = const Duration(seconds: 20),
+  })  : baseUrl = baseUrl ?? ApiConfig.baseUrl,
+        _client = client ?? http.Client(),
+        _ownsClient = client == null;
+
+  final String token;
+  final String baseUrl;
+  final http.Client _client;
+  final bool _ownsClient;
+  final Duration timeout;
+
+  Map<String, String> get _jsonHeaders => {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      };
+
+  Map<String, String> get _authHeaders => {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      };
+
+  // --- Mekanlar & Öneriler ---
+
+  Future<List<AdminPlaceItem>> fetchSubmissions({
+    String? status,
+    int? cityId,
+  }) async {
+    final query = <String, String>{};
+    if (status != null && status.isNotEmpty) query['status'] = status;
+    if (cityId != null) query['cityId'] = '$cityId';
+
+    final uri = Uri.parse('$baseUrl/api/admin/submissions')
+        .replace(queryParameters: query.isEmpty ? null : query);
+
+    final response = await _send(() => _client.get(uri, headers: _authHeaders));
+    final list = _decodeList(response);
+    return list
+        .map((e) => AdminPlaceItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<AdminPlaceItem> createPlace(Map<String, dynamic> payload) async {
+    final uri = Uri.parse('$baseUrl/api/admin/places');
+    final response = await _send(
+      () => _client.post(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode(payload),
+      ),
+    );
+    return AdminPlaceItem.fromJson(_decodeMap(response));
+  }
+
+  Future<AdminPlaceItem> updatePlace(
+    String id,
+    Map<String, dynamic> payload,
+  ) async {
+    final uri = Uri.parse('$baseUrl/api/admin/submissions/$id');
+    final response = await _send(
+      () => _client.put(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode(payload),
+      ),
+    );
+    return AdminPlaceItem.fromJson(_decodeMap(response));
+  }
+
+  Future<AdminPlaceItem> approveSubmission(
+    String id, {
+    int? stopNumber,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/submissions/$id/approve');
+    final response = await _send(
+      () => _client.post(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          if (stopNumber != null && stopNumber > 0) 'stopNumber': stopNumber,
+        }),
+      ),
+    );
+    return AdminPlaceItem.fromJson(_decodeMap(response));
+  }
+
+  Future<AdminPlaceItem> rejectSubmission(
+    String id, {
+    required String reason,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/submissions/$id/reject');
+    final response = await _send(
+      () => _client.post(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({'reason': reason.trim()}),
+      ),
+    );
+    return AdminPlaceItem.fromJson(_decodeMap(response));
+  }
+
+  Future<void> deletePlace(String id) async {
+    final uri = Uri.parse('$baseUrl/api/admin/places/$id');
+    await _send(() => _client.delete(uri, headers: _authHeaders));
+  }
+
+  // --- Fotoğraf Yönetimi ---
+
+  Future<List<AdminPhotoItem>> uploadPhotos(
+    String placeId,
+    List<PhotoUploadPayload> photos,
+  ) async {
+    final uri = Uri.parse('$baseUrl/api/submissions/$placeId/photos');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Authorization'] = 'Bearer $token'
+      ..headers['Accept'] = 'application/json';
+
+    for (var i = 0; i < photos.length; i++) {
+      final item = photos[i];
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'files',
+          item.bytes,
+          filename: item.filename,
+        ),
+      );
+      if (item.caption.trim().isNotEmpty) {
+        request.fields['caption'] = item.caption.trim();
+      }
+    }
+
+    try {
+      final streamed = await _client.send(request).timeout(timeout);
+      final response = await http.Response.fromStream(streamed);
+      _ensureSuccess(response);
+      final list = _decodeList(response);
+      return list
+          .map((e) => AdminPhotoItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on AdminApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const AdminApiException('Fotoğraf yüklenirken zaman aşımı oluştu.');
+    } on Exception {
+      throw const AdminApiException('Fotoğraf yüklenemedi. Sunucu bağlantısını kontrol edin.');
+    }
+  }
+
+  Future<AdminPhotoItem> addExternalPhoto(
+    String placeId, {
+    required String url,
+    String? caption,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/places/$placeId/photos/external');
+    final response = await _send(
+      () => _client.post(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'url': url.trim(),
+          'caption': caption?.trim() ?? '',
+        }),
+      ),
+    );
+    return AdminPhotoItem.fromJson(_decodeMap(response));
+  }
+
+  Future<AdminPhotoItem> updatePhoto(
+    String placeId,
+    int photoId, {
+    String? caption,
+    int? sortOrder,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/places/$placeId/photos/$photoId');
+    final response = await _send(
+      () => _client.put(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'caption': ?caption?.trim(),
+          'sortOrder': ?sortOrder,
+        }),
+      ),
+    );
+    return AdminPhotoItem.fromJson(_decodeMap(response));
+  }
+
+  Future<void> deletePhoto(String placeId, int photoId) async {
+    final uri = Uri.parse('$baseUrl/api/submissions/$placeId/photos/$photoId');
+    await _send(() => _client.delete(uri, headers: _authHeaders));
+  }
+
+  // --- Kullanıcı Yönetimi ---
+
+  Future<List<AdminUserItem>> fetchUsers({
+    String? search,
+    String? role,
+  }) async {
+    final query = <String, String>{};
+    if (search != null && search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+    if (role != null && role.isNotEmpty) {
+      query['role'] = role;
+    }
+
+    final uri = Uri.parse('$baseUrl/api/admin/users')
+        .replace(queryParameters: query.isEmpty ? null : query);
+
+    final response = await _send(() => _client.get(uri, headers: _authHeaders));
+    final list = _decodeList(response);
+    return list
+        .map((e) => AdminUserItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> updateUserRole(String userId, String role) async {
+    final uri = Uri.parse('$baseUrl/api/admin/users/$userId/role');
+    await _send(
+      () => _client.post(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({'role': role}),
+      ),
+    );
+  }
+
+  Future<AdminUserItem> updateUserStatus(String userId, bool isActive) async {
+    final uri = Uri.parse('$baseUrl/api/admin/users/$userId/status');
+    final response = await _send(
+      () => _client.patch(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({'isActive': isActive}),
+      ),
+    );
+    return AdminUserItem.fromJson(_decodeMap(response));
+  }
+
+  // --- Şehir Yönetimi ---
+
+  Future<List<CityItem>> fetchCities() async {
+    final uri = Uri.parse('$baseUrl/api/cities');
+    final response = await _send(() => _client.get(uri, headers: _authHeaders));
+    final list = _decodeList(response);
+    return list
+        .map((e) => CityItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<CityItem> updateCity(
+    int cityId, {
+    required String name,
+    required String slug,
+    required double latitude,
+    required double longitude,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/cities/$cityId');
+    final response = await _send(
+      () => _client.put(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'name': name.trim(),
+          'slug': slug.trim().toLowerCase(),
+          'latitude': latitude,
+          'longitude': longitude,
+        }),
+      ),
+    );
+    return CityItem.fromJson(_decodeMap(response));
+  }
+
+  // --- Yardımcılar ---
+
+  Future<http.Response> _send(Future<http.Response> Function() fn) async {
+    try {
+      final response = await fn().timeout(timeout);
+      _ensureSuccess(response);
+      return response;
+    } on AdminApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const AdminApiException('Sunucuya bağlanırken zaman aşımı oluştu.');
+    } on Exception {
+      throw AdminApiException('Sunucuya ($baseUrl) bağlanılamadı.');
+    }
+  }
+
+  void _ensureSuccess(http.Response response) {
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+
+    if (response.statusCode == 401) {
+      throw const AdminApiException(
+        'Oturumunuz sona ermiş veya yetkisiz. Lütfen tekrar giriş yapın.',
+        statusCode: 401,
+      );
+    }
+    if (response.statusCode == 403) {
+      throw const AdminApiException(
+        'Bu işlem için Admin yetkisi gerekiyor.',
+        statusCode: 403,
+      );
+    }
+
+    var message = 'İstek başarısız oldu (HTTP ${response.statusCode}).';
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is Map<String, dynamic> && decoded['message'] is String) {
+        message = decoded['message'] as String;
+      }
+    } catch (_) {
+      // keep default message
+    }
+    throw AdminApiException(message, statusCode: response.statusCode);
+  }
+
+  List<dynamic> _decodeList(http.Response response) {
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is! List<dynamic>) {
+      throw const AdminApiException('Sunucu yanıt formatı beklenenden farklı.');
+    }
+    return decoded;
+  }
+
+  Map<String, dynamic> _decodeMap(http.Response response) {
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is! Map<String, dynamic>) {
+      throw const AdminApiException('Sunucu yanıt formatı beklenenden farklı.');
+    }
+    return decoded;
+  }
+
+  void dispose() {
+    if (_ownsClient) {
+      _client.close();
+    }
+  }
+}

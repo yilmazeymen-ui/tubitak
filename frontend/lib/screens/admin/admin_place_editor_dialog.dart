@@ -1,0 +1,1022 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../models/admin_models.dart';
+import '../../models/historical_place.dart';
+import '../../services/admin_api_service.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/place_symbol.dart';
+
+class AdminPlaceEditorDialog extends StatefulWidget {
+  const AdminPlaceEditorDialog({
+    super.key,
+    required this.apiService,
+    required this.cities,
+    this.existingPlace,
+  });
+
+  final AdminApiService apiService;
+  final List<CityItem> cities;
+  final AdminPlaceItem? existingPlace;
+
+  @override
+  State<AdminPlaceEditorDialog> createState() => _AdminPlaceEditorDialogState();
+}
+
+class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _mapController = MapController();
+
+  late final TextEditingController _nameController;
+  late final TextEditingController _subtitleController;
+  late final TextEditingController _stopNumberController;
+  late final TextEditingController _yearLabelController;
+  late final TextEditingController _latController;
+  late final TextEditingController _lngController;
+  late final TextEditingController _summaryController;
+  late final TextEditingController _historyController;
+  late final TextEditingController _culturalNoteController;
+  late final TextEditingController _addressController;
+  late final TextEditingController _sourcesController;
+
+  final _externalPhotoUrlController = TextEditingController();
+  final _photoCaptionController = TextEditingController();
+
+  late int _cityId;
+  late String _category;
+  late String _era;
+  late String _symbolType;
+  late String _status;
+  late bool _isAnonymous;
+
+  late LatLng _selectedLocation;
+  late List<AdminPhotoItem> _serverPhotos;
+  final List<PhotoUploadPayload> _queuedUploads = [];
+  final List<Map<String, String>> _queuedExternalPhotos = [];
+
+  bool _isSaving = false;
+  bool _isPhotoBusy = false;
+  String? _errorMessage;
+
+  bool get _isEditing => widget.existingPlace != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.existingPlace;
+    _cityId = p?.cityId ?? (widget.cities.any((c) => c.id == 17) ? 17 : (widget.cities.isNotEmpty ? widget.cities.first.id : 17));
+    _category = p?.category ?? PlaceCategory.monument.name;
+    _era = p?.era ?? HistoricalEra.ottoman.name;
+    _symbolType = p?.symbolType ?? PlaceSymbolType.trojanHorse.name;
+    _status = p?.status ?? 'Approved';
+    _isAnonymous = p?.isAnonymous ?? false;
+
+    final defaultCity = _findCity(_cityId);
+    _selectedLocation = LatLng(
+      p?.latitude ?? defaultCity?.latitude ?? 40.1494,
+      p?.longitude ?? defaultCity?.longitude ?? 26.4036,
+    );
+
+    _nameController = TextEditingController(text: p?.name ?? '');
+    _subtitleController = TextEditingController(text: p?.subtitle ?? '');
+    _stopNumberController = TextEditingController(
+      text: p != null ? '${p.stopNumber}' : '',
+    );
+    _yearLabelController = TextEditingController(text: p?.yearLabel ?? '');
+    _latController = TextEditingController(
+      text: _selectedLocation.latitude.toStringAsFixed(6),
+    );
+    _lngController = TextEditingController(
+      text: _selectedLocation.longitude.toStringAsFixed(6),
+    );
+    _summaryController = TextEditingController(text: p?.summary ?? '');
+    _historyController = TextEditingController(text: p?.history ?? '');
+    _culturalNoteController = TextEditingController(text: p?.culturalNote ?? '');
+    _addressController = TextEditingController(text: p?.address ?? '');
+    _sourcesController = TextEditingController(
+      text: p?.sources.join('\n') ?? '',
+    );
+
+    _serverPhotos = List<AdminPhotoItem>.from(p?.photos ?? const []);
+  }
+
+  CityItem? _findCity(int id) {
+    for (final c in widget.cities) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    _nameController.dispose();
+    _subtitleController.dispose();
+    _stopNumberController.dispose();
+    _yearLabelController.dispose();
+    _latController.dispose();
+    _lngController.dispose();
+    _summaryController.dispose();
+    _historyController.dispose();
+    _culturalNoteController.dispose();
+    _addressController.dispose();
+    _sourcesController.dispose();
+    _externalPhotoUrlController.dispose();
+    _photoCaptionController.dispose();
+    super.dispose();
+  }
+
+  void _updateCoordinates(LatLng point, {bool moveMap = false}) {
+    setState(() {
+      _selectedLocation = point;
+      _latController.text = point.latitude.toStringAsFixed(6);
+      _lngController.text = point.longitude.toStringAsFixed(6);
+    });
+    if (moveMap) {
+      _mapController.move(point, 12.5);
+    }
+  }
+
+  void _syncMapFromInputs() {
+    final lat = double.tryParse(_latController.text.trim().replaceAll(',', '.'));
+    final lng = double.tryParse(_lngController.text.trim().replaceAll(',', '.'));
+    if (lat != null && lng != null && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      final pt = LatLng(lat, lng);
+      setState(() => _selectedLocation = pt);
+      _mapController.move(pt, _mapController.camera.zoom);
+    }
+  }
+
+  Future<void> _pickAndUploadPhotos() async {
+    setState(() {
+      _isPhotoBusy = true;
+      _errorMessage = null;
+    });
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (!mounted) return;
+      if (files.isEmpty) {
+        setState(() => _isPhotoBusy = false);
+        return;
+      }
+
+      final payloads = <PhotoUploadPayload>[];
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        if (bytes.isEmpty) continue;
+        payloads.add(
+          PhotoUploadPayload(
+            bytes: bytes,
+            filename: file.name,
+            caption: _photoCaptionController.text.trim(),
+          ),
+        );
+      }
+
+      if (payloads.isEmpty) {
+        setState(() => _isPhotoBusy = false);
+        return;
+      }
+
+      if (_isEditing) {
+        final uploaded = await widget.apiService.uploadPhotos(
+          widget.existingPlace!.id,
+          payloads,
+        );
+        if (!mounted) return;
+        setState(() {
+          _serverPhotos = [..._serverPhotos, ...uploaded];
+          _photoCaptionController.clear();
+          _isPhotoBusy = false;
+        });
+      } else {
+        setState(() {
+          _queuedUploads.addAll(payloads);
+          _photoCaptionController.clear();
+          _isPhotoBusy = false;
+        });
+      }
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isPhotoBusy = false;
+        _errorMessage = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isPhotoBusy = false;
+        _errorMessage = 'Görsel seçilirken veya yüklenirken hata oluştu.';
+      });
+    }
+  }
+
+  Future<void> _addExternalPhotoUrl() async {
+    final url = _externalPhotoUrlController.text.trim();
+    if (url.isEmpty) return;
+
+    setState(() {
+      _isPhotoBusy = true;
+      _errorMessage = null;
+    });
+
+    try {
+      if (_isEditing) {
+        final created = await widget.apiService.addExternalPhoto(
+          widget.existingPlace!.id,
+          url: url,
+          caption: _photoCaptionController.text.trim(),
+        );
+        if (!mounted) return;
+        setState(() {
+          _serverPhotos = [..._serverPhotos, created];
+          _externalPhotoUrlController.clear();
+          _photoCaptionController.clear();
+          _isPhotoBusy = false;
+        });
+      } else {
+        setState(() {
+          _queuedExternalPhotos.add({
+            'url': url,
+            'caption': _photoCaptionController.text.trim(),
+          });
+          _externalPhotoUrlController.clear();
+          _photoCaptionController.clear();
+          _isPhotoBusy = false;
+        });
+      }
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isPhotoBusy = false;
+        _errorMessage = e.message;
+      });
+    }
+  }
+
+  Future<void> _editServerPhoto(AdminPhotoItem photo) async {
+    final captionCtrl = TextEditingController(text: photo.caption);
+    final orderCtrl = TextEditingController(text: '${photo.sortOrder}');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Fotoğraf Bilgilerini Düzenle'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: captionCtrl,
+              decoration: const InputDecoration(labelText: 'Açıklama'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: orderCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Sıra No'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('İptal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isPhotoBusy = true;
+      _errorMessage = null;
+    });
+    try {
+      final updated = await widget.apiService.updatePhoto(
+        widget.existingPlace!.id,
+        photo.id,
+        caption: captionCtrl.text.trim(),
+        sortOrder: int.tryParse(orderCtrl.text.trim()),
+      );
+      if (!mounted) return;
+      setState(() {
+        _serverPhotos = _serverPhotos
+            .map((p) => p.id == updated.id ? updated : p)
+            .toList()
+          ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+        _isPhotoBusy = false;
+      });
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isPhotoBusy = false;
+        _errorMessage = e.message;
+      });
+    } finally {
+      captionCtrl.dispose();
+      orderCtrl.dispose();
+    }
+  }
+
+  Future<void> _deleteServerPhoto(AdminPhotoItem photo) async {
+    setState(() {
+      _isPhotoBusy = true;
+      _errorMessage = null;
+    });
+    try {
+      await widget.apiService.deletePhoto(widget.existingPlace!.id, photo.id);
+      if (!mounted) return;
+      setState(() {
+        _serverPhotos = _serverPhotos.where((p) => p.id != photo.id).toList();
+        _isPhotoBusy = false;
+      });
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isPhotoBusy = false;
+        _errorMessage = e.message;
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final lat = double.tryParse(_latController.text.trim().replaceAll(',', '.'));
+    final lng = double.tryParse(_lngController.text.trim().replaceAll(',', '.'));
+    if (lat == null || lng == null || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      setState(() => _errorMessage = 'Geçerli enlem ve boylam değerleri girin.');
+      return;
+    }
+
+    final sources = _sourcesController.text
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    final stopNumber = int.tryParse(_stopNumberController.text.trim());
+
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final payload = <String, dynamic>{
+        'cityId': _cityId,
+        'name': _nameController.text.trim(),
+        'subtitle': _subtitleController.text.trim(),
+        'category': _category,
+        'era': _era,
+        'yearLabel': _yearLabelController.text.trim(),
+        'latitude': lat,
+        'longitude': lng,
+        'symbolType': _symbolType,
+        'summary': _summaryController.text.trim(),
+        'history': _historyController.text.trim(),
+        'culturalNote': _culturalNoteController.text.trim(),
+        'address': _addressController.text.trim(),
+        'isAnonymous': _isAnonymous,
+        'status': _status,
+        'stopNumber': ?stopNumber,
+        'sources': sources,
+      };
+
+      AdminPlaceItem savedPlace;
+      if (_isEditing) {
+        savedPlace = await widget.apiService.updatePlace(
+          widget.existingPlace!.id,
+          payload,
+        );
+      } else {
+        if (_queuedExternalPhotos.isNotEmpty) {
+          payload['externalPhotos'] = _queuedExternalPhotos;
+        }
+        savedPlace = await widget.apiService.createPlace(payload);
+        if (_queuedUploads.isNotEmpty) {
+          await widget.apiService.uploadPhotos(savedPlace.id, _queuedUploads);
+        }
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _errorMessage = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _errorMessage = 'Kayıt sırasında beklenmeyen bir hata oluştu.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final categoryItems = PlaceCategory.values.map((e) => e.name).toList();
+    if (!categoryItems.contains(_category)) categoryItems.add(_category);
+
+    final eraItems = HistoricalEra.values.map((e) => e.name).toList();
+    if (!eraItems.contains(_era)) eraItems.add(_era);
+
+    return Dialog(
+      backgroundColor: AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 880, maxHeight: 820),
+        child: Column(
+          children: [
+            // Başlık
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 12, 14),
+              child: Row(
+                children: [
+                  Icon(
+                    _isEditing ? Icons.edit_location_alt_rounded : Icons.add_location_alt_rounded,
+                    color: AppColors.primaryBlue,
+                    size: 26,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _isEditing ? 'Mekanı Düzenle (${widget.existingPlace!.id})' : 'Yeni Mekan Ekle',
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: AppColors.border),
+
+            // Form
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(22),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_errorMessage != null) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          margin: const EdgeInsets.only(bottom: 16),
+                          decoration: BoxDecoration(
+                            color: AppColors.errorRed.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.errorRed.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Text(
+                            _errorMessage!,
+                            style: const TextStyle(
+                              color: AppColors.errorRed,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+
+                      // İl, Durum ve Durak No
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: DropdownButtonFormField<int>(
+                              initialValue: _cityId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(labelText: 'İl *'),
+                              items: widget.cities
+                                  .map(
+                                    (c) => DropdownMenuItem(
+                                      value: c.id,
+                                      child: Text('${c.id} - ${c.name}'),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (val) {
+                                if (val == null) return;
+                                setState(() => _cityId = val);
+                                if (!_isEditing) {
+                                  final city = _findCity(val);
+                                  if (city != null) {
+                                    _updateCoordinates(
+                                      LatLng(city.latitude, city.longitude),
+                                      moveMap: true,
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _status,
+                              decoration: const InputDecoration(labelText: 'Durum'),
+                              items: const [
+                                DropdownMenuItem(value: 'Approved', child: Text('Onaylı (Approved)')),
+                                DropdownMenuItem(value: 'Pending', child: Text('Bekliyor (Pending)')),
+                                DropdownMenuItem(value: 'Rejected', child: Text('Reddedildi (Rejected)')),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) setState(() => _status = val);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: 110,
+                            child: TextFormField(
+                              controller: _stopNumberController,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                              decoration: const InputDecoration(
+                                labelText: 'Durak No',
+                                hintText: 'Oto',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Ad ve Alt Başlık
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _nameController,
+                              decoration: const InputDecoration(labelText: 'Mekan Adı *'),
+                              validator: (v) =>
+                                  (v == null || v.trim().isEmpty) ? 'Zorunlu' : null,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _subtitleController,
+                              decoration: const InputDecoration(labelText: 'Alt Başlık *'),
+                              validator: (v) =>
+                                  (v == null || v.trim().isEmpty) ? 'Zorunlu' : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Kategori, Dönem ve Yıl
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _category,
+                              isExpanded: true,
+                              decoration: const InputDecoration(labelText: 'Kategori *'),
+                              items: categoryItems
+                                  .map(
+                                    (c) => DropdownMenuItem(
+                                      value: c,
+                                      child: Text(PlaceCategory.fromJson(c).label),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) setState(() => _category = v);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _era,
+                              isExpanded: true,
+                              decoration: const InputDecoration(labelText: 'Dönem *'),
+                              items: eraItems
+                                  .map(
+                                    (e) => DropdownMenuItem(
+                                      value: e,
+                                      child: Text(HistoricalEra.fromJson(e).label),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) setState(() => _era = v);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _yearLabelController,
+                              decoration: const InputDecoration(
+                                labelText: 'Yıl Etiketi',
+                                hintText: 'Örn: 1897',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Sembol seçimi & Anonimlik
+                      const Text(
+                        'Harita Sembolü',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: PlaceSymbolType.values.map((sym) {
+                          final selected = _symbolType.toLowerCase() == sym.name.toLowerCase();
+                          return ChoiceChip(
+                            selected: selected,
+                            avatar: PlaceSymbol(
+                              type: sym,
+                              size: 16,
+                              color: selected ? Colors.white : AppColors.navy,
+                            ),
+                            label: Text(sym.label),
+                            onSelected: (_) => setState(() => _symbolType = sym.name),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 10),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Anonim katkı olarak göster'),
+                        value: _isAnonymous,
+                        onChanged: (v) => setState(() => _isAnonymous = v),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Haritadan Koordinat Seçici
+                      const Text(
+                        'Konum (Haritaya tıklayarak seçebilir veya koordinat girebilirsiniz)',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _latController,
+                              decoration: const InputDecoration(labelText: 'Enlem (Latitude) *'),
+                              onChanged: (_) => _syncMapFromInputs(),
+                              validator: (v) =>
+                                  double.tryParse((v ?? '').replaceAll(',', '.')) == null
+                                      ? 'Geçersiz'
+                                      : null,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _lngController,
+                              decoration: const InputDecoration(labelText: 'Boylam (Longitude) *'),
+                              onChanged: (_) => _syncMapFromInputs(),
+                              validator: (v) =>
+                                  double.tryParse((v ?? '').replaceAll(',', '.')) == null
+                                      ? 'Geçersiz'
+                                      : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: SizedBox(
+                          height: 210,
+                          child: FlutterMap(
+                            mapController: _mapController,
+                            options: MapOptions(
+                              initialCenter: _selectedLocation,
+                              initialZoom: 13.0,
+                              onTap: (_, point) => _updateCoordinates(point),
+                            ),
+                            children: [
+                              TileLayer(
+                                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
+                              ),
+                              MarkerLayer(
+                                markers: [
+                                  Marker(
+                                    point: _selectedLocation,
+                                    width: 40,
+                                    height: 40,
+                                    child: const Icon(
+                                      Icons.location_pin,
+                                      size: 40,
+                                      color: AppColors.errorRed,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Metin alanları
+                      TextFormField(
+                        controller: _addressController,
+                        decoration: const InputDecoration(labelText: 'Adres *'),
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Adres zorunludur' : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _summaryController,
+                        maxLines: 2,
+                        decoration: const InputDecoration(labelText: 'Kısa Özet *'),
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Özet zorunludur' : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _historyController,
+                        maxLines: 4,
+                        decoration: const InputDecoration(labelText: 'Tarihçe'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _culturalNoteController,
+                        maxLines: 3,
+                        decoration: const InputDecoration(labelText: 'Kültürel Not'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _sourcesController,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Kaynakça (Her satıra bir kaynak)',
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+
+                      // Fotoğraf Yönetimi
+                      _buildPhotoSection(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // Alt butonlar
+            const Divider(height: 1, color: AppColors.border),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  OutlinedButton(
+                    onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
+                    child: const Text('İptal'),
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton.icon(
+                    onPressed: _isSaving ? null : _save,
+                    icon: _isSaving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.cloud_upload_rounded, size: 19),
+                    label: Text(
+                      _isSaving
+                          ? 'Sunucuya Yükleniyor...'
+                          : (_isEditing ? 'Değişiklikleri Kaydet' : 'Sunucuya Kaydet'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPhotoSection() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.iceSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.photo_library_rounded, color: AppColors.primaryBlue, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                _isEditing
+                    ? 'Sunucu Fotoğrafları (${_serverPhotos.length})'
+                    : 'Yüklenecek Fotoğraflar (${_queuedUploads.length + _queuedExternalPhotos.length})',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.navy,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _photoCaptionController,
+            decoration: const InputDecoration(
+              labelText: 'Yeni Fotoğraf Açıklaması (Opsiyonel)',
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: _isPhotoBusy ? null : _pickAndUploadPhotos,
+                icon: _isPhotoBusy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.upload_file_rounded, size: 18),
+                label: Text(_isEditing ? 'Sunucuya Dosya Yükle' : 'Bilgisayardan Dosya Seç'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _externalPhotoUrlController,
+                  decoration: const InputDecoration(
+                    hintText: 'veya harici görsel URL\'si (https://...)',
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: _isPhotoBusy ? null : _addExternalPhotoUrl,
+                child: const Text('URL Ekle'),
+              ),
+            ],
+          ),
+          if (_serverPhotos.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: _serverPhotos.map((photo) {
+                return Container(
+                  width: 165,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: double.infinity,
+                          height: 86,
+                          child: photo.isNetworkImage
+                              ? Image.network(
+                                  photo.resolvedUrl(),
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const Center(
+                                    child: Icon(Icons.broken_image_outlined),
+                                  ),
+                                )
+                              : Image.asset(
+                                  photo.assetPath,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const Center(
+                                    child: Icon(Icons.image_outlined),
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        photo.caption.isEmpty ? '(Açıklama yok)' : photo.caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Sıra: ${photo.sortOrder}',
+                            style: const TextStyle(fontSize: 11, color: AppColors.mutedInk),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Düzenle',
+                                iconSize: 16,
+                                visualDensity: VisualDensity.compact,
+                                onPressed: _isPhotoBusy ? null : () => _editServerPhoto(photo),
+                                icon: const Icon(Icons.edit_outlined, color: AppColors.primaryBlue),
+                              ),
+                              IconButton(
+                                tooltip: 'Sil',
+                                iconSize: 16,
+                                visualDensity: VisualDensity.compact,
+                                onPressed: _isPhotoBusy ? null : () => _deleteServerPhoto(photo),
+                                icon: const Icon(Icons.delete_outline, color: AppColors.errorRed),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+          if (!_isEditing && (_queuedUploads.isNotEmpty || _queuedExternalPhotos.isNotEmpty)) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ..._queuedUploads.asMap().entries.map(
+                  (entry) => Chip(
+                    label: Text(entry.value.filename),
+                    onDeleted: () => setState(() => _queuedUploads.removeAt(entry.key)),
+                  ),
+                ),
+                ..._queuedExternalPhotos.asMap().entries.map(
+                  (entry) => Chip(
+                    label: Text(entry.value['url'] ?? 'URL'),
+                    onDeleted: () => setState(() => _queuedExternalPhotos.removeAt(entry.key)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

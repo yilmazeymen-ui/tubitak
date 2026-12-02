@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'screens/admin/admin_gate_screen.dart';
 import 'screens/main_menu_screen.dart';
 import 'services/places_api_service.dart';
 import 'theme/app_theme.dart';
@@ -24,10 +25,14 @@ class AdimAdimCanakkaleApp extends StatelessWidget {
       title: 'Adım Adım Çanakkale',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: MainMenuScreen(
-        enableNetworkTiles: enableNetworkTiles,
-        apiService: placesApiService,
-      ),
+      initialRoute: '/',
+      routes: {
+        '/': (_) => MainMenuScreen(
+              enableNetworkTiles: enableNetworkTiles,
+              apiService: placesApiService,
+            ),
+        '/admin': (_) => const AdminGateScreen(),
+      },
     );
   }
 }
