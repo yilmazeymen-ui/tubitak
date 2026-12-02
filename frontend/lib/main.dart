@@ -19,13 +19,18 @@ class AdimAdimCanakkaleApp extends StatelessWidget {
   final bool enableNetworkTiles;
   final PlacesApiService? placesApiService;
 
+  bool get _isAdminHost =>
+      Uri.base.host.toLowerCase().startsWith('admin.');
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Adım Adım Çanakkale',
+      title: _isAdminHost
+          ? 'Yönetim Paneli — Adım Adım Çanakkale'
+          : 'Adım Adım Çanakkale',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      initialRoute: '/',
+      initialRoute: _isAdminHost ? '/admin' : '/',
       routes: {
         '/': (_) => MainMenuScreen(
               enableNetworkTiles: enableNetworkTiles,

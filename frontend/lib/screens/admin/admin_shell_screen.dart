@@ -4,6 +4,7 @@ import '../../models/admin_models.dart';
 import '../../services/admin_api_service.dart';
 import '../../theme/app_theme.dart';
 import 'admin_cities_tab.dart';
+import 'admin_map_tab.dart';
 import 'admin_places_tab.dart';
 import 'admin_users_tab.dart';
 
@@ -89,7 +90,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
   void _openPlacesWithStatus(String? status) {
     setState(() {
       _initialPlaceStatusFilter = status;
-      _selectedIndex = 1;
+      _selectedIndex = 2;
     });
   }
 
@@ -99,7 +100,15 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
 
     final body = switch (_selectedIndex) {
       0 => _buildDashboard(),
-      1 => AdminPlacesTab(
+      1 => AdminMapTab(
+          apiService: _apiService,
+          cities: _cities,
+          places: _places,
+          isLoading: _isLoadingSummary,
+          onDataChanged: _loadAllData,
+          onUnauthorized: widget.onLogout,
+        ),
+      2 => AdminPlacesTab(
           apiService: _apiService,
           cities: _cities,
           places: _places,
@@ -108,7 +117,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
           onDataChanged: _loadAllData,
           onUnauthorized: widget.onLogout,
         ),
-      2 => AdminUsersTab(
+      3 => AdminUsersTab(
           apiService: _apiService,
           currentUserId: widget.session.user.id,
           users: _users,
@@ -217,6 +226,11 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                       label: Text('Özet'),
                     ),
                     NavigationRailDestination(
+                      icon: Icon(Icons.map_outlined),
+                      selectedIcon: Icon(Icons.map_rounded),
+                      label: Text('Harita'),
+                    ),
+                    NavigationRailDestination(
                       icon: Icon(Icons.place_outlined),
                       selectedIcon: Icon(Icons.place_rounded),
                       label: Text('Mekanlar'),
@@ -252,6 +266,11 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                   icon: Icon(Icons.dashboard_outlined),
                   selectedIcon: Icon(Icons.dashboard_rounded),
                   label: 'Özet',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.map_outlined),
+                  selectedIcon: Icon(Icons.map_rounded),
+                  label: 'Harita',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.place_outlined),
@@ -364,14 +383,14 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 value: '${_users.length}',
                 icon: Icons.people_rounded,
                 color: AppColors.primaryBlue,
-                onTap: () => setState(() => _selectedIndex = 2),
+                onTap: () => setState(() => _selectedIndex = 3),
               ),
               _StatCard(
                 title: 'Mekanlı İller / Toplam',
                 value: '$activeCitiesCount / ${_cities.length}',
                 icon: Icons.location_city_rounded,
                 color: AppColors.oceanTeal,
-                onTap: () => setState(() => _selectedIndex = 3),
+                onTap: () => setState(() => _selectedIndex = 4),
               ),
             ],
           ),
@@ -405,9 +424,14 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                     runSpacing: 12,
                     children: [
                       FilledButton.icon(
+                        onPressed: () => setState(() => _selectedIndex = 1),
+                        icon: const Icon(Icons.map_rounded, size: 18),
+                        label: const Text('Harita Üzerinden Düzenle'),
+                      ),
+                      OutlinedButton.icon(
                         onPressed: () => _openPlacesWithStatus(null),
                         icon: const Icon(Icons.place_rounded, size: 18),
-                        label: const Text('Mekanları Yönet'),
+                        label: const Text('Mekanları Listele'),
                       ),
                       if (pendingCount > 0)
                         OutlinedButton.icon(
@@ -416,12 +440,12 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                           label: Text('Bekleyenleri İncele ($pendingCount)'),
                         ),
                       OutlinedButton.icon(
-                        onPressed: () => setState(() => _selectedIndex = 2),
+                        onPressed: () => setState(() => _selectedIndex = 3),
                         icon: const Icon(Icons.manage_accounts_rounded, size: 18),
                         label: const Text('Kullanıcıları Yönet'),
                       ),
                       OutlinedButton.icon(
-                        onPressed: () => setState(() => _selectedIndex = 3),
+                        onPressed: () => setState(() => _selectedIndex = 4),
                         icon: const Icon(Icons.edit_location_alt_rounded, size: 18),
                         label: const Text('Şehirleri Düzenle'),
                       ),

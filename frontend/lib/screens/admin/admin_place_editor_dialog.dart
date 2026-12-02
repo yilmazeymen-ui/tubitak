@@ -16,11 +16,15 @@ class AdminPlaceEditorDialog extends StatefulWidget {
     required this.apiService,
     required this.cities,
     this.existingPlace,
+    this.initialCoordinates,
+    this.initialCityId,
   });
 
   final AdminApiService apiService;
   final List<CityItem> cities;
   final AdminPlaceItem? existingPlace;
+  final LatLng? initialCoordinates;
+  final int? initialCityId;
 
   @override
   State<AdminPlaceEditorDialog> createState() => _AdminPlaceEditorDialogState();
@@ -67,7 +71,11 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
   void initState() {
     super.initState();
     final p = widget.existingPlace;
-    _cityId = p?.cityId ?? (widget.cities.any((c) => c.id == 17) ? 17 : (widget.cities.isNotEmpty ? widget.cities.first.id : 17));
+    _cityId = p?.cityId ??
+        widget.initialCityId ??
+        (widget.cities.any((c) => c.id == 17)
+            ? 17
+            : (widget.cities.isNotEmpty ? widget.cities.first.id : 17));
     _category = p?.category ?? PlaceCategory.monument.name;
     _era = p?.era ?? HistoricalEra.ottoman.name;
     _symbolType = p?.symbolType ?? PlaceSymbolType.trojanHorse.name;
@@ -75,10 +83,11 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     _isAnonymous = p?.isAnonymous ?? false;
 
     final defaultCity = _findCity(_cityId);
-    _selectedLocation = LatLng(
-      p?.latitude ?? defaultCity?.latitude ?? 40.1494,
-      p?.longitude ?? defaultCity?.longitude ?? 26.4036,
-    );
+    _selectedLocation = widget.initialCoordinates ??
+        LatLng(
+          p?.latitude ?? defaultCity?.latitude ?? 40.1494,
+          p?.longitude ?? defaultCity?.longitude ?? 26.4036,
+        );
 
     _nameController = TextEditingController(text: p?.name ?? '');
     _subtitleController = TextEditingController(text: p?.subtitle ?? '');
