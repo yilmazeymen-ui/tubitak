@@ -21,6 +21,14 @@ enum AppVectorIconType {
   obeliskMonument,
   chevronUp,
   chevronDown,
+  personAdd,
+  login,
+  close,
+  badge,
+  email,
+  lock,
+  visibility,
+  visibilityOff,
 }
 
 class AppVectorIcon extends StatelessWidget {
@@ -102,6 +110,22 @@ class _AppVectorIconPainter extends CustomPainter {
         _drawChevron(canvas, s, stroke, up: true);
       case AppVectorIconType.chevronDown:
         _drawChevron(canvas, s, stroke, up: false);
+      case AppVectorIconType.personAdd:
+        _drawPersonAdd(canvas, s, fill, stroke);
+      case AppVectorIconType.login:
+        _drawLogin(canvas, s, stroke);
+      case AppVectorIconType.close:
+        _drawClose(canvas, s, stroke);
+      case AppVectorIconType.badge:
+        _drawBadge(canvas, s, fill, stroke);
+      case AppVectorIconType.email:
+        _drawEmail(canvas, s, stroke);
+      case AppVectorIconType.lock:
+        _drawLock(canvas, s, fill, stroke);
+      case AppVectorIconType.visibility:
+        _drawVisibility(canvas, s, fill, stroke, hidden: false);
+      case AppVectorIconType.visibilityOff:
+        _drawVisibility(canvas, s, fill, stroke, hidden: true);
     }
   }
 
@@ -505,6 +529,183 @@ class _AppVectorIconPainter extends CustomPainter {
         ..lineTo(s * 0.78, s * 0.38);
     }
     canvas.drawPath(path, chevronStroke);
+  }
+
+  void _drawPersonAdd(Canvas canvas, double s, Paint fill, Paint stroke) {
+    // Baş
+    canvas.drawCircle(Offset(s * 0.39, s * 0.33), s * 0.145, fill);
+
+    // Omuz / gövde
+    final body = Path()
+      ..moveTo(s * 0.13, s * 0.80)
+      ..quadraticBezierTo(s * 0.13, s * 0.55, s * 0.39, s * 0.55)
+      ..quadraticBezierTo(s * 0.65, s * 0.55, s * 0.65, s * 0.80)
+      ..close();
+    canvas.drawPath(body, fill);
+
+    // Sağdaki + işareti
+    final plusStroke = Paint()
+      ..color = stroke.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.8, s * 0.105)
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true;
+    canvas.drawLine(
+      Offset(s * 0.76, s * 0.36),
+      Offset(s * 0.76, s * 0.60),
+      plusStroke,
+    );
+    canvas.drawLine(
+      Offset(s * 0.64, s * 0.48),
+      Offset(s * 0.88, s * 0.48),
+      plusStroke,
+    );
+  }
+
+  void _drawLogin(Canvas canvas, double s, Paint stroke) {
+    final p = Paint()
+      ..color = stroke.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.7, s * 0.095)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+
+    // Sağ kapı çerçevesi
+    final frame = Path()
+      ..moveTo(s * 0.48, s * 0.18)
+      ..lineTo(s * 0.78, s * 0.18)
+      ..lineTo(s * 0.78, s * 0.82)
+      ..lineTo(s * 0.48, s * 0.82);
+    canvas.drawPath(frame, p);
+
+    // İçeri giren ok
+    canvas.drawLine(Offset(s * 0.18, s * 0.50), Offset(s * 0.58, s * 0.50), p);
+    final arrow = Path()
+      ..moveTo(s * 0.44, s * 0.35)
+      ..lineTo(s * 0.60, s * 0.50)
+      ..lineTo(s * 0.44, s * 0.65);
+    canvas.drawPath(arrow, p);
+  }
+
+  void _drawClose(Canvas canvas, double s, Paint stroke) {
+    final p = Paint()
+      ..color = stroke.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.8, s * 0.11)
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true;
+    canvas.drawLine(Offset(s * 0.24, s * 0.24), Offset(s * 0.76, s * 0.76), p);
+    canvas.drawLine(Offset(s * 0.76, s * 0.24), Offset(s * 0.24, s * 0.76), p);
+  }
+
+  void _drawBadge(Canvas canvas, double s, Paint fill, Paint stroke) {
+    final p = Paint()
+      ..color = stroke.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.5, s * 0.085)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(s * 0.14, s * 0.22, s * 0.72, s * 0.56),
+        Radius.circular(s * 0.10),
+      ),
+      p,
+    );
+    canvas.drawCircle(Offset(s * 0.34, s * 0.44), s * 0.075, fill);
+    final shoulders = Path()
+      ..moveTo(s * 0.23, s * 0.65)
+      ..quadraticBezierTo(s * 0.23, s * 0.55, s * 0.34, s * 0.55)
+      ..quadraticBezierTo(s * 0.45, s * 0.55, s * 0.45, s * 0.65);
+    canvas.drawPath(shoulders, p);
+    canvas.drawLine(Offset(s * 0.54, s * 0.42), Offset(s * 0.74, s * 0.42), p);
+    canvas.drawLine(Offset(s * 0.54, s * 0.56), Offset(s * 0.70, s * 0.56), p);
+  }
+
+  void _drawEmail(Canvas canvas, double s, Paint stroke) {
+    final p = Paint()
+      ..color = stroke.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.5, s * 0.085)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(s * 0.14, s * 0.24, s * 0.72, s * 0.52),
+        Radius.circular(s * 0.09),
+      ),
+      p,
+    );
+    final flap = Path()
+      ..moveTo(s * 0.16, s * 0.28)
+      ..lineTo(s * 0.50, s * 0.54)
+      ..lineTo(s * 0.84, s * 0.28);
+    canvas.drawPath(flap, p);
+  }
+
+  void _drawLock(Canvas canvas, double s, Paint fill, Paint stroke) {
+    final p = Paint()
+      ..color = stroke.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.5, s * 0.085)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+
+    final shackle = Path()
+      ..moveTo(s * 0.33, s * 0.42)
+      ..lineTo(s * 0.33, s * 0.30)
+      ..arcToPoint(
+        Offset(s * 0.67, s * 0.30),
+        radius: Radius.circular(s * 0.17),
+      )
+      ..lineTo(s * 0.67, s * 0.42);
+    canvas.drawPath(shackle, p);
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(s * 0.22, s * 0.42, s * 0.56, s * 0.40),
+        Radius.circular(s * 0.09),
+      ),
+      p,
+    );
+    canvas.drawCircle(Offset(s * 0.50, s * 0.62), s * 0.055, fill);
+  }
+
+  void _drawVisibility(
+    Canvas canvas,
+    double s,
+    Paint fill,
+    Paint stroke, {
+    required bool hidden,
+  }) {
+    final p = Paint()
+      ..color = stroke.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.5, s * 0.085)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+
+    final eye = Path()
+      ..moveTo(s * 0.12, s * 0.50)
+      ..quadraticBezierTo(s * 0.50, s * 0.18, s * 0.88, s * 0.50)
+      ..quadraticBezierTo(s * 0.50, s * 0.82, s * 0.12, s * 0.50);
+    canvas.drawPath(eye, p);
+    canvas.drawCircle(Offset(s * 0.50, s * 0.50), s * 0.10, fill);
+
+    if (hidden) {
+      canvas.drawLine(
+        Offset(s * 0.20, s * 0.80),
+        Offset(s * 0.80, s * 0.20),
+        p,
+      );
+    }
   }
 
   @override

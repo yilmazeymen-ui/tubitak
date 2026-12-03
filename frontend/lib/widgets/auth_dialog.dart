@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/auth_controller.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import 'vector_icons.dart';
 
 enum AuthDialogMode { login, register }
 
@@ -68,6 +69,52 @@ class _AuthDialogState extends State<AuthDialog> {
       _mode = nextMode;
       _errorMessage = null;
     });
+  }
+
+  InputDecoration _buildFieldDecoration({
+    required String label,
+    required AppVectorIconType icon,
+    Widget? suffixIcon,
+  }) {
+    final borderRadius = BorderRadius.circular(14);
+    return InputDecoration(
+      labelText: label,
+      filled: true,
+      fillColor: AppColors.iceSurface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: borderRadius,
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: borderRadius,
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: borderRadius,
+        borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.6),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: borderRadius,
+        borderSide: const BorderSide(color: AppColors.errorRed),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: borderRadius,
+        borderSide: const BorderSide(color: AppColors.errorRed, width: 1.6),
+      ),
+      prefixIcon: SizedBox(
+        width: 44,
+        height: 24,
+        child: Center(
+          child: AppVectorIcon(
+            type: icon,
+            size: 19,
+            color: AppColors.mutedInk,
+          ),
+        ),
+      ),
+      suffixIcon: suffixIcon,
+    );
   }
 
   Future<void> _submit() async {
@@ -140,10 +187,11 @@ class _AuthDialogState extends State<AuthDialog> {
                         ),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: Icon(
-                        isRegister
-                            ? Icons.person_add_alt_1_rounded
-                            : Icons.login_rounded,
+                      alignment: Alignment.center,
+                      child: AppVectorIcon(
+                        type: isRegister
+                            ? AppVectorIconType.personAdd
+                            : AppVectorIconType.login,
                         color: Colors.white,
                         size: 24,
                       ),
@@ -177,7 +225,11 @@ class _AuthDialogState extends State<AuthDialog> {
                           ? null
                           : () => Navigator.of(context).pop(false),
                       tooltip: 'Kapat',
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const AppVectorIcon(
+                        type: AppVectorIconType.close,
+                        size: 18,
+                        color: AppColors.mutedInk,
+                      ),
                     ),
                   ],
                 ),
@@ -211,13 +263,12 @@ class _AuthDialogState extends State<AuthDialog> {
                 const SizedBox(height: 20),
                 if (isRegister) ...[
                   TextFormField(
+                    key: const ValueKey('auth_display_name_field'),
                     controller: _displayNameController,
                     textInputAction: TextInputAction.next,
-                    autofillHints: const [AutofillHints.name],
-                    decoration: const InputDecoration(
-                      labelText: 'Görünen Ad',
-                      hintText: 'Örn. Ayşe Yılmaz',
-                      prefixIcon: Icon(Icons.badge_outlined),
+                    decoration: _buildFieldDecoration(
+                      label: 'Görünen Ad',
+                      icon: AppVectorIconType.badge,
                     ),
                     validator: (val) {
                       final text = val?.trim() ?? '';
@@ -230,14 +281,13 @@ class _AuthDialogState extends State<AuthDialog> {
                   const SizedBox(height: 14),
                 ],
                 TextFormField(
+                  key: const ValueKey('auth_email_field'),
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.email],
-                  decoration: const InputDecoration(
-                    labelText: 'E-posta Adresi',
-                    hintText: 'ornek@eposta.com',
-                    prefixIcon: Icon(Icons.email_outlined),
+                  decoration: _buildFieldDecoration(
+                    label: 'E-posta Adresi',
+                    icon: AppVectorIconType.email,
                   ),
                   validator: (val) {
                     final text = val?.trim() ?? '';
@@ -249,28 +299,25 @@ class _AuthDialogState extends State<AuthDialog> {
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
+                  key: const ValueKey('auth_password_field'),
                   controller: _passwordController,
                   obscureText: _obscurePassword,
                   textInputAction:
                       isRegister ? TextInputAction.next : TextInputAction.done,
-                  autofillHints: [
-                    isRegister
-                        ? AutofillHints.newPassword
-                        : AutofillHints.password,
-                  ],
                   onFieldSubmitted: isRegister ? null : (_) => _submit(),
-                  decoration: InputDecoration(
-                    labelText: 'Parola',
-                    hintText: isRegister ? 'En az 6 karakter' : null,
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                  decoration: _buildFieldDecoration(
+                    label: 'Parola',
+                    icon: AppVectorIconType.lock,
                     suffixIcon: IconButton(
                       onPressed: () => setState(
                         () => _obscurePassword = !_obscurePassword,
                       ),
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
+                      icon: AppVectorIcon(
+                        type: _obscurePassword
+                            ? AppVectorIconType.visibility
+                            : AppVectorIconType.visibilityOff,
+                        size: 19,
+                        color: AppColors.mutedInk,
                       ),
                     ),
                   ),
@@ -287,22 +334,25 @@ class _AuthDialogState extends State<AuthDialog> {
                 if (isRegister) ...[
                   const SizedBox(height: 14),
                   TextFormField(
+                    key: const ValueKey('auth_confirm_password_field'),
                     controller: _confirmPasswordController,
                     obscureText: _obscureConfirmPassword,
                     textInputAction: TextInputAction.done,
                     onFieldSubmitted: (_) => _submit(),
-                    decoration: InputDecoration(
-                      labelText: 'Parola (Tekrar)',
-                      prefixIcon: const Icon(Icons.lock_reset_rounded),
+                    decoration: _buildFieldDecoration(
+                      label: 'Parola (Tekrar)',
+                      icon: AppVectorIconType.lock,
                       suffixIcon: IconButton(
                         onPressed: () => setState(
                           () => _obscureConfirmPassword =
                               !_obscureConfirmPassword,
                         ),
-                        icon: Icon(
-                          _obscureConfirmPassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
+                        icon: AppVectorIcon(
+                          type: _obscureConfirmPassword
+                              ? AppVectorIconType.visibility
+                              : AppVectorIconType.visibilityOff,
+                          size: 19,
+                          color: AppColors.mutedInk,
                         ),
                       ),
                     ),
