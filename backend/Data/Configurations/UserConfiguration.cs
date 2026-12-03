@@ -43,6 +43,20 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .HasColumnName("is_active")
             .IsRequired();
 
+        builder.Property(u => u.SecurityStamp)
+            .HasColumnName("security_stamp")
+            .HasMaxLength(64)
+            .HasDefaultValueSql("'00000000000000000000000000000000'")
+            .IsRequired();
+
+        builder.Property(u => u.FailedLoginAttempts)
+            .HasColumnName("failed_login_attempts")
+            .HasDefaultValue(0)
+            .IsRequired();
+
+        builder.Property(u => u.LockoutEndUtc)
+            .HasColumnName("lockout_end_utc");
+
         builder.Property(u => u.CreatedAtUtc)
             .HasColumnName("created_at_utc")
             .IsRequired();

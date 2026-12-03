@@ -724,6 +724,7 @@ public static class AdminEndpoints
 
             var oldRole = user.Role;
             user.Role = newRole;
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.User,
@@ -768,6 +769,7 @@ public static class AdminEndpoints
 
             var oldIsActive = user.IsActive;
             user.IsActive = request.IsActive;
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.User,

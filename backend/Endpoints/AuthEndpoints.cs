@@ -10,6 +10,9 @@ namespace backend.Endpoints;
 
 public static class AuthEndpoints
 {
+    private const int MaxFailedLoginAttempts = 5;
+    private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/auth").WithTags("Auth");
@@ -36,9 +39,10 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { message = "Görünen ad 2 ile 100 karakter arasında olmalıdır." });
             }
 
-            if (password.Length < 6)
+            var passwordError = PasswordPolicy.Validate(password);
+            if (passwordError is not null)
             {
-                return Results.BadRequest(new { message = "Parola en az 6 karakter olmalıdır." });
+                return Results.BadRequest(new { message = passwordError });
             }
 
             var exists = await dbContext.Users.AnyAsync(u => u.Email == email, cancellationToken);
@@ -79,6 +83,7 @@ public static class AuthEndpoints
             var (token, expiresAtUtc) = jwtTokenService.CreateToken(user);
             return Results.Created("/api/auth/me", new AuthResponse(token, expiresAtUtc, UserProfileDto.FromEntity(user)));
         })
+        .RequireRateLimiting("auth-register")
         .WithName("RegisterUser");
 
         group.MapPost("/login", async (
@@ -124,27 +129,75 @@ public static class AuthEndpoints
                 return Results.Unauthorized();
             }
 
-            var verifyResult = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
-            if (verifyResult == PasswordVerificationResult.Failed)
+            var now = DateTime.UtcNow;
+            if (user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value > now)
             {
                 await auditLogService.WriteAsync(new AuditLogEntry(
                     Category: AuditLogCategory.Auth,
-                    Action: "Auth.LoginFailed",
-                    Summary: $"Başarısız giriş denemesi (hatalı parola): {user.Email}.",
+                    Action: "Auth.LoginBlocked",
+                    Summary: $"Kilitli hesaba giriş denemesi: {user.Email}.",
                     Level: AuditLogLevel.Warning,
                     TargetType: "User",
                     TargetId: user.Id.ToString(),
                     TargetDisplayName: user.Email,
-                    Details: new { attemptedEmail = user.Email, reason = "InvalidCredentials" },
-                    StatusCode: StatusCodes.Status401Unauthorized,
+                    Details: new { attemptedEmail = user.Email, reason = "AccountLocked", lockoutEndUtc = user.LockoutEndUtc.Value },
+                    StatusCode: StatusCodes.Status429TooManyRequests,
                     ActorUserIdOverride: user.Id,
                     ActorEmailOverride: user.Email,
                     ActorDisplayNameOverride: user.DisplayName,
                     ActorRoleOverride: user.Role.ToString()),
                     cancellationToken);
 
-                return Results.Unauthorized();
+                return Results.Json(
+                    new { message = "Çok fazla hatalı giriş denemesi nedeniyle hesabınız geçici olarak kilitlendi. Lütfen daha sonra tekrar deneyin." },
+                    statusCode: StatusCodes.Status429TooManyRequests);
             }
+
+            var verifyResult = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
+            if (verifyResult == PasswordVerificationResult.Failed)
+            {
+                user.FailedLoginAttempts++;
+                var isNowLocked = user.FailedLoginAttempts >= MaxFailedLoginAttempts;
+                if (isNowLocked)
+                {
+                    user.LockoutEndUtc = now.Add(LockoutDuration);
+                    user.FailedLoginAttempts = 0;
+                }
+
+                auditLogService.Stage(new AuditLogEntry(
+                    Category: AuditLogCategory.Auth,
+                    Action: isNowLocked ? "Auth.AccountLocked" : "Auth.LoginFailed",
+                    Summary: isNowLocked
+                        ? $"Ardışık hatalı giriş denemeleri nedeniyle hesap kilitlendi: {user.Email}."
+                        : $"Başarısız giriş denemesi (hatalı parola): {user.Email}.",
+                    Level: AuditLogLevel.Warning,
+                    TargetType: "User",
+                    TargetId: user.Id.ToString(),
+                    TargetDisplayName: user.Email,
+                    Details: new
+                    {
+                        attemptedEmail = user.Email,
+                        reason = isNowLocked ? "AccountLocked" : "InvalidCredentials",
+                        failedAttempts = user.FailedLoginAttempts,
+                        lockoutEndUtc = user.LockoutEndUtc
+                    },
+                    StatusCode: isNowLocked ? StatusCodes.Status429TooManyRequests : StatusCodes.Status401Unauthorized,
+                    ActorUserIdOverride: user.Id,
+                    ActorEmailOverride: user.Email,
+                    ActorDisplayNameOverride: user.DisplayName,
+                    ActorRoleOverride: user.Role.ToString()));
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                return isNowLocked
+                    ? Results.Json(
+                        new { message = "Çok fazla hatalı giriş denemesi nedeniyle hesabınız geçici olarak kilitlendi. Lütfen daha sonra tekrar deneyin." },
+                        statusCode: StatusCodes.Status429TooManyRequests)
+                    : Results.Unauthorized();
+            }
+
+            user.FailedLoginAttempts = 0;
+            user.LockoutEndUtc = null;
 
             if (verifyResult == PasswordVerificationResult.SuccessRehashNeeded)
             {
@@ -171,6 +224,7 @@ public static class AuthEndpoints
             var (token, expiresAtUtc) = jwtTokenService.CreateToken(user);
             return Results.Ok(new AuthResponse(token, expiresAtUtc, UserProfileDto.FromEntity(user)));
         })
+        .RequireRateLimiting("auth-login")
         .WithName("LoginUser");
 
         group.MapGet("/me", async (
@@ -271,9 +325,10 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { message = "Mevcut parola zorunludur." });
             }
 
-            if (newPassword.Length < 6)
+            var newPasswordError = PasswordPolicy.Validate(newPassword);
+            if (newPasswordError is not null)
             {
-                return Results.BadRequest(new { message = "Yeni parola en az 6 karakter olmalıdır." });
+                return Results.BadRequest(new { message = newPasswordError });
             }
 
             if (currentPassword == newPassword)
@@ -296,6 +351,7 @@ public static class AuthEndpoints
             }
 
             user.PasswordHash = passwordHasher.HashPassword(user, newPassword);
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.Auth,
@@ -317,6 +373,7 @@ public static class AuthEndpoints
             return Results.Ok(new { message = "Parolanız başarıyla güncellendi." });
         })
         .RequireAuthorization()
+        .RequireRateLimiting("auth-sensitive")
         .WithName("ChangeCurrentUserPassword");
 
         group.MapPost("/deactivate", async (
@@ -365,6 +422,7 @@ public static class AuthEndpoints
             }
 
             user.IsActive = false;
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.Auth,
@@ -386,6 +444,7 @@ public static class AuthEndpoints
             return Results.Ok(new { message = "Hesabınız pasife alındı." });
         })
         .RequireAuthorization()
+        .RequireRateLimiting("auth-sensitive")
         .WithName("DeactivateCurrentUserAccount");
 
         return app;

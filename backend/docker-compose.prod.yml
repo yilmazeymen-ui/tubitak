@@ -37,6 +37,8 @@ services:
       Jwt__ExpirationMinutes: ${JWT_EXPIRATION_MINUTES:-120}
       Database__AutoMigrate: ${DATABASE_AUTO_MIGRATE:-true}
       HttpsRedirection__Enabled: ${HTTPS_REDIRECTION_ENABLED:-false}
+      Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN_0:-}
+      Cors__AllowedOrigins__1: ${CORS_ALLOWED_ORIGIN_1:-}
       SeedAdmin__Email: ${SEED_ADMIN_EMAIL:-}
       SeedAdmin__Password: ${SEED_ADMIN_PASSWORD:-}
       SeedAdmin__DisplayName: ${SEED_ADMIN_DISPLAY_NAME:-Sistem Yöneticisi}

@@ -337,6 +337,19 @@ public static class SubmissionEndpoints
                 return Results.BadRequest(new { message = "En az bir görsel dosyası seçmelisiniz." });
             }
 
+            const int maxFilesPerRequest = 10;
+            const int maxPhotosPerPlace = 20;
+
+            if (form.Files.Count > maxFilesPerRequest)
+            {
+                return Results.BadRequest(new { message = $"Tek seferde en fazla {maxFilesPerRequest} fotoğraf yüklenebilir." });
+            }
+
+            if (place.Photos.Count + form.Files.Count > maxPhotosPerPlace)
+            {
+                return Results.BadRequest(new { message = $"Bir mekan için en fazla {maxPhotosPerPlace} fotoğraf eklenebilir." });
+            }
+
             var captions = form["caption"];
             var nextSortOrder = place.Photos.Count == 0 ? 1 : place.Photos.Max(p => p.SortOrder) + 1;
             var addedPhotos = new List<PlacePhoto>();

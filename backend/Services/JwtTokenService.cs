@@ -8,6 +8,8 @@ namespace backend.Services;
 
 public class JwtTokenService(IConfiguration configuration)
 {
+    public const string SecurityStampClaimType = "security_stamp";
+
     public (string Token, DateTime ExpiresAtUtc) CreateToken(User user)
     {
         var secretKey = configuration["Jwt:SecretKey"];
@@ -29,7 +31,8 @@ public class JwtTokenService(IConfiguration configuration)
             new(JwtRegisteredClaimNames.Email, user.Email),
             new(ClaimTypes.Email, user.Email),
             new(ClaimTypes.Name, user.DisplayName),
-            new(ClaimTypes.Role, user.Role.ToString())
+            new(ClaimTypes.Role, user.Role.ToString()),
+            new(SecurityStampClaimType, user.SecurityStamp)
         };
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
