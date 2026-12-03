@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/main.dart';
 import 'package:frontend/models/historical_place.dart';
 import 'package:frontend/screens/map_home_screen.dart';
 import 'package:frontend/services/location_service.dart';
 import 'package:frontend/services/places_api_service.dart';
+import 'package:frontend/services/walking_route_service.dart';
 import 'package:frontend/theme/app_theme.dart';
 import 'package:frontend/utils/place_clustering.dart';
 import 'package:frontend/widgets/home_stats_and_showcase.dart';
@@ -178,14 +180,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Yeni • Günümüz'), findsOneWidget);
 
-      // Uydu <-> Sokak Haritası geçişi çalışmalı
-      expect(find.text('Uydu Görüntüsü: Esri World Imagery'), findsOneWidget);
+      // Uydu <-> Sokak Haritası geçişi çalışmalı (alt-sol ipucu ve kaynak yazıları gizli olmalı)
+      expect(
+        find.text('Bir sembole tıklayarak görselleri ve tarihçeyi inceleyin'),
+        findsNothing,
+      );
+      expect(find.text('Uydu Görüntüsü: Esri World Imagery'), findsNothing);
+      expect(find.text('Sokak Haritası'), findsOneWidget);
       await tester.tap(find.text('Sokak Haritası'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Harita Verisi: © OpenStreetMap katkıda bulunanlar'),
-        findsOneWidget,
-      );
+      expect(find.text('Kuş Bakışı (Uydu)'), findsOneWidget);
 
       // Ana Menüye Dön butonu ile tekrar menüye dönülebilmeli
       await tester.tap(find.byTooltip('Ana Menüye Dön'));
@@ -1034,6 +1038,130 @@ void main() {
 
       expect(find.text('EN YAKIN KONUM'), findsOneWidget);
       expect(find.text('Çanakkale Saat Kulesi'), findsAtLeastNWidgets(1));
+    },
+  );
+
+  test(
+    'WalkingRouteService sokak geometrisini çözümler, önbellekler ve hata durumunda yedek döner',
+    () async {
+      var requestCount = 0;
+      final mockClient = MockClient((request) async {
+        requestCount++;
+        expect(request.url.queryParameters['geometries'], 'geojson');
+        return http.Response(
+          jsonEncode({
+            'code': 'Ok',
+            'routes': [
+              {
+                'distance': 759.2,
+                'duration': 607.5,
+                'geometry': {
+                  'type': 'LineString',
+                  'coordinates': [
+                    [26.4087, 40.1534],
+                    [26.4060, 40.1520],
+                    [26.4035, 40.1506],
+                    [26.402049, 40.149612],
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final service = WalkingRouteService(client: mockClient);
+      const waypoints = [
+        LatLng(40.1534, 26.4087),
+        LatLng(40.149612, 26.402049),
+      ];
+
+      final first = await service.fetchWalkingRoute(waypoints);
+      expect(first.isStreetSnapped, isTrue);
+      expect(first.points.length, 4);
+      expect(first.distanceMeters, closeTo(759.2, 0.1));
+      expect(requestCount, 1);
+
+      // İkinci çağrı önbellekten dönmeli (ek ağ isteği yapılmamalı)
+      final second = await service.fetchWalkingRoute(waypoints);
+      expect(second.points.length, 4);
+      expect(requestCount, 1);
+
+      // Sunucu hatasında düz bağlantı yedeği dönmeli
+      final failingService = WalkingRouteService(
+        client: MockClient((_) async => http.Response('Error', 503)),
+      );
+      final fallback = await failingService.fetchWalkingRoute(waypoints);
+      expect(fallback.isStreetSnapped, isFalse);
+      expect(fallback.points.length, 2);
+    },
+  );
+
+  testWidgets(
+    'MapHomeScreen rota çizgisinde kuş uçuşu yerine yaya sokak geometrisini çizer',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final placesClient = MockClient((request) async {
+        return http.Response.bytes(
+          utf8.encode(_sampleApiResponse),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final routingClient = MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'code': 'Ok',
+            'routes': [
+              {
+                'distance': 810.0,
+                'duration': 620.0,
+                'geometry': {
+                  'type': 'LineString',
+                  'coordinates': [
+                    [26.4087, 40.1534],
+                    [26.4071, 40.1528],
+                    [26.4050, 40.1516],
+                    [26.4032, 40.1504],
+                    [26.402049, 40.149612],
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final apiService = PlacesApiService(
+        baseUrl: 'http://localhost:5240',
+        client: placesClient,
+      );
+      final walkingRouteService = WalkingRouteService(client: routingClient);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: MapHomeScreen(
+            enableNetworkTiles: false,
+            apiService: apiService,
+            walkingRouteService: walkingRouteService,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final polylineLayer =
+          tester.widget<PolylineLayer>(find.byType(PolylineLayer));
+      expect(polylineLayer.polylines.length, 1);
+      // 2 durak olmasına rağmen sokak kıvrımlarıyla 5 noktalı rota çizilmeli
+      expect(polylineLayer.polylines.first.points.length, 5);
     },
   );
 }

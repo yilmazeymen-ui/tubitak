@@ -304,11 +304,11 @@ class MapCategorySidebar extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
-                const Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 18,
-                  color: AppColors.mutedInk,
+                const SizedBox(width: 6),
+                const AppVectorIcon(
+                  type: AppVectorIconType.chevronDown,
+                  size: 15,
+                  color: AppColors.navy,
                 ),
               ],
             ),
@@ -333,73 +333,77 @@ class MapCategorySidebar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Panel başlığı ve kapat/gizle butonu
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 6, 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      color: AppColors.softSky,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    alignment: Alignment.center,
-                    child: const AppVectorIcon(
-                      type: AppVectorIconType.allCategories,
-                      size: 14,
-                      color: AppColors.deepBlue,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'Kategoriler',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.navy,
-                            height: 1.1,
-                          ),
+            // Panel başlığı — tüm başlık satırı tıklanarak açılıp kapanır
+            Tooltip(
+              message: 'Kategorileri Gizle',
+              child: InkWell(
+                key: const ValueKey('category_sidebar_toggle'),
+                onTap: onToggleExpanded,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: AppColors.softSky,
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        if (selectedCategory != null)
-                          Text(
-                            selectedCount > 0
-                                ? 'Kendi içinde 1–$selectedCount sıralı'
-                                : 'Bu kategoride durak yok',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: selectedCategory!.color,
+                        alignment: Alignment.center,
+                        child: const AppVectorIcon(
+                          type: AppVectorIconType.allCategories,
+                          size: 14,
+                          color: AppColors.deepBlue,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'Kategoriler',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.navy,
+                                height: 1.1,
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Tooltip(
-                    message: 'Kategorileri Gizle',
-                    child: IconButton(
-                      key: const ValueKey('category_sidebar_toggle'),
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 30,
-                        minHeight: 30,
+                            if (selectedCategory != null)
+                              Text(
+                                selectedCount > 0
+                                    ? 'Kendi içinde 1–$selectedCount sıralı'
+                                    : 'Bu kategoride durak yok',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: selectedCategory!.color,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                      onPressed: onToggleExpanded,
-                      icon: const Icon(
-                        Icons.keyboard_arrow_up_rounded,
-                        size: 20,
-                        color: AppColors.mutedInk,
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: AppColors.iceSurface,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        alignment: Alignment.center,
+                        child: const AppVectorIcon(
+                          type: AppVectorIconType.chevronUp,
+                          size: 14,
+                          color: AppColors.navy,
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             const Divider(height: 1, color: AppColors.border),

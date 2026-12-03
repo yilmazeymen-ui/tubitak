@@ -9,6 +9,7 @@ import '../config/map_config.dart';
 import '../models/historical_place.dart';
 import '../services/local_places_storage.dart';
 import '../services/places_api_service.dart';
+import '../services/walking_route_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/place_clustering.dart';
 import '../widgets/add_place_dialog.dart';
@@ -23,6 +24,7 @@ class MapHomeScreen extends StatefulWidget {
   const MapHomeScreen({
     super.key,
     this.apiService,
+    this.walkingRouteService,
     this.enableNetworkTiles = true,
     this.enableAddLocation = false,
     this.initialShowRoute = true,
@@ -33,6 +35,7 @@ class MapHomeScreen extends StatefulWidget {
   });
 
   final PlacesApiService? apiService;
+  final WalkingRouteService? walkingRouteService;
 
   /// Widget testlerinde ağ isteği yapmamak için `false` verilebilir.
   final bool enableNetworkTiles;
@@ -56,7 +59,17 @@ class _MapHomeScreenState extends State<MapHomeScreen>
 
   late final PlacesApiService _apiService;
   late final bool _ownsApiService;
+  late final WalkingRouteService _walkingRouteService;
+  late final bool _ownsWalkingRouteService;
   final LocalPlacesStorage _localStorage = const LocalPlacesStorage();
+
+  String? _resolvedRouteKey;
+  String? _pendingRouteKey;
+  List<LatLng> _resolvedRoutePoints = const [];
+  int _routeRequestSeq = 0;
+
+  bool get _shouldUseStreetRouting =>
+      widget.walkingRouteService != null || widget.enableNetworkTiles;
 
   List<HistoricalPlace> _serverPlaces = const [];
   List<HistoricalPlace> _customPlaces = const [];
@@ -88,6 +101,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     _showRoute = widget.initialShowRoute;
     _ownsApiService = widget.apiService == null;
     _apiService = widget.apiService ?? PlacesApiService();
+    _ownsWalkingRouteService = widget.walkingRouteService == null;
+    _walkingRouteService = widget.walkingRouteService ?? WalkingRouteService();
     _loadPlaces();
   }
 
@@ -368,10 +383,26 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     }).toList();
   }
 
+  void _startWalkingRouteFetch(List<LatLng> waypoints, String routeKey) {
+    _pendingRouteKey = routeKey;
+    final requestId = ++_routeRequestSeq;
+    _walkingRouteService.fetchWalkingRoute(waypoints).then((result) {
+      if (!mounted || requestId != _routeRequestSeq) return;
+      setState(() {
+        _pendingRouteKey = null;
+        _resolvedRouteKey = routeKey;
+        _resolvedRoutePoints = result.points;
+      });
+    });
+  }
+
   @override
   void dispose() {
     if (_ownsApiService) {
       _apiService.dispose();
+    }
+    if (_ownsWalkingRouteService) {
+      _walkingRouteService.dispose();
     }
     _searchController.dispose();
     _mapController.dispose();
@@ -628,10 +659,6 @@ class _MapHomeScreenState extends State<MapHomeScreen>
       ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
       : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
-  String get _attributionText => _layerMode == MapLayerMode.satellite
-      ? 'Uydu Görüntüsü: Esri World Imagery'
-      : 'Harita Verisi: © OpenStreetMap katkıda bulunanlar';
-
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
@@ -641,6 +668,25 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     final categoryCounts = _categoryCounts;
     final isCategoryExpanded = _categoryPanelExpanded ?? isWide;
     final selected = _selectedPlace;
+
+    // Sokaklardan geçen gerçek yürüyüş rotası noktalarını belirle
+    List<LatLng>? activeRoutePoints;
+    if (_showRoute && visiblePlaces.length >= 2) {
+      final waypoints =
+          visiblePlaces.map((p) => p.coordinates).toList(growable: false);
+      final routeKey = WalkingRouteService.buildCacheKey(waypoints);
+      final cached = _walkingRouteService.getCached(waypoints);
+      if (cached != null) {
+        activeRoutePoints = cached.points;
+      } else if (_resolvedRouteKey == routeKey &&
+          _resolvedRoutePoints.length >= 2) {
+        activeRoutePoints = _resolvedRoutePoints;
+      } else if (!_shouldUseStreetRouting) {
+        activeRoutePoints = waypoints;
+      } else if (_pendingRouteKey != routeKey) {
+        _startWalkingRouteFetch(waypoints, routeKey);
+      }
+    }
     final placeClusters = PlaceClusterer.cluster(
       places: visiblePlaces,
       zoom: _currentZoom,
@@ -734,18 +780,19 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                 else
                   const ColoredBox(color: Color(0xFFDCE6EE)),
 
-                // Adım Adım Yürüyüş Rotası çizgisi
-                if (_showRoute && visiblePlaces.length >= 2)
+                // Adım Adım Yürüyüş Rotası çizgisi (gerçek sokak & yaya yollarından)
+                if (activeRoutePoints != null && activeRoutePoints.length >= 2)
                   PolylineLayer(
                     polylines: [
                       Polyline(
-                        points:
-                            visiblePlaces.map((p) => p.coordinates).toList(),
-                        strokeWidth: 4,
+                        points: activeRoutePoints,
+                        strokeWidth: 4.2,
                         color: AppColors.skyBlue.withValues(alpha: 0.95),
                         borderStrokeWidth: 2,
-                        borderColor: AppColors.navy.withValues(alpha: 0.7),
-                        pattern: StrokePattern.dashed(segments: const [10, 7]),
+                        borderColor: AppColors.navy.withValues(alpha: 0.72),
+                        strokeCap: StrokeCap.round,
+                        strokeJoin: StrokeJoin.round,
+                        pattern: StrokePattern.dashed(segments: const [9, 6]),
                       ),
                     ],
                   ),
@@ -933,7 +980,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
             top: 0,
             left: 0,
             right: isWide ? null : (widget.onBackToMenu != null ? 64 : 0),
-            bottom: 84,
+            bottom: 14,
             child: SafeArea(
               bottom: false,
               child: Padding(
@@ -1017,77 +1064,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
             ),
           ),
 
-          // 4. Alt-Sol: Başlangıç ipucu + Harita kaynak atfı
-          Positioned(
-            left: 16,
-            bottom: 16,
-            child: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (selected == null && !_isLoading && _errorMessage == null && _places.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 13,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.navy.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.2),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.touch_app_rounded,
-                            color: AppColors.skyBlue,
-                            size: 18,
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Bir sembole tıklayarak görselleri ve tarihçeyi inceleyin',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.88),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      _attributionText,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.mutedInk,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // 5. Geniş Ekranda (Web/Masaüstü) Sağ Yan Detay Paneli
+          // 4. Geniş Ekranda (Web/Masaüstü) Sağ Yan Detay Paneli
           if (isWide)
             Positioned(
               top: 16,
@@ -1289,6 +1266,15 @@ class _MapHomeIconButtonState extends State<_MapHomeIconButton> {
       onExit: (_) => setState(() => _isHovered = false),
       child: Tooltip(
         message: 'Ana Menüye Dön',
+        decoration: BoxDecoration(
+          color: AppColors.navy,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        textStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
@@ -1296,16 +1282,17 @@ class _MapHomeIconButtonState extends State<_MapHomeIconButton> {
           height: 48,
           decoration: BoxDecoration(
             color: _isHovered
-                ? const Color(0xFF343A59)
-                : const Color(0xFF282D47).withValues(alpha: 0.94),
+                ? AppColors.primaryBlue
+                : AppColors.cardSurface.withValues(alpha: 0.96),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: Colors.white.withValues(alpha: _isHovered ? 0.24 : 0.12),
-              width: 1,
+              color: _isHovered ? AppColors.primaryBlue : AppColors.border,
+              width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: _isHovered ? 0.34 : 0.24),
+                color: (_isHovered ? AppColors.primaryBlue : Colors.black)
+                    .withValues(alpha: _isHovered ? 0.34 : 0.2),
                 blurRadius: _isHovered ? 14 : 10,
                 offset: const Offset(0, 4),
               ),
@@ -1320,10 +1307,8 @@ class _MapHomeIconButtonState extends State<_MapHomeIconButton> {
               child: Center(
                 child: AppVectorIcon(
                   type: AppVectorIconType.homeOutlined,
-                  size: 26,
-                  color: _isHovered
-                      ? Colors.white
-                      : const Color(0xFFAEB5E6),
+                  size: 25,
+                  color: _isHovered ? Colors.white : AppColors.navy,
                 ),
               ),
             ),

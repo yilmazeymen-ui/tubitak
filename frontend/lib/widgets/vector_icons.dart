@@ -19,6 +19,8 @@ enum AppVectorIconType {
   civilStructure,
   cemetery,
   obeliskMonument,
+  chevronUp,
+  chevronDown,
 }
 
 class AppVectorIcon extends StatelessWidget {
@@ -96,6 +98,10 @@ class _AppVectorIconPainter extends CustomPainter {
         _drawCemetery(canvas, s, fill);
       case AppVectorIconType.obeliskMonument:
         _drawObeliskMonument(canvas, s, fill);
+      case AppVectorIconType.chevronUp:
+        _drawChevron(canvas, s, stroke, up: true);
+      case AppVectorIconType.chevronDown:
+        _drawChevron(canvas, s, stroke, up: false);
     }
   }
 
@@ -482,6 +488,23 @@ class _AppVectorIconPainter extends CustomPainter {
       ),
       fill,
     );
+  }
+
+  void _drawChevron(Canvas canvas, double s, Paint stroke, {required bool up}) {
+    final chevronStroke = stroke..strokeWidth = math.max(1.8, s * 0.13);
+    final path = Path();
+    if (up) {
+      path
+        ..moveTo(s * 0.22, s * 0.64)
+        ..lineTo(s * 0.50, s * 0.36)
+        ..lineTo(s * 0.78, s * 0.64);
+    } else {
+      path
+        ..moveTo(s * 0.22, s * 0.38)
+        ..lineTo(s * 0.50, s * 0.66)
+        ..lineTo(s * 0.78, s * 0.38);
+    }
+    canvas.drawPath(path, chevronStroke);
   }
 
   @override
