@@ -320,6 +320,11 @@ class MapCategorySidebar extends StatelessWidget {
     final selectedCount = selectedCategory == null
         ? totalCount
         : (categoryCounts[selectedCategory] ?? 0);
+    final visibleCategories = PlaceCategory.values
+        .where(
+          (c) => (categoryCounts[c] ?? 0) > 0 || selectedCategory == c,
+        )
+        .toList(growable: false);
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 256),
@@ -425,7 +430,7 @@ class MapCategorySidebar extends StatelessWidget {
                       accentColor: AppColors.navy,
                       onTap: () => onCategorySelected(null),
                     ),
-                    for (final category in PlaceCategory.values) ...[
+                    for (final category in visibleCategories) ...[
                       const SizedBox(height: 4),
                       _CategorySidebarItem(
                         itemKey: ValueKey('category_filter_${category.name}'),

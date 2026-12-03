@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/historical_place.dart';
 import '../theme/app_theme.dart';
 import 'place_symbol.dart';
+import 'vector_icons.dart';
 
 /// Haritada bir sembole tıklandığında açılan fotoğraf galerisi ve bilgi paneli.
 class PlaceDetailPanel extends StatefulWidget {
@@ -1000,100 +1002,213 @@ class _FullscreenPhotoDialogState extends State<_FullscreenPhotoDialog> {
     super.dispose();
   }
 
+  void _stepPhoto(int delta) {
+    final target = _currentIndex + delta;
+    if (target < 0 || target >= widget.photos.length) return;
+    _controller.animateToPage(
+      target,
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final photos = widget.photos;
     final currentPhoto = photos.isNotEmpty ? photos[_currentIndex] : null;
     final caption = currentPhoto?.displayCaption ?? '';
+    final canGoPrev = _currentIndex > 0;
+    final canGoNext = _currentIndex < photos.length - 1;
 
     return Dialog.fullscreen(
       backgroundColor: Colors.black.withValues(alpha: 0.92),
-      child: Stack(
-        children: [
-          PageView.builder(
-            controller: _controller,
-            itemCount: photos.length,
-            onPageChanged: (index) => setState(() => _currentIndex = index),
-            itemBuilder: (context, index) {
-              return InteractiveViewer(
-                minScale: 0.8,
-                maxScale: 4.0,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: 960,
-                      maxHeight: 680,
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: _PlacePhotoView(
-                        place: widget.place,
-                        photo: photos[index],
-                        accent: widget.place.category.color,
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: (_, event) {
+          if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+            return KeyEventResult.ignored;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+            _stepPhoto(-1);
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+            _stepPhoto(1);
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Stack(
+          children: [
+            PageView.builder(
+              controller: _controller,
+              itemCount: photos.length,
+              onPageChanged: (index) => setState(() => _currentIndex = index),
+              itemBuilder: (context, index) {
+                return InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4.0,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 68),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: 960,
+                          maxHeight: 680,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: _PlacePhotoView(
+                            place: widget.place,
+                            photo: photos[index],
+                            accent: widget.place.category.color,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
-          ),
-          Positioned(
-            top: 20,
-            left: 24,
-            right: 24,
-            child: Row(
-              children: [
-                if (currentPhoto != null) ...[
-                  _PeriodOverlayBadge(period: currentPhoto.period),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Text(
-                    '${widget.place.name} (${_currentIndex + 1}/${photos.length})',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                IconButton.filled(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.white.withValues(alpha: 0.16),
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
+                );
+              },
             ),
-          ),
-          if (caption.isNotEmpty)
             Positioned(
+              top: 20,
               left: 24,
               right: 24,
-              bottom: 28,
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
+              child: Row(
+                children: [
+                  if (currentPhoto != null) ...[
+                    _PeriodOverlayBadge(period: currentPhoto.period),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Text(
+                      '${widget.place.name} (${_currentIndex + 1}/${photos.length})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(12),
+                  IconButton.filled(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.16),
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const AppVectorIcon(
+                      type: AppVectorIconType.close,
+                      size: 18,
+                      color: Colors.white,
+                    ),
                   ),
-                  child: Text(
-                    caption,
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                    textAlign: TextAlign.center,
+                ],
+              ),
+            ),
+            if (photos.length > 1) ...[
+              Positioned(
+                left: 16,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: _FullscreenNavButton(
+                    key: const ValueKey('fullscreen_prev_photo'),
+                    icon: AppVectorIconType.chevronLeft,
+                    tooltip: 'Önceki görsel',
+                    enabled: canGoPrev,
+                    onTap: () => _stepPhoto(-1),
                   ),
                 ),
               ),
+              Positioned(
+                right: 16,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: _FullscreenNavButton(
+                    key: const ValueKey('fullscreen_next_photo'),
+                    icon: AppVectorIconType.chevronRight,
+                    tooltip: 'Sonraki görsel',
+                    enabled: canGoNext,
+                    onTap: () => _stepPhoto(1),
+                  ),
+                ),
+              ),
+            ],
+            if (caption.isNotEmpty)
+              Positioned(
+                left: 24,
+                right: 24,
+                bottom: 28,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      caption,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FullscreenNavButton extends StatelessWidget {
+  const _FullscreenNavButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final AppVectorIconType icon;
+  final String tooltip;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white.withValues(alpha: enabled ? 0.18 : 0.06),
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          hoverColor: Colors.white.withValues(alpha: 0.28),
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: enabled ? 0.28 : 0.10),
+              ),
             ),
-        ],
+            alignment: Alignment.center,
+            child: AppVectorIcon(
+              type: icon,
+              size: 22,
+              color: Colors.white.withValues(alpha: enabled ? 1.0 : 0.35),
+            ),
+          ),
+        ),
       ),
     );
   }

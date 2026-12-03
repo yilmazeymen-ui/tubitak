@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/main.dart';
 import 'package:frontend/services/auth_service.dart';
@@ -12,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
   });
 
   group('AuthService', () {
@@ -271,11 +273,11 @@ void main() {
       );
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Parola'),
-        '123456',
+        'AliYilmaz1',
       );
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Parola (Tekrar)'),
-        '123456',
+        'AliYilmaz1',
       );
 
       // Dialog içindeki FilledButton ("Hesap Oluştur") butonuna tıkla

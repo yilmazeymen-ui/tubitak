@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,24 +21,52 @@ class AuthService {
   AuthService({
     String? baseUrl,
     http.Client? client,
+    FlutterSecureStorage? secureStorage,
     this.timeout = const Duration(seconds: 12),
   })  : baseUrl = baseUrl ?? ApiConfig.baseUrl,
         _client = client ?? http.Client(),
-        _ownsClient = client == null;
+        _ownsClient = client == null,
+        _secureStorage = secureStorage ?? const FlutterSecureStorage();
 
   static const String _sessionKey = 'adim_adim_auth_session_v1';
   static const String _legacyAdminSessionKey = 'adim_adim_admin_session_v1';
 
+  static String? validatePasswordPolicy(String? password) {
+    if (password == null || password.length < 8) {
+      return 'Parola en az 8 karakter olmalıdır';
+    }
+    if (password.length > 128) {
+      return 'Parola en fazla 128 karakter olabilir';
+    }
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(password);
+    final hasLower = RegExp(r'[a-z]').hasMatch(password);
+    final hasDigit = RegExp(r'[0-9]').hasMatch(password);
+    if (!hasUpper || !hasLower || !hasDigit) {
+      return 'Parola en az 1 büyük harf, 1 küçük harf ve 1 rakam içermelidir';
+    }
+    return null;
+  }
+
   final String baseUrl;
   final http.Client _client;
   final bool _ownsClient;
+  final FlutterSecureStorage _secureStorage;
   final Duration timeout;
 
   Future<AuthSession?> loadSavedSession() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_sessionKey) ??
-          prefs.getString(_legacyAdminSessionKey);
+      String? raw = await _secureStorage.read(key: _sessionKey);
+      var migratedFromPrefs = false;
+
+      if (raw == null || raw.isEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        raw = prefs.getString(_sessionKey) ??
+            prefs.getString(_legacyAdminSessionKey);
+        if (raw != null && raw.isNotEmpty) {
+          migratedFromPrefs = true;
+        }
+      }
+
       if (raw == null || raw.isEmpty) return null;
 
       final decoded = jsonDecode(raw);
@@ -49,9 +78,8 @@ class AuthService {
         return null;
       }
 
-      if (prefs.getString(_sessionKey) == null) {
-        await prefs.setString(_sessionKey, raw);
-        await prefs.remove(_legacyAdminSessionKey);
+      if (migratedFromPrefs) {
+        await saveSession(session);
       }
 
       return session;
@@ -61,12 +89,17 @@ class AuthService {
   }
 
   Future<void> saveSession(AuthSession session) async {
+    await _secureStorage.write(
+      key: _sessionKey,
+      value: jsonEncode(session.toJson()),
+    );
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_sessionKey, jsonEncode(session.toJson()));
+    await prefs.remove(_sessionKey);
     await prefs.remove(_legacyAdminSessionKey);
   }
 
   Future<void> clearSession() async {
+    await _secureStorage.delete(key: _sessionKey);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_sessionKey);
     await prefs.remove(_legacyAdminSessionKey);

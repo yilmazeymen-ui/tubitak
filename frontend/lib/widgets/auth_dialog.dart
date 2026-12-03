@@ -325,8 +325,8 @@ class _AuthDialogState extends State<AuthDialog> {
                     if (val == null || val.isEmpty) {
                       return 'Parola zorunludur';
                     }
-                    if (isRegister && val.length < 6) {
-                      return 'Parola en az 6 karakter olmalıdır';
+                    if (isRegister) {
+                      return AuthService.validatePasswordPolicy(val);
                     }
                     return null;
                   },

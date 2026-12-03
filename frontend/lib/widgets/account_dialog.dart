@@ -604,7 +604,7 @@ class _AccountDialogState extends State<AccountDialog> {
                                   obscureText: _obscureNew,
                                   decoration: InputDecoration(
                                     labelText: 'Yeni Parola',
-                                    hintText: 'En az 6 karakter',
+                                    hintText: 'En az 8 karakter (büyük/küçük harf ve rakam)',
                                     prefixIcon:
                                         const Icon(Icons.vpn_key_outlined),
                                     suffixIcon: IconButton(
@@ -617,12 +617,8 @@ class _AccountDialogState extends State<AccountDialog> {
                                       ),
                                     ),
                                   ),
-                                  validator: (val) {
-                                    if (val == null || val.length < 6) {
-                                      return 'Yeni parola en az 6 karakter olmalıdır';
-                                    }
-                                    return null;
-                                  },
+                                  validator: (val) =>
+                                      AuthService.validatePasswordPolicy(val),
                                 ),
                                 const SizedBox(height: 12),
                                 TextFormField(

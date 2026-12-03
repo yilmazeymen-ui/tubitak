@@ -21,6 +21,8 @@ enum AppVectorIconType {
   obeliskMonument,
   chevronUp,
   chevronDown,
+  chevronLeft,
+  chevronRight,
   personAdd,
   login,
   close,
@@ -107,9 +109,13 @@ class _AppVectorIconPainter extends CustomPainter {
       case AppVectorIconType.obeliskMonument:
         _drawObeliskMonument(canvas, s, fill);
       case AppVectorIconType.chevronUp:
-        _drawChevron(canvas, s, stroke, up: true);
+        _drawChevron(canvas, s, stroke, direction: 0);
       case AppVectorIconType.chevronDown:
-        _drawChevron(canvas, s, stroke, up: false);
+        _drawChevron(canvas, s, stroke, direction: 1);
+      case AppVectorIconType.chevronLeft:
+        _drawChevron(canvas, s, stroke, direction: 2);
+      case AppVectorIconType.chevronRight:
+        _drawChevron(canvas, s, stroke, direction: 3);
       case AppVectorIconType.personAdd:
         _drawPersonAdd(canvas, s, fill, stroke);
       case AppVectorIconType.login:
@@ -514,19 +520,33 @@ class _AppVectorIconPainter extends CustomPainter {
     );
   }
 
-  void _drawChevron(Canvas canvas, double s, Paint stroke, {required bool up}) {
+  // direction: 0=up, 1=down, 2=left, 3=right
+  void _drawChevron(Canvas canvas, double s, Paint stroke,
+      {required int direction}) {
     final chevronStroke = stroke..strokeWidth = math.max(1.8, s * 0.13);
     final path = Path();
-    if (up) {
-      path
-        ..moveTo(s * 0.22, s * 0.64)
-        ..lineTo(s * 0.50, s * 0.36)
-        ..lineTo(s * 0.78, s * 0.64);
-    } else {
-      path
-        ..moveTo(s * 0.22, s * 0.38)
-        ..lineTo(s * 0.50, s * 0.66)
-        ..lineTo(s * 0.78, s * 0.38);
+    switch (direction) {
+      case 0:
+        path
+          ..moveTo(s * 0.22, s * 0.64)
+          ..lineTo(s * 0.50, s * 0.36)
+          ..lineTo(s * 0.78, s * 0.64);
+      case 1:
+        path
+          ..moveTo(s * 0.22, s * 0.38)
+          ..lineTo(s * 0.50, s * 0.66)
+          ..lineTo(s * 0.78, s * 0.38);
+      case 2:
+        path
+          ..moveTo(s * 0.64, s * 0.22)
+          ..lineTo(s * 0.36, s * 0.50)
+          ..lineTo(s * 0.64, s * 0.78);
+      case 3:
+      default:
+        path
+          ..moveTo(s * 0.36, s * 0.22)
+          ..lineTo(s * 0.64, s * 0.50)
+          ..lineTo(s * 0.36, s * 0.78);
     }
     canvas.drawPath(path, chevronStroke);
   }

@@ -13,7 +13,6 @@ import '../services/places_api_service.dart';
 import '../services/walking_route_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/place_clustering.dart';
-import '../widgets/account_action_button.dart';
 import '../widgets/add_place_dialog.dart';
 import '../widgets/map_overlay_controls.dart';
 import '../widgets/place_cluster_marker.dart';
@@ -1035,31 +1034,16 @@ class _MapHomeScreenState extends State<MapHomeScreen>
             ),
           ),
 
-          // 2b. Sağ Üst: Hesap Butonu + Sade yuvarlatılmış kare ev ikonu ("Ana Menüye Dön")
-          if (widget.onBackToMenu != null || widget.authController != null)
+          // 2b. Sağ Üst: Sade yuvarlatılmış kare ev ikonu ("Ana Menüye Dön")
+          if (widget.onBackToMenu != null)
             AnimatedPositioned(
               duration: const Duration(milliseconds: 240),
               curve: Curves.easeOutCubic,
               top: 16,
               right: isWide && selected != null ? 436 : 16,
               child: SafeArea(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (widget.authController != null)
-                      AccountActionButton(
-                        authController: widget.authController!,
-                        compact: true,
-                        elevated: true,
-                      ),
-                    if (widget.authController != null &&
-                        widget.onBackToMenu != null)
-                      const SizedBox(width: 8),
-                    if (widget.onBackToMenu != null)
-                      _MapHomeIconButton(
-                        onTap: widget.onBackToMenu!,
-                      ),
-                  ],
+                child: _MapHomeIconButton(
+                  onTap: widget.onBackToMenu!,
                 ),
               ),
             ),

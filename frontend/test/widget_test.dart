@@ -754,11 +754,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Sol dikey panelde tüm 8 kategori başlığı + Tümü görünmeli
+      // Sol dikey panelde yalnızca veride durağı bulunan kategoriler + Tümü görünmeli
       expect(find.text('Kategoriler'), findsOneWidget);
       expect(find.text('Tümü'), findsOneWidget);
+      const presentCategories = {
+        PlaceCategory.monument,
+        PlaceCategory.mosque,
+        PlaceCategory.churchSynagogue,
+        PlaceCategory.civilStructure,
+        PlaceCategory.cemetery,
+      };
       for (final category in PlaceCategory.values) {
-        expect(find.text(category.label), findsOneWidget);
+        if (presentCategories.contains(category)) {
+          expect(find.text(category.label), findsOneWidget);
+        } else {
+          expect(find.text(category.label), findsNothing);
+        }
       }
 
       // "Camiler" seçildiğinde yalnızca 3 cami kalmalı ve kendi içinde 1-2-3 sıralanmalı
