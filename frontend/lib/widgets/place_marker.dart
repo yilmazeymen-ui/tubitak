@@ -15,12 +15,16 @@ class PlaceMarkerWidget extends StatefulWidget {
     required this.place,
     required this.isSelected,
     required this.onTap,
+    this.displayStopNumber,
     this.onHoverChanged,
   });
 
   final HistoricalPlace place;
   final bool isSelected;
   final VoidCallback onTap;
+
+  /// Kategori filtresi aktifken kendi içinde 1-2-3... sıralamasını göstermek için.
+  final int? displayStopNumber;
   final ValueChanged<bool>? onHoverChanged;
 
   @override
@@ -121,7 +125,7 @@ class _PlaceMarkerWidgetState extends State<PlaceMarkerWidget> {
                         ),
                         alignment: Alignment.center,
                         child: Text(
-                          '${widget.place.stopNumber}',
+                          '${widget.displayStopNumber ?? widget.place.stopNumber}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 10,

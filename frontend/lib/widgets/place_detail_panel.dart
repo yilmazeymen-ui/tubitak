@@ -15,6 +15,7 @@ class PlaceDetailPanel extends StatefulWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onFocusMap,
+    this.displayStopNumber,
     this.onDeleteCustomPlace,
     this.scrollController,
     this.isBottomSheet = false,
@@ -27,6 +28,7 @@ class PlaceDetailPanel extends StatefulWidget {
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onFocusMap;
+  final int? displayStopNumber;
   final VoidCallback? onDeleteCustomPlace;
   final ScrollController? scrollController;
   final bool isBottomSheet;
@@ -171,7 +173,8 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                         runSpacing: 6,
                         children: [
                           _BadgeChip(
-                            label: 'Durak ${place.stopNumber}',
+                            label:
+                                'Durak ${widget.displayStopNumber ?? place.stopNumber}',
                             backgroundColor: AppColors.navy,
                             textColor: Colors.white,
                           ),

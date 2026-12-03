@@ -17,6 +17,7 @@ import '../widgets/place_cluster_marker.dart';
 import '../widgets/place_detail_panel.dart';
 import '../widgets/place_marker.dart';
 import '../widgets/place_symbol.dart';
+import '../widgets/vector_icons.dart';
 
 class MapHomeScreen extends StatefulWidget {
   const MapHomeScreen({
@@ -27,6 +28,7 @@ class MapHomeScreen extends StatefulWidget {
     this.initialShowRoute = true,
     this.autoSelectFirstStop = false,
     this.initialPlaceId,
+    this.userLocation,
     this.onBackToMenu,
   });
 
@@ -40,6 +42,7 @@ class MapHomeScreen extends StatefulWidget {
   final bool initialShowRoute;
   final bool autoSelectFirstStop;
   final String? initialPlaceId;
+  final LatLng? userLocation;
   final VoidCallback? onBackToMenu;
 
   @override
@@ -64,6 +67,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   MapLayerMode _layerMode = MapLayerMode.satellite;
   late bool _showRoute;
   PlaceCategory? _selectedCategory;
+  bool? _categoryPanelExpanded;
   String _searchQuery = '';
   HistoricalPlace? _selectedPlace;
   String? _hoveredPlaceId;
@@ -264,17 +268,103 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     );
   }
 
+  List<HistoricalPlace> get _categoryPlaces {
+    if (_selectedCategory == null) return _places;
+    return _places
+        .where((place) => place.category == _selectedCategory)
+        .toList(growable: false);
+  }
+
+  /// Kategori filtresi seçildiğinde ilgili kategorideki durakları kendi içinde
+  /// 1, 2, 3... şeklinde sıralar; "Tümü" seçiliyken genel durak sırasını korur.
+  Map<String, int> get _displayStopNumbers {
+    if (_selectedCategory == null) {
+      return {for (final place in _places) place.id: place.stopNumber};
+    }
+    final scoped = _categoryPlaces;
+    return {
+      for (var i = 0; i < scoped.length; i++) scoped[i].id: i + 1,
+    };
+  }
+
+  Map<PlaceCategory, int> get _categoryCounts {
+    final counts = {for (final category in PlaceCategory.values) category: 0};
+    for (final place in _places) {
+      counts[place.category] = (counts[place.category] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  void _selectCategory(PlaceCategory? category, {required bool isWide}) {
+    setState(() {
+      _selectedCategory = category;
+      if (category != null &&
+          _selectedPlace != null &&
+          _selectedPlace!.category != category) {
+        _selectedPlace = null;
+      }
+      if (!isWide) {
+        _categoryPanelExpanded = false;
+      }
+    });
+
+    if (category == null) {
+      _animatedMapMove(canakkaleCenter, _initialZoom);
+      return;
+    }
+
+    final targets = _categoryPlaces;
+    if (targets.isEmpty) return;
+    _fitPlacesOnMap(targets);
+  }
+
+  void _fitPlacesOnMap(List<HistoricalPlace> targets) {
+    if (targets.length == 1) {
+      _animatedMapMove(targets.first.coordinates, 15.8);
+      return;
+    }
+
+    var minLat = targets.first.coordinates.latitude;
+    var maxLat = minLat;
+    var minLng = targets.first.coordinates.longitude;
+    var maxLng = minLng;
+    for (final p in targets.skip(1)) {
+      if (p.coordinates.latitude < minLat) minLat = p.coordinates.latitude;
+      if (p.coordinates.latitude > maxLat) maxLat = p.coordinates.latitude;
+      if (p.coordinates.longitude < minLng) minLng = p.coordinates.longitude;
+      if (p.coordinates.longitude > maxLng) maxLng = p.coordinates.longitude;
+    }
+
+    final centerLat = (minLat + maxLat) / 2.0;
+    final centerLng = (minLng + maxLng) / 2.0;
+    final latSpan = (maxLat - minLat).abs();
+    final lngSpan = (maxLng - minLng).abs();
+    final size = MediaQuery.sizeOf(context);
+    final usableWidth = math.max(240.0, size.width * 0.45);
+    final usableHeight = math.max(240.0, size.height * 0.50);
+    final cosLat = math.cos(centerLat * math.pi / 180.0).clamp(0.2, 1.0);
+
+    final zoomX = lngSpan > 1e-5
+        ? math.log((usableWidth * 360.0) / (256.0 * lngSpan)) / math.ln2
+        : 16.0;
+    final zoomY = latSpan > 1e-5
+        ? math.log((usableHeight * 180.0 * cosLat) / (256.0 * latSpan)) /
+            math.ln2
+        : 16.0;
+    final targetZoom = math.min(zoomX, zoomY).clamp(12.2, 16.0);
+
+    _animatedMapMove(LatLng(centerLat, centerLng), targetZoom);
+  }
+
   List<HistoricalPlace> get _filteredPlaces {
     final query = _searchQuery.trim().toLowerCase();
-    return _places.where((place) {
-      final matchesCategory =
-          _selectedCategory == null || place.category == _selectedCategory;
+    return _categoryPlaces.where((place) {
       final matchesQuery = query.isEmpty ||
           place.name.toLowerCase().contains(query) ||
           place.subtitle.toLowerCase().contains(query) ||
           place.category.label.toLowerCase().contains(query) ||
           place.era.label.toLowerCase().contains(query);
-      return matchesCategory && matchesQuery;
+      return matchesQuery;
     }).toList();
   }
 
@@ -405,6 +495,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   }
 
   void _showClusterPlacesDialog(PlaceCluster cluster) {
+    final displayStopNumbers = _displayStopNumbers;
     showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
@@ -494,7 +585,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                         ),
                       ),
                       title: Text(
-                        '${place.stopNumber}. ${place.name}',
+                        '${displayStopNumbers[place.id] ?? place.stopNumber}. ${place.name}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -546,6 +637,9 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 860;
     final visiblePlaces = _filteredPlaces;
+    final displayStopNumbers = _displayStopNumbers;
+    final categoryCounts = _categoryCounts;
+    final isCategoryExpanded = _categoryPanelExpanded ?? isWide;
     final selected = _selectedPlace;
     final placeClusters = PlaceClusterer.cluster(
       places: visiblePlaces,
@@ -691,6 +785,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                           key: ValueKey('marker_widget_${place.id}'),
                           place: place,
                           isSelected: isSelected,
+                          displayStopNumber:
+                              displayStopNumbers[place.id] ?? place.stopNumber,
                           onHoverChanged: (hovered) {
                             if (hovered) {
                               if (_hoveredPlaceId != place.id) {
@@ -710,6 +806,44 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                         ),
                       );
                     }),
+                    if (widget.userLocation != null)
+                      Marker(
+                        key: const ValueKey('user_location_marker'),
+                        point: widget.userLocation!,
+                        width: 44,
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: Tooltip(
+                          message: 'Mevcut Konumunuz',
+                          child: Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color:
+                                  AppColors.primaryBlue.withValues(alpha: 0.22),
+                            ),
+                            alignment: Alignment.center,
+                            child: Container(
+                              width: 18,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.primaryBlue,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 3,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.primaryBlue
+                                        .withValues(alpha: 0.45),
+                                    blurRadius: 8,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     if (_pendingPinLocation != null)
                       Marker(
                         point: _pendingPinLocation!,
@@ -794,28 +928,50 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               ),
             ),
 
-          // 2. Üst-Sol: Başlık, Arama ve Kategori Filtreleri
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: TopMapBar(
-                  searchController: _searchController,
-                  searchQuery: _searchQuery,
-                  selectedCategory: _selectedCategory,
-                  matchingPlaces: visiblePlaces,
-                  onSearchChanged: (value) =>
-                      setState(() => _searchQuery = value),
-                  onClearSearch: () => setState(() {
-                    _searchQuery = '';
-                    _searchController.clear();
-                  }),
-                  onCategorySelected: (category) => setState(() {
-                    _selectedCategory = category;
-                  }),
-                  onPlacePicked: (place) =>
-                      _selectPlace(place, closeSearch: true),
+          // 2. Üst-Sol: Başlık, Arama ve Sol Dikey Kategori Paneli
+          Positioned(
+            top: 0,
+            left: 0,
+            right: isWide ? null : (widget.onBackToMenu != null ? 64 : 0),
+            bottom: 84,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TopMapBar(
+                      searchController: _searchController,
+                      searchQuery: _searchQuery,
+                      matchingPlaces: visiblePlaces,
+                      displayStopNumbers: displayStopNumbers,
+                      onSearchChanged: (value) =>
+                          setState(() => _searchQuery = value),
+                      onClearSearch: () => setState(() {
+                        _searchQuery = '';
+                        _searchController.clear();
+                      }),
+                      onPlacePicked: (place) =>
+                          _selectPlace(place, closeSearch: true),
+                    ),
+                    const SizedBox(height: 10),
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: MapCategorySidebar(
+                        isExpanded: isCategoryExpanded,
+                        selectedCategory: _selectedCategory,
+                        totalCount: _places.length,
+                        categoryCounts: categoryCounts,
+                        onToggleExpanded: () => setState(() {
+                          _categoryPanelExpanded = !isCategoryExpanded;
+                        }),
+                        onCategorySelected: (category) =>
+                            _selectCategory(category, isWide: isWide),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -958,6 +1114,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                       : PlaceDetailPanel(
                           key: ValueKey(selected.id),
                           place: selected,
+                          displayStopNumber: displayStopNumbers[selected.id] ??
+                              selected.stopNumber,
                           currentIndex: effectiveIndex,
                           totalCount: navList.length,
                           onClose: () => setState(() => _selectedPlace = null),
@@ -983,6 +1141,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               builder: (context, scrollController) {
                 return PlaceDetailPanel(
                   place: selected,
+                  displayStopNumber:
+                      displayStopNumbers[selected.id] ?? selected.stopNumber,
                   currentIndex: effectiveIndex,
                   totalCount: navList.length,
                   scrollController: scrollController,
@@ -1158,8 +1318,8 @@ class _MapHomeIconButtonState extends State<_MapHomeIconButton> {
               borderRadius: BorderRadius.circular(14),
               onTap: widget.onTap,
               child: Center(
-                child: Icon(
-                  Icons.home_outlined,
+                child: AppVectorIcon(
+                  type: AppVectorIconType.homeOutlined,
                   size: 26,
                   color: _isHovered
                       ? Colors.white

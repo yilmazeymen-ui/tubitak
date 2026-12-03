@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/main.dart';
 import 'package:frontend/models/historical_place.dart';
 import 'package:frontend/screens/map_home_screen.dart';
+import 'package:frontend/services/location_service.dart';
 import 'package:frontend/services/places_api_service.dart';
 import 'package:frontend/theme/app_theme.dart';
 import 'package:frontend/utils/place_clustering.dart';
@@ -165,12 +166,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Yeni • Günümüz'), findsOneWidget);
 
-      // Sonraki durağa (Saat Kulesi) geçince Eski arşiv görseli görünmeli
+      // Sonraki durağa (Saat Kulesi) geçince Eski (1) ve Yeni (1) sekmeleri birlikte görünmeli
       await tester.tap(find.text('Sonraki Durak'));
       await tester.pumpAndSettle();
+      expect(find.text('Tümü (2)'), findsOneWidget);
       expect(find.text('Eski (1)'), findsOneWidget);
-      expect(find.text('Yeni (0)'), findsOneWidget);
+      expect(find.text('Yeni (1)'), findsOneWidget);
       expect(find.text('Eski • Arşiv'), findsOneWidget);
+
+      await tester.tap(find.text('Yeni (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yeni • Günümüz'), findsOneWidget);
 
       // Uydu <-> Sokak Haritası geçişi çalışmalı
       expect(find.text('Uydu Görüntüsü: Esri World Imagery'), findsOneWidget);
@@ -571,6 +577,463 @@ void main() {
       expect(find.text('Tarihî Durak 1'), findsOneWidget);
       expect(find.text('Tarihî Durak 3'), findsOneWidget);
       expect(find.text('Tarihî Durak 4'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Sol kategori paneli tüm başlıkları gösterir, açılıp kapanır ve seçili kategoride 1-2-3 sıralama uygular',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const multiCategoryResponse = '''
+[
+  {
+    "id": "truva_ati",
+    "stopNumber": 1,
+    "name": "Truva Atı",
+    "subtitle": "Kordon Boyu",
+    "category": "monument",
+    "era": "antiquity",
+    "yearLabel": "2004",
+    "latitude": 40.1534,
+    "longitude": 26.4087,
+    "symbolType": "trojanHorse",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "Özet",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "Merkez / Çanakkale",
+    "sources": []
+  },
+  {
+    "id": "yali_camii",
+    "stopNumber": 3,
+    "name": "Yalı Camii",
+    "subtitle": "Osmanlı Camii",
+    "category": "mosque",
+    "era": "ottoman",
+    "yearLabel": "1854",
+    "latitude": 40.1515,
+    "longitude": 26.4025,
+    "symbolType": "mosque",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "Özet",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "Merkez / Çanakkale",
+    "sources": []
+  },
+  {
+    "id": "fatih_camii",
+    "stopNumber": 6,
+    "name": "Fatih Camii ve Haziresi",
+    "subtitle": "1462 Osmanlı Camii",
+    "category": "mosque",
+    "era": "ottoman",
+    "yearLabel": "1462",
+    "latitude": 40.1470,
+    "longitude": 26.4045,
+    "symbolType": "mosque",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "Özet",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "Fevzipaşa / Çanakkale",
+    "sources": []
+  },
+  {
+    "id": "ermeni_kilisesi",
+    "stopNumber": 8,
+    "name": "Aziz Surp Kevork Ermeni Kilisesi",
+    "subtitle": "1873 Tarihli Kilise",
+    "category": "monument",
+    "era": "ottoman",
+    "yearLabel": "1873",
+    "latitude": 40.1455,
+    "longitude": 26.4070,
+    "symbolType": "castle",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "Özet",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "Fevzipaşa / Çanakkale",
+    "sources": []
+  },
+  {
+    "id": "tifli_camii",
+    "stopNumber": 10,
+    "name": "Tıflı Camii",
+    "subtitle": "II. Abdülhamid Dönemi Camii",
+    "category": "mosque",
+    "era": "ottoman",
+    "yearLabel": "1889",
+    "latitude": 40.1525,
+    "longitude": 26.4120,
+    "symbolType": "mosque",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "Özet",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "Fevzipaşa / Çanakkale",
+    "sources": []
+  },
+  {
+    "id": "madam_hettie_konagi",
+    "stopNumber": 15,
+    "name": "Madam Hettie Konağı",
+    "subtitle": "Tarihî Sahil Konağı",
+    "category": "monument",
+    "era": "ottoman",
+    "yearLabel": "1902",
+    "latitude": 40.1540,
+    "longitude": 26.4040,
+    "symbolType": "castle",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "Özet",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "Kordon / Çanakkale",
+    "sources": []
+  },
+  {
+    "id": "yesilbas_dede_turbesi",
+    "stopNumber": 18,
+    "name": "Yeşilbaş Dede Türbesi",
+    "subtitle": "Tarihî Açık Türbe",
+    "category": "monument",
+    "era": "ottoman",
+    "yearLabel": "19. yy",
+    "latitude": 40.1490,
+    "longitude": 26.4105,
+    "symbolType": "mosque",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "Özet",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "Merkez / Çanakkale",
+    "sources": []
+  }
+]
+''';
+
+      final mockClient = MockClient((request) async {
+        return http.Response.bytes(
+          utf8.encode(multiCategoryResponse),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final apiService = PlacesApiService(
+        baseUrl: 'http://localhost:5240',
+        client: mockClient,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: MapHomeScreen(
+            enableNetworkTiles: false,
+            apiService: apiService,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Sol dikey panelde tüm 8 kategori başlığı + Tümü görünmeli
+      expect(find.text('Kategoriler'), findsOneWidget);
+      expect(find.text('Tümü'), findsOneWidget);
+      for (final category in PlaceCategory.values) {
+        expect(find.text(category.label), findsOneWidget);
+      }
+
+      // "Camiler" seçildiğinde yalnızca 3 cami kalmalı ve kendi içinde 1-2-3 sıralanmalı
+      await tester.tap(find.byKey(const ValueKey('category_filter_mosque')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kendi içinde 1–3 sıralı'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('place_marker_truva_ati')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('place_marker_ermeni_kilisesi')),
+        findsNothing,
+      );
+
+      final yaliMarker = find.byKey(const ValueKey('place_marker_yali_camii'));
+      final fatihMarker =
+          find.byKey(const ValueKey('place_marker_fatih_camii'));
+      final tifliMarker =
+          find.byKey(const ValueKey('place_marker_tifli_camii'));
+      expect(yaliMarker, findsOneWidget);
+      expect(fatihMarker, findsOneWidget);
+      expect(tifliMarker, findsOneWidget);
+
+      // Harita pin rozetlerinde genel sıra (3, 6, 10) yerine kategori içi sıra (1, 2, 3) görünmeli
+      expect(
+        find.descendant(of: yaliMarker, matching: find.text('1')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: fatihMarker, matching: find.text('2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tifliMarker, matching: find.text('3')),
+        findsOneWidget,
+      );
+
+      // 2. sıradaki Fatih Camii'ne (genel durak 6) tıklanınca detay panelinde "Durak 2" görünmeli
+      await tester.tap(fatihMarker);
+      await tester.pumpAndSettle();
+      expect(find.text('Durak 2'), findsOneWidget);
+
+      // Sonraki Durak -> Tıflı Camii (genel durak 10) "Durak 3" olarak açılmalı
+      await tester.tap(find.text('Sonraki Durak'));
+      await tester.pumpAndSettle();
+      expect(find.text('Durak 3'), findsOneWidget);
+      expect(find.text('Tıflı Camii'), findsAtLeastNWidgets(1));
+
+      // "Kilise & Sinagog" seçilince sunucuda monument gelen Ermeni Kilisesi otomatik eşlenip Durak 1 olarak görünmeli
+      await tester.tap(
+        find.byKey(const ValueKey('category_filter_churchSynagogue')),
+      );
+      await tester.pumpAndSettle();
+
+      final churchMarker =
+          find.byKey(const ValueKey('place_marker_ermeni_kilisesi'));
+      expect(churchMarker, findsOneWidget);
+      expect(
+        find.descendant(of: churchMarker, matching: find.text('1')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('place_marker_yali_camii')), findsNothing);
+
+      // Sol panel daraltılıp tekrar açılabilmeli
+      await tester.tap(find.byKey(const ValueKey('category_sidebar_toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('category_filter_mosque')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('category_sidebar_toggle')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('category_filter_mosque')),
+        findsOneWidget,
+      );
+
+      // "Tümü" seçilince genel durak numaralarına (örn. Fatih Camii = 6) geri dönülmeli
+      await tester.tap(find.byKey(const ValueKey('category_filter_all')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('place_marker_fatih_camii')),
+          matching: find.text('6'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Ana menüdeki Çevreyi Keşfet butonu en yakın tarihî konumları bulur ve haritada açar',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const placesResponse = '''
+[
+  {
+    "id": "truva_ati",
+    "stopNumber": 1,
+    "name": "Truva Atı",
+    "subtitle": "Kordon Boyu",
+    "category": "monument",
+    "era": "antiquity",
+    "yearLabel": "2004",
+    "latitude": 40.1534,
+    "longitude": 26.4087,
+    "symbolType": "trojanHorse",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "Dev tahta at heykeli.",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "Kordon / Çanakkale",
+    "sources": []
+  },
+  {
+    "id": "saat_kulesi",
+    "stopNumber": 2,
+    "name": "Çanakkale Saat Kulesi",
+    "subtitle": "İskele Meydanı",
+    "category": "clockTower",
+    "era": "ottoman",
+    "yearLabel": "1897",
+    "latitude": 40.149612,
+    "longitude": 26.402049,
+    "symbolType": "clockTower",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "1897 tarihli saat kulesi.",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "İskele / Çanakkale",
+    "sources": []
+  },
+  {
+    "id": "yali_camii",
+    "stopNumber": 3,
+    "name": "Yalı Camii",
+    "subtitle": "Tarihî Merkez",
+    "category": "mosque",
+    "era": "ottoman",
+    "yearLabel": "1854",
+    "latitude": 40.14896,
+    "longitude": 26.40238,
+    "symbolType": "mosque",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "19. yüzyıl Osmanlı camii.",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "Kemalpaşa / Çanakkale",
+    "sources": []
+  },
+  {
+    "id": "nara_kalesi",
+    "stopNumber": 4,
+    "name": "Nara Kalesi",
+    "subtitle": "Nara Burnu",
+    "category": "castle",
+    "era": "ottoman",
+    "yearLabel": "1807",
+    "latitude": 40.1955,
+    "longitude": 26.4088,
+    "symbolType": "castle",
+    "imageFolder": "",
+    "photos": [],
+    "summary": "Boğaz savunma kalesi.",
+    "history": "Tarihçe",
+    "culturalNote": "",
+    "address": "Nara / Çanakkale",
+    "sources": []
+  }
+]
+''';
+
+      final mockClient = MockClient((request) async {
+        return http.Response.bytes(
+          utf8.encode(placesResponse),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final apiService = PlacesApiService(
+        baseUrl: 'http://localhost:5240',
+        client: mockClient,
+      );
+
+      // Saat Kulesi'ne çok yakın bir konum ver (en yakın: Saat Kulesi, 2.: Yalı Camii, 3.: Truva Atı)
+      final mockLocationService = LocationService(
+        positionProvider: () async => const LatLng(40.1497, 26.4021),
+      );
+
+      await tester.pumpWidget(
+        AdimAdimCanakkaleApp(
+          enableNetworkTiles: false,
+          placesApiService: apiService,
+          locationService: mockLocationService,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final exploreNearbyBtn =
+          find.byKey(const ValueKey('menu_explore_nearby_button'));
+      expect(exploreNearbyBtn, findsOneWidget);
+      expect(find.text('Çevreyi Keşfet'), findsOneWidget);
+
+      await tester.tap(exploreNearbyBtn);
+      await tester.pumpAndSettle();
+
+      // Diyalogda en yakın 3 konum görünmeli, çok uzaktaki 4. konum (Nara Kalesi) görünmemeli
+      expect(find.text('EN YAKIN KONUM'), findsOneWidget);
+      expect(find.text('Çanakkale Saat Kulesi'), findsAtLeastNWidgets(1));
+      expect(find.text('Yalı Camii'), findsAtLeastNWidgets(1));
+      expect(find.text('Truva Atı'), findsAtLeastNWidgets(1));
+      expect(find.text('Nara Kalesi'), findsNothing);
+
+      // Haritada Göster -> haritayı açıp Saat Kulesi detayını ve kullanıcı konum işaretçisini göstermeli
+      await tester.tap(find.byKey(const ValueKey('nearby_show_closest_on_map')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1897 tarihli saat kulesi.'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('user_location_marker')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Çevreyi Keşfet konum hatasında Çanakkale Merkez\'den Hesapla seçeneğini sunar',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final mockClient = MockClient((request) async {
+        return http.Response.bytes(
+          utf8.encode(_sampleApiResponse),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final apiService = PlacesApiService(
+        baseUrl: 'http://localhost:5240',
+        client: mockClient,
+      );
+
+      final failingLocationService = LocationService(
+        positionProvider: () async =>
+            throw const LocationLookupException('Konum izni verilmedi.'),
+      );
+
+      await tester.pumpWidget(
+        AdimAdimCanakkaleApp(
+          enableNetworkTiles: false,
+          placesApiService: apiService,
+          locationService: failingLocationService,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('menu_explore_nearby_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Konum Bilgisine Ulaşılamadı'), findsOneWidget);
+      expect(find.text('Çanakkale Merkez\'den Hesapla'), findsOneWidget);
+
+      await tester.tap(find.text('Çanakkale Merkez\'den Hesapla'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('EN YAKIN KONUM'), findsOneWidget);
+      expect(find.text('Çanakkale Saat Kulesi'), findsAtLeastNWidgets(1));
     },
   );
 }

@@ -6,6 +6,7 @@ import '../config/api_config.dart';
 import '../models/historical_place.dart';
 import '../theme/app_theme.dart';
 import 'place_symbol.dart';
+import 'vector_icons.dart';
 
 /// Ana ekranın altında yer alan, editöryal serif (Playfair Display) rakamlı
 /// 4 sütunlu istatistik şeridi.
@@ -308,7 +309,11 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              icon: const Icon(Icons.map_outlined, size: 17),
+              icon: const AppVectorIcon(
+                type: AppVectorIconType.foldedMap,
+                size: 17,
+                color: AppColors.deepBlue,
+              ),
               label: const Text('Tümünü Haritada Gör'),
             ),
           ],

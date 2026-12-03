@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../data/curated_place_supplements.dart';
 import '../models/historical_place.dart';
 
 class PlacesApiException implements Exception {
@@ -48,7 +49,11 @@ class PlacesApiService {
       }
 
       return decoded
-          .map((item) => HistoricalPlace.fromJson(item as Map<String, dynamic>))
+          .map(
+            (item) => CuratedPlaceSupplements.apply(
+              HistoricalPlace.fromJson(item as Map<String, dynamic>),
+            ),
+          )
           .toList();
     } on PlacesApiException {
       rethrow;

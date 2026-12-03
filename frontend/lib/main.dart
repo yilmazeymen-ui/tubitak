@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'screens/admin/admin_gate_screen.dart';
 import 'screens/main_menu_screen.dart';
+import 'services/location_service.dart';
 import 'services/places_api_service.dart';
 import 'theme/app_theme.dart';
 
@@ -14,10 +15,12 @@ class AdimAdimCanakkaleApp extends StatelessWidget {
     super.key,
     this.enableNetworkTiles = true,
     this.placesApiService,
+    this.locationService,
   });
 
   final bool enableNetworkTiles;
   final PlacesApiService? placesApiService;
+  final LocationService? locationService;
 
   bool get _isAdminHost =>
       Uri.base.host.toLowerCase().startsWith('admin.');
@@ -35,6 +38,7 @@ class AdimAdimCanakkaleApp extends StatelessWidget {
         '/': (_) => MainMenuScreen(
               enableNetworkTiles: enableNetworkTiles,
               apiService: placesApiService,
+              locationService: locationService,
             ),
         '/admin': (_) => const AdminGateScreen(),
       },

@@ -77,7 +77,9 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
         (widget.cities.any((c) => c.id == 17)
             ? 17
             : (widget.cities.isNotEmpty ? widget.cities.first.id : 17));
-    _category = p?.category ?? PlaceCategory.monument.name;
+    _category = p != null
+        ? PlaceCategory.fromJson(p.category).name
+        : PlaceCategory.monument.name;
     _era = p?.era ?? HistoricalEra.ottoman.name;
     _symbolType = p?.symbolType ?? PlaceSymbolType.trojanHorse.name;
     _status = p?.status ?? 'Approved';

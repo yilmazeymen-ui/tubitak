@@ -8,11 +8,14 @@ import '../config/api_config.dart';
 import '../theme/app_theme.dart';
 
 enum PlaceCategory {
-  monument('Anıt & Simge', AppColors.primaryBlue),
-  clockTower('Saat Kulesi', AppColors.deepBlue),
-  mosque('Camii', AppColors.oceanTeal),
-  bazaar('Çarşı & Kültür', AppColors.indigo),
-  castle('Kale & Müze', AppColors.navy);
+  mosque('Camiler', AppColors.oceanTeal),
+  churchSynagogue('Kilise & Sinagog', AppColors.heritageViolet),
+  stateBuilding('Devlet Yapıları', AppColors.deepBlue),
+  civilStructure('Sivil Yapılar', AppColors.coastalTeal),
+  castle('Kale & Savunma', AppColors.navy),
+  bazaar('Çarşı & Ticaret', AppColors.indigo),
+  cemetery('Mezarlık & Türbeler', AppColors.stoneSlate),
+  monument('Anıt & Meydan', AppColors.primaryBlue);
 
   const PlaceCategory(this.label, this.color);
 
@@ -20,10 +23,32 @@ enum PlaceCategory {
   final Color color;
 
   static PlaceCategory fromJson(String value) {
-    return PlaceCategory.values.firstWhere(
-      (e) => e.name.toLowerCase() == value.toLowerCase(),
-      orElse: () => PlaceCategory.monument,
-    );
+    final normalized = value.trim().toLowerCase();
+    for (final category in PlaceCategory.values) {
+      if (category.name.toLowerCase() == normalized) {
+        return category;
+      }
+    }
+    return switch (normalized) {
+      'cami' || 'camii' || 'camiler' => PlaceCategory.mosque,
+      'church' ||
+      'synagogue' ||
+      'kilise' ||
+      'kiliseler' ||
+      'sinagog' =>
+        PlaceCategory.churchSynagogue,
+      'state' ||
+      'government' ||
+      'publicbuilding' ||
+      'devlet' =>
+        PlaceCategory.stateBuilding,
+      'civil' || 'mansion' || 'konak' || 'sivil' => PlaceCategory.civilStructure,
+      'fortress' || 'kale' => PlaceCategory.castle,
+      'market' || 'trade' || 'carsi' => PlaceCategory.bazaar,
+      'tomb' || 'turbe' || 'shrine' || 'mezarlik' => PlaceCategory.cemetery,
+      'clocktower' || 'square' || 'anit' || 'meydan' => PlaceCategory.monument,
+      _ => PlaceCategory.monument,
+    };
   }
 }
 

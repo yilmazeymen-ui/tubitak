@@ -15,10 +15,13 @@ class AppColors {
   static const Color mutedInk = Color(0xFF4A607A);
   static const Color border = Color(0xFFD6E5F7);
 
-  // Harita kategorileri için uyumlu mavi/camgöbeği tonları
+  // Harita kategorileri için uyumlu renk paleti
   static const Color cobalt = Color(0xFF1D4ED8);
   static const Color oceanTeal = Color(0xFF0284C7);
+  static const Color coastalTeal = Color(0xFF0D9488);
   static const Color indigo = Color(0xFF3B5BDB);
+  static const Color heritageViolet = Color(0xFF6D28D9);
+  static const Color stoneSlate = Color(0xFF475569);
   static const Color errorRed = Color(0xFFD93025);
 }
 
