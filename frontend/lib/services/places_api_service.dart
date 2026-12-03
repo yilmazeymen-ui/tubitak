@@ -21,14 +21,20 @@ class PlacesApiService {
     String? baseUrl,
     http.Client? client,
     this.timeout = const Duration(seconds: 10),
+    bool? includeCuratedPlaces,
   })  : baseUrl = baseUrl ?? ApiConfig.baseUrl,
         _client = client ?? http.Client(),
-        _ownsClient = client == null;
+        _ownsClient = client == null,
+        includeCuratedPlaces = includeCuratedPlaces ?? (client == null);
 
   final String baseUrl;
   final http.Client _client;
   final bool _ownsClient;
   final Duration timeout;
+
+  /// Gerçek sunucu akışında (`client == null`) konumu kesin ek tarihî durakları
+  /// sunucu listesiyle tekilleştirerek birleştirir.
+  final bool includeCuratedPlaces;
 
   Future<List<HistoricalPlace>> fetchPlaces() async {
     final uri = Uri.parse('$baseUrl/api/places');
@@ -48,13 +54,16 @@ class PlacesApiService {
         throw const PlacesApiException('Sunucu yanıt formatı geçersiz.');
       }
 
-      return decoded
+      final serverPlaces = decoded
           .map(
-            (item) => CuratedPlaceSupplements.apply(
-              HistoricalPlace.fromJson(item as Map<String, dynamic>),
-            ),
+            (item) => HistoricalPlace.fromJson(item as Map<String, dynamic>),
           )
           .toList();
+
+      return CuratedPlaceSupplements.mergeWithServerPlaces(
+        serverPlaces,
+        includeAdditionalPlaces: includeCuratedPlaces,
+      );
     } on PlacesApiException {
       rethrow;
     } on TimeoutException {
