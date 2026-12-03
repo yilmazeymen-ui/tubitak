@@ -249,7 +249,7 @@ class TopMapBar extends StatelessWidget {
   }
 }
 
-/// Harita sağ/alt kontrolleri: Konum Ekle, Uydu/Harita geçişi, Rota, Zoom ve Merkez.
+/// Harita sağ/alt kontrolleri: (opsiyonel) Konum Ekle, Uydu/Harita geçişi, Rota, Zoom ve Merkez.
 class MapActionButtons extends StatelessWidget {
   const MapActionButtons({
     super.key,
@@ -262,6 +262,7 @@ class MapActionButtons extends StatelessWidget {
     required this.onZoomIn,
     required this.onZoomOut,
     required this.onResetCenter,
+    this.showAddLocation = false,
   });
 
   final MapLayerMode layerMode;
@@ -273,6 +274,7 @@ class MapActionButtons extends StatelessWidget {
   final VoidCallback onZoomIn;
   final VoidCallback onZoomOut;
   final VoidCallback onResetCenter;
+  final bool showAddLocation;
 
   @override
   Widget build(BuildContext context) {
@@ -284,19 +286,21 @@ class MapActionButtons extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // Yeni Konum Ekle butonu (haritadan nokta seçme modunu açar)
-        _FloatingMapPillButton(
-          icon: isPickingLocation
-              ? Icons.close_rounded
-              : Icons.add_location_alt_rounded,
-          label: isPickingLocation ? 'Seçimi İptal Et' : 'Konum Ekle',
-          isActive: true,
-          activeColor: isPickingLocation
-              ? AppColors.errorRed
-              : AppColors.primaryBlue,
-          onTap: onToggleAddLocation,
-        ),
-        const SizedBox(height: 8),
+        // Yeni Konum Ekle butonu (yalnızca showAddLocation açıkken gösterilir)
+        if (showAddLocation) ...[
+          _FloatingMapPillButton(
+            icon: isPickingLocation
+                ? Icons.close_rounded
+                : Icons.add_location_alt_rounded,
+            label: isPickingLocation ? 'Seçimi İptal Et' : 'Konum Ekle',
+            isActive: true,
+            activeColor: isPickingLocation
+                ? AppColors.errorRed
+                : AppColors.primaryBlue,
+            onTap: onToggleAddLocation,
+          ),
+          const SizedBox(height: 8),
+        ],
 
         // Uydu (Kuş Bakışı) <-> Sokak Haritası butonu
         _FloatingMapPillButton(

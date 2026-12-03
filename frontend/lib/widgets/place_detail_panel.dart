@@ -36,23 +36,18 @@ class PlaceDetailPanel extends StatefulWidget {
 }
 
 class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
-  late final PageController _pageController;
-  int _photoIndex = 0;
+  static const Color _oldBadgeColor = Color(0xFF7C4D1E);
 
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController();
-  }
+  PageController _pageController = PageController();
+  PhotoPeriodFilter _selectedPeriodFilter = PhotoPeriodFilter.all;
+  int _photoIndex = 0;
 
   @override
   void didUpdateWidget(covariant PlaceDetailPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.place.id != widget.place.id) {
-      _photoIndex = 0;
-      if (_pageController.hasClients) {
-        _pageController.jumpToPage(0);
-      }
+      _selectedPeriodFilter = PhotoPeriodFilter.all;
+      _resetPageController();
     }
   }
 
@@ -62,8 +57,34 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
     super.dispose();
   }
 
-  void _goToPhoto(int index) {
-    if (index < 0 || index >= widget.place.photos.length) return;
+  void _resetPageController() {
+    final oldController = _pageController;
+    _pageController = PageController();
+    _photoIndex = 0;
+    oldController.dispose();
+  }
+
+  List<PlacePhoto> _filteredPhotos(List<PlacePhoto> allPhotos) {
+    switch (_selectedPeriodFilter) {
+      case PhotoPeriodFilter.all:
+        return allPhotos;
+      case PhotoPeriodFilter.old:
+        return allPhotos.where((p) => p.period == PhotoPeriod.old).toList();
+      case PhotoPeriodFilter.current:
+        return allPhotos.where((p) => p.period == PhotoPeriod.current).toList();
+    }
+  }
+
+  void _selectPeriodFilter(PhotoPeriodFilter filter) {
+    if (_selectedPeriodFilter == filter) return;
+    setState(() {
+      _selectedPeriodFilter = filter;
+      _resetPageController();
+    });
+  }
+
+  void _goToPhoto(int index, int count) {
+    if (index < 0 || index >= count || !_pageController.hasClients) return;
     _pageController.animateToPage(
       index,
       duration: const Duration(milliseconds: 260),
@@ -71,13 +92,16 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
     );
   }
 
-  void _openFullscreenGallery(BuildContext context) {
+  void _openFullscreenGallery(BuildContext context, List<PlacePhoto> photos) {
+    if (photos.isEmpty) return;
+    final safeIndex = _photoIndex.clamp(0, photos.length - 1);
     showDialog<void>(
       context: context,
       barrierColor: Colors.black87,
       builder: (context) => _FullscreenPhotoDialog(
         place: widget.place,
-        initialIndex: _photoIndex,
+        photos: photos,
+        initialIndex: safeIndex,
       ),
     );
   }
@@ -86,7 +110,12 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
   Widget build(BuildContext context) {
     final place = widget.place;
     final accent = place.category.color;
-    final photos = place.photos;
+    final allPhotos = place.photos;
+    final oldCount =
+        allPhotos.where((p) => p.period == PhotoPeriod.old).length;
+    final currentCount =
+        allPhotos.where((p) => p.period == PhotoPeriod.current).length;
+    final filteredPhotos = _filteredPhotos(allPhotos);
 
     return Material(
       color: AppColors.cardSurface,
@@ -114,8 +143,21 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
               controller: widget.scrollController,
               padding: EdgeInsets.zero,
               children: [
-                // 1. Çoklu fotoğraf galerisi
-                _buildPhotoCarousel(context, place, accent, photos),
+                // 1. Çoklu fotoğraf galerisi (Eski / Yeni dönem filtreli)
+                _buildPhotoCarousel(
+                  context,
+                  place,
+                  accent,
+                  filteredPhotos,
+                  hasAnyPhotos: allPhotos.isNotEmpty,
+                ),
+
+                // 1b. Tümü / Eski / Yeni dönem seçim çubuğu
+                _buildPeriodFilterBar(
+                  totalCount: allPhotos.length,
+                  oldCount: oldCount,
+                  currentCount: currentCount,
+                ),
 
                 // 2. Metin ve tarihçe bilgileri
                 Padding(
@@ -342,35 +384,111 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
     );
   }
 
+  Widget _buildPeriodFilterBar({
+    required int totalCount,
+    required int oldCount,
+    required int currentCount,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      decoration: const BoxDecoration(
+        color: AppColors.iceSurface,
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _PeriodFilterTab(
+                label: 'Tümü ($totalCount)',
+                icon: Icons.collections_outlined,
+                selected: _selectedPeriodFilter == PhotoPeriodFilter.all,
+                activeColor: AppColors.navy,
+                onTap: () => _selectPeriodFilter(PhotoPeriodFilter.all),
+              ),
+            ),
+            const SizedBox(width: 3),
+            Expanded(
+              child: _PeriodFilterTab(
+                label: 'Eski ($oldCount)',
+                icon: Icons.history_rounded,
+                selected: _selectedPeriodFilter == PhotoPeriodFilter.old,
+                activeColor: _oldBadgeColor,
+                onTap: () => _selectPeriodFilter(PhotoPeriodFilter.old),
+              ),
+            ),
+            const SizedBox(width: 3),
+            Expanded(
+              child: _PeriodFilterTab(
+                label: 'Yeni ($currentCount)',
+                icon: Icons.photo_camera_rounded,
+                selected: _selectedPeriodFilter == PhotoPeriodFilter.current,
+                activeColor: AppColors.primaryBlue,
+                onTap: () => _selectPeriodFilter(PhotoPeriodFilter.current),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPhotoCarousel(
     BuildContext context,
     HistoricalPlace place,
     Color accent,
-    List<PlacePhoto> photos,
-  ) {
+    List<PlacePhoto> photos, {
+    required bool hasAnyPhotos,
+  }) {
     final safeIndex = _photoIndex.clamp(0, photos.isEmpty ? 0 : photos.length - 1);
+    final currentPhoto = photos.isNotEmpty ? photos[safeIndex] : null;
+    final captionText = currentPhoto?.displayCaption ?? '';
 
     return SizedBox(
       height: 235,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          PageView.builder(
-            controller: _pageController,
-            itemCount: photos.length,
-            onPageChanged: (index) => setState(() => _photoIndex = index),
-            itemBuilder: (context, index) {
-              final photo = photos[index];
-              return GestureDetector(
-                onTap: () => _openFullscreenGallery(context),
-                child: _PlacePhotoView(
-                  place: place,
-                  photo: photo,
-                  accent: accent,
-                ),
-              );
-            },
-          ),
+          if (photos.isEmpty)
+            _EmptyPhotoPeriodView(
+              place: place,
+              accent: accent,
+              filter: _selectedPeriodFilter,
+              hasAnyPhotos: hasAnyPhotos,
+              onShowAll: () => _selectPeriodFilter(PhotoPeriodFilter.all),
+            )
+          else
+            PageView.builder(
+              key: ValueKey('${place.id}_${_selectedPeriodFilter.name}'),
+              controller: _pageController,
+              itemCount: photos.length,
+              onPageChanged: (index) => setState(() => _photoIndex = index),
+              itemBuilder: (context, index) {
+                final photo = photos[index];
+                return GestureDetector(
+                  onTap: () => _openFullscreenGallery(context, photos),
+                  child: _PlacePhotoView(
+                    place: place,
+                    photo: photo,
+                    accent: accent,
+                  ),
+                );
+              },
+            ),
+
+          // Üst sol: Eski / Yeni dönem etiketi
+          if (currentPhoto != null)
+            Positioned(
+              top: 12,
+              left: 12,
+              child: _PeriodOverlayBadge(period: currentPhoto.period),
+            ),
 
           // Üst sağ: Özel konum sil, tam ekran & kapat butonları
           Positioned(
@@ -387,12 +505,14 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                   ),
                   const SizedBox(width: 8),
                 ],
-                _CircleOverlayButton(
-                  icon: Icons.fullscreen_rounded,
-                  tooltip: 'Tam ekran incele',
-                  onTap: () => _openFullscreenGallery(context),
-                ),
-                const SizedBox(width: 8),
+                if (photos.isNotEmpty) ...[
+                  _CircleOverlayButton(
+                    icon: Icons.fullscreen_rounded,
+                    tooltip: 'Tam ekran incele',
+                    onTap: () => _openFullscreenGallery(context, photos),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 _CircleOverlayButton(
                   icon: Icons.close_rounded,
                   tooltip: 'Paneli kapat',
@@ -414,6 +534,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                   tooltip: 'Önceki görsel',
                   onTap: () => _goToPhoto(
                     (safeIndex - 1 + photos.length) % photos.length,
+                    photos.length,
                   ),
                 ),
               ),
@@ -426,69 +547,297 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                 child: _CircleOverlayButton(
                   icon: Icons.chevron_right_rounded,
                   tooltip: 'Sonraki görsel',
-                  onTap: () => _goToPhoto((safeIndex + 1) % photos.length),
+                  onTap: () => _goToPhoto(
+                    (safeIndex + 1) % photos.length,
+                    photos.length,
+                  ),
                 ),
               ),
             ),
           ],
 
           // Alt kısım: Görsel açıklaması ve sayfa noktaları
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(14, 24, 14, 10),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.72),
-                  ],
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Text(
-                      photos.isNotEmpty ? photos[safeIndex].caption : '',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+          if (photos.isNotEmpty)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 24, 14, 10),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.72),
+                    ],
                   ),
-                  if (photos.length > 1) ...[
-                    const SizedBox(width: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: List.generate(
-                        photos.length,
-                        (i) => AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          margin: const EdgeInsets.symmetric(horizontal: 3),
-                          width: i == safeIndex ? 16 : 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: i == safeIndex
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        captionText,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
+                    if (photos.length > 1) ...[
+                      const SizedBox(width: 8),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: List.generate(
+                          photos.length,
+                          (i) => AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            width: i == safeIndex ? 16 : 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: i == safeIndex
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PeriodFilterTab extends StatelessWidget {
+  const _PeriodFilterTab({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.activeColor,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final Color activeColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? activeColor : Colors.transparent,
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 13.5,
+                color: selected ? Colors.white : AppColors.mutedInk,
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.8,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? Colors.white : AppColors.navy,
+                  ),
+                ),
+              ),
+            ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PeriodOverlayBadge extends StatelessWidget {
+  const _PeriodOverlayBadge({required this.period});
+
+  final PhotoPeriod period;
+
+  @override
+  Widget build(BuildContext context) {
+    final isOld = period == PhotoPeriod.old;
+    final bgColor = isOld
+        ? const Color(0xFF5D3A1A).withValues(alpha: 0.88)
+        : AppColors.primaryBlue.withValues(alpha: 0.90);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.28),
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.28),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isOld ? Icons.history_rounded : Icons.photo_camera_rounded,
+            size: 13,
+            color: Colors.white,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            isOld ? 'Eski • Arşiv' : 'Yeni • Günümüz',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.15,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyPhotoPeriodView extends StatelessWidget {
+  const _EmptyPhotoPeriodView({
+    required this.place,
+    required this.accent,
+    required this.filter,
+    required this.hasAnyPhotos,
+    required this.onShowAll,
+  });
+
+  final HistoricalPlace place;
+  final Color accent;
+  final PhotoPeriodFilter filter;
+  final bool hasAnyPhotos;
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final String title;
+    final String subtitle;
+    final IconData icon;
+
+    if (!hasAnyPhotos || filter == PhotoPeriodFilter.all) {
+      title = 'Görsel Henüz Eklenmemiş';
+      subtitle = '${place.name} için yakında arşiv ve günümüz fotoğrafları eklenecek.';
+      icon = Icons.photo_library_outlined;
+    } else if (filter == PhotoPeriodFilter.old) {
+      title = 'Eski (Arşiv) Görseli Yok';
+      subtitle = 'Bu durak için henüz tarihî arşiv fotoğrafı eklenmemiş.';
+      icon = Icons.history_rounded;
+    } else {
+      title = 'Yeni (Günümüz) Görseli Yok';
+      subtitle = 'Bu durak için henüz günümüz fotoğrafı eklenmemiş.';
+      icon = Icons.photo_camera_outlined;
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.navy,
+            Color.lerp(AppColors.navy, accent, 0.50) ?? accent,
+          ],
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(22, 24, 22, 16),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.32),
+                width: 1.4,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, color: Colors.white, size: 24),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.84),
+              fontSize: 12,
+              height: 1.35,
+            ),
+          ),
+          if (hasAnyPhotos && filter != PhotoPeriodFilter.all) ...[
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: onShowAll,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.5)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                minimumSize: const Size(0, 32),
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(
+                  fontSize: 11.8,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              child: const Text('Tüm Görselleri Gör'),
+            ),
+          ],
         ],
       ),
     );
@@ -616,10 +965,12 @@ class _PlacePhotoView extends StatelessWidget {
 class _FullscreenPhotoDialog extends StatefulWidget {
   const _FullscreenPhotoDialog({
     required this.place,
+    required this.photos,
     required this.initialIndex,
   });
 
   final HistoricalPlace place;
+  final List<PlacePhoto> photos;
   final int initialIndex;
 
   @override
@@ -633,8 +984,11 @@ class _FullscreenPhotoDialogState extends State<_FullscreenPhotoDialog> {
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex;
-    _controller = PageController(initialPage: widget.initialIndex);
+    _currentIndex = widget.initialIndex.clamp(
+      0,
+      widget.photos.isEmpty ? 0 : widget.photos.length - 1,
+    );
+    _controller = PageController(initialPage: _currentIndex);
   }
 
   @override
@@ -645,7 +999,10 @@ class _FullscreenPhotoDialogState extends State<_FullscreenPhotoDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final photos = widget.place.photos;
+    final photos = widget.photos;
+    final currentPhoto = photos.isNotEmpty ? photos[_currentIndex] : null;
+    final caption = currentPhoto?.displayCaption ?? '';
+
     return Dialog.fullscreen(
       backgroundColor: Colors.black.withValues(alpha: 0.92),
       child: Stack(
@@ -683,9 +1040,15 @@ class _FullscreenPhotoDialogState extends State<_FullscreenPhotoDialog> {
             right: 24,
             child: Row(
               children: [
+                if (currentPhoto != null) ...[
+                  _PeriodOverlayBadge(period: currentPhoto.period),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: Text(
                     '${widget.place.name} (${_currentIndex + 1}/${photos.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 18,
@@ -704,28 +1067,29 @@ class _FullscreenPhotoDialogState extends State<_FullscreenPhotoDialog> {
               ],
             ),
           ),
-          Positioned(
-            left: 24,
-            right: 24,
-            bottom: 28,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  photos[_currentIndex].caption,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                  textAlign: TextAlign.center,
+          if (caption.isNotEmpty)
+            Positioned(
+              left: 24,
+              right: 24,
+              bottom: 28,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    caption,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

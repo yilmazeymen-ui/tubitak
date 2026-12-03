@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -7,16 +10,20 @@ import '../models/historical_place.dart';
 import '../services/local_places_storage.dart';
 import '../services/places_api_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/place_clustering.dart';
 import '../widgets/add_place_dialog.dart';
 import '../widgets/map_overlay_controls.dart';
+import '../widgets/place_cluster_marker.dart';
 import '../widgets/place_detail_panel.dart';
 import '../widgets/place_marker.dart';
+import '../widgets/place_symbol.dart';
 
 class MapHomeScreen extends StatefulWidget {
   const MapHomeScreen({
     super.key,
     this.apiService,
     this.enableNetworkTiles = true,
+    this.enableAddLocation = false,
     this.initialShowRoute = true,
     this.autoSelectFirstStop = false,
     this.initialPlaceId,
@@ -27,6 +34,9 @@ class MapHomeScreen extends StatefulWidget {
 
   /// Widget testlerinde ağ isteği yapmamak için `false` verilebilir.
   final bool enableNetworkTiles;
+
+  /// Yeni konum ekleme akışı şimdilik kapalıdır (`false`).
+  final bool enableAddLocation;
   final bool initialShowRoute;
   final bool autoSelectFirstStop;
   final String? initialPlaceId;
@@ -64,6 +74,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   static const double _initialZoom = 15.2;
   static const double _minZoom = 11.0;
   static const double _maxZoom = 18.5;
+
+  double _currentZoom = _initialZoom;
 
   @override
   void initState() {
@@ -353,6 +365,173 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     _animatedMapMove(canakkaleCenter, _initialZoom);
   }
 
+  void _handleClusterTap(PlaceCluster cluster) {
+    if (_isPickingLocation) {
+      _handlePickedMapPoint(cluster.center);
+      return;
+    }
+
+    final b = cluster.bounds;
+    final latSpan = (b.maxLat - b.minLat).abs();
+    final lngSpan = (b.maxLng - b.minLng).abs();
+
+    // Zaten en yakın seviyeye yakınsak veya duraklar aynı noktadaysa liste aç.
+    if (_currentZoom >= _maxZoom - 0.35 ||
+        (latSpan < 0.00012 && lngSpan < 0.00012)) {
+      _showClusterPlacesDialog(cluster);
+      return;
+    }
+
+    final size = MediaQuery.sizeOf(context);
+    final usableWidth = math.max(240.0, size.width * 0.52);
+    final usableHeight = math.max(240.0, size.height * 0.52);
+    final centerLat = (b.minLat + b.maxLat) / 2.0;
+    final centerLng = (b.minLng + b.maxLng) / 2.0;
+    final cosLat = math.cos(centerLat * math.pi / 180.0).clamp(0.2, 1.0);
+
+    final zoomX = lngSpan > 1e-6
+        ? math.log((usableWidth * 360.0) / (256.0 * lngSpan)) / math.ln2
+        : _maxZoom;
+    final zoomY = latSpan > 1e-6
+        ? math.log((usableHeight * 180.0 * cosLat) / (256.0 * latSpan)) /
+            math.ln2
+        : _maxZoom;
+    final fittedZoom = math.min(zoomX, zoomY).clamp(_minZoom, _maxZoom);
+    final targetZoom =
+        math.max(_currentZoom + 1.35, fittedZoom).clamp(_minZoom, _maxZoom);
+
+    _animatedMapMove(LatLng(centerLat, centerLng), targetZoom);
+  }
+
+  void _showClusterPlacesDialog(PlaceCluster cluster) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 500),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 10, 12),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBlue.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.layers_rounded,
+                        color: AppColors.primaryBlue,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Bu Bölgedeki Duraklar',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.navy,
+                            ),
+                          ),
+                          Text(
+                            '${cluster.places.length} tarihî konum — incelemek için seçin',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.mutedInk,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: AppColors.border),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  itemCount: cluster.places.length,
+                  separatorBuilder: (_, _) => const Divider(
+                    height: 1,
+                    indent: 68,
+                    color: AppColors.border,
+                  ),
+                  itemBuilder: (_, index) {
+                    final place = cluster.places[index];
+                    return ListTile(
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: place.category.color,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: PlaceSymbol(
+                          type: place.symbolType,
+                          size: 20,
+                          color: Colors.white,
+                        ),
+                      ),
+                      title: Text(
+                        '${place.stopNumber}. ${place.name}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      subtitle: Text(
+                        place.subtitle.isNotEmpty
+                            ? place.subtitle
+                            : place.category.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.mutedInk,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.mutedInk,
+                      ),
+                      onTap: () {
+                        Navigator.of(dialogContext).pop();
+                        _selectPlace(place);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   String get _tileUrl => _layerMode == MapLayerMode.satellite
       ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
       : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -367,6 +546,19 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     final isWide = screenWidth >= 860;
     final visiblePlaces = _filteredPlaces;
     final selected = _selectedPlace;
+    final placeClusters = PlaceClusterer.cluster(
+      places: visiblePlaces,
+      zoom: _currentZoom,
+    );
+    // Seçili durağı veya onu içeren kümeyi en üst katmanda çiz.
+    final orderedClusters = List<PlaceCluster>.from(placeClusters);
+    if (selected != null) {
+      orderedClusters.sort((a, b) {
+        final aSel = a.places.any((p) => p.id == selected.id) ? 1 : 0;
+        final bSel = b.places.any((p) => p.id == selected.id) ? 1 : 0;
+        return aSel.compareTo(bSel);
+      });
+    }
 
     final selectedIndex = selected == null
         ? -1
@@ -405,6 +597,20 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                 interactionOptions: const InteractionOptions(
                   flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                 ),
+                onPositionChanged: (camera, _) {
+                  final nextZoom = camera.zoom;
+                  if ((nextZoom - _currentZoom).abs() < 0.08) return;
+                  if (SchedulerBinding.instance.schedulerPhase ==
+                      SchedulerPhase.persistentCallbacks) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && (nextZoom - _currentZoom).abs() >= 0.08) {
+                        setState(() => _currentZoom = nextZoom);
+                      }
+                    });
+                  } else if (mounted) {
+                    setState(() => _currentZoom = nextZoom);
+                  }
+                },
                 onTap: (_, latLng) {
                   if (_isPickingLocation) {
                     _handlePickedMapPoint(latLng);
@@ -442,10 +648,27 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                     ],
                   ),
 
-                // Özel sembollü tarihi nokta marker'ları + seçilen geçici pin
+                // Özel sembollü tarihi nokta marker'ları (uzaklaşınca küme) + geçici pin
                 MarkerLayer(
                   markers: [
-                    ...visiblePlaces.map((place) {
+                    ...orderedClusters.map((cluster) {
+                      if (cluster.isCluster) {
+                        final containsSelected = selected != null &&
+                            cluster.places.any((p) => p.id == selected.id);
+                        return Marker(
+                          point: cluster.center,
+                          width: 164,
+                          height: 60,
+                          alignment: Alignment.center,
+                          child: PlaceClusterMarkerWidget(
+                            cluster: cluster,
+                            containsSelected: containsSelected,
+                            onTap: () => _handleClusterTap(cluster),
+                          ),
+                        );
+                      }
+
+                      final place = cluster.singlePlace;
                       final isSelected = selected?.id == place.id;
                       return Marker(
                         point: place.coordinates,
@@ -576,7 +799,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
             ),
           ),
 
-          // 2b. Sağ Üst: Yuvarlatılmış "Ana Menü" butonu
+          // 2b. Sağ Üst: Sade yuvarlatılmış kare ev ikonu ("Ana Menüye Dön")
           if (widget.onBackToMenu != null)
             AnimatedPositioned(
               duration: const Duration(milliseconds: 240),
@@ -584,51 +807,8 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               top: 16,
               right: isWide && selected != null ? 436 : 16,
               child: SafeArea(
-                child: Tooltip(
-                  message: 'Ana Menüye Dön',
-                  child: Material(
-                    color: AppColors.primaryBlue,
-                    elevation: 6,
-                    shadowColor: Colors.black.withValues(alpha: 0.28),
-                    borderRadius: BorderRadius.circular(999),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: widget.onBackToMenu,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 11,
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.35),
-                            width: 1.2,
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.home_rounded,
-                              size: 18,
-                              color: Colors.white,
-                            ),
-                            SizedBox(width: 7),
-                            Text(
-                              'Ana Menü',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                child: _MapHomeIconButton(
+                  onTap: widget.onBackToMenu!,
                 ),
               ),
             ),
@@ -643,6 +823,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               child: MapActionButtons(
                 layerMode: _layerMode,
                 showRoute: _showRoute,
+                showAddLocation: widget.enableAddLocation,
                 isPickingLocation: _isPickingLocation,
                 onToggleAddLocation: _toggleLocationPickingMode,
                 onToggleLayer: () => setState(() {
@@ -900,6 +1081,72 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Harita sağ üst köşesindeki yuvarlatılmış kare, sade ev ikonlu Ana Menü butonu.
+class _MapHomeIconButton extends StatefulWidget {
+  const _MapHomeIconButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_MapHomeIconButton> createState() => _MapHomeIconButtonState();
+}
+
+class _MapHomeIconButtonState extends State<_MapHomeIconButton> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: Tooltip(
+        message: 'Ana Menüye Dön',
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: _isHovered
+                ? const Color(0xFF343A59)
+                : const Color(0xFF282D47).withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: _isHovered ? 0.24 : 0.12),
+              width: 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: _isHovered ? 0.34 : 0.24),
+                blurRadius: _isHovered ? 14 : 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: widget.onTap,
+              child: Center(
+                child: Icon(
+                  Icons.home_outlined,
+                  size: 26,
+                  color: _isHovered
+                      ? Colors.white
+                      : const Color(0xFFAEB5E6),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

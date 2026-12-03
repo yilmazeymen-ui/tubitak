@@ -3,9 +3,15 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/main.dart';
+import 'package:frontend/models/historical_place.dart';
+import 'package:frontend/screens/map_home_screen.dart';
 import 'package:frontend/services/places_api_service.dart';
+import 'package:frontend/theme/app_theme.dart';
+import 'package:frontend/utils/place_clustering.dart';
+import 'package:frontend/widgets/place_cluster_marker.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String _sampleApiResponse = '''
@@ -107,12 +113,13 @@ void main() {
       expect(find.text('Farklı konum bölgesi'), findsOneWidget);
       expect(find.text('Çanakkale\'nin Tarihî Yerleri'), findsOneWidget);
 
-      // Haritayı Keşfet kartına tıklayınca harita açılmalı ve veriler gelmeli
+      // Haritayı Keşfet kartına tıklayınca harita açılmalı, Konum Ekle varsayılan olarak gizli olmalı
       await tester.ensureVisible(find.text('Haritayı Keşfet'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Haritayı Keşfet'));
       await tester.pumpAndSettle();
 
+      expect(find.text('Konum Ekle'), findsNothing);
       expect(find.text('Truva Atı'), findsOneWidget);
       expect(find.text('Çanakkale Saat Kulesi'), findsOneWidget);
 
@@ -127,6 +134,27 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Sonraki Durak'), findsOneWidget);
+
+      // Eski / Yeni dönem sekmeleri ve rozetleri doğru çalışmalı
+      expect(find.text('Tümü (1)'), findsOneWidget);
+      expect(find.text('Eski (0)'), findsOneWidget);
+      expect(find.text('Yeni (1)'), findsOneWidget);
+      expect(find.text('Yeni • Günümüz'), findsOneWidget);
+
+      await tester.tap(find.text('Eski (0)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Eski (Arşiv) Görseli Yok'), findsOneWidget);
+
+      await tester.tap(find.text('Tüm Görselleri Gör'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yeni • Günümüz'), findsOneWidget);
+
+      // Sonraki durağa (Saat Kulesi) geçince Eski arşiv görseli görünmeli
+      await tester.tap(find.text('Sonraki Durak'));
+      await tester.pumpAndSettle();
+      expect(find.text('Eski (1)'), findsOneWidget);
+      expect(find.text('Yeni (0)'), findsOneWidget);
+      expect(find.text('Eski • Arşiv'), findsOneWidget);
 
       // Uydu <-> Sokak Haritası geçişi çalışmalı
       expect(find.text('Uydu Görüntüsü: Esri World Imagery'), findsOneWidget);
@@ -216,15 +244,15 @@ void main() {
       );
 
       await tester.pumpWidget(
-        AdimAdimCanakkaleApp(
-          enableNetworkTiles: false,
-          placesApiService: apiService,
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: MapHomeScreen(
+            enableNetworkTiles: false,
+            enableAddLocation: true,
+            apiService: apiService,
+          ),
         ),
       );
-      await tester.pumpAndSettle();
-
-      // Haritaya geç
-      await tester.tap(find.text('Haritayı Şimdi Aç'));
       await tester.pumpAndSettle();
 
       // Konum Ekle butonuna tıkla -> harita seçim modu açılmalı
@@ -257,6 +285,184 @@ void main() {
       // Yeni eklenen durak haritada ve detay panelinde görünmeli
       expect(find.text('Kilitbahir Kalesi'), findsAtLeastNWidgets(1));
       expect(find.text('Durak 3'), findsOneWidget);
+    },
+  );
+
+  test('PlacePhoto Eski/Yeni sınıflandırma ve etiket temizleme kuralları doğru çalışır', () {
+    // Gömülü Çimenlik Kalesi 1.jpg (1915) -> Eski, 2.jpg (2019) -> Yeni
+    expect(
+      const PlacePhoto(
+        assetPath: 'assets/images/cimenlik_kalesi/1.jpg',
+        caption: 'Çimenlik Kalesi Boğaz cephesi',
+      ).period,
+      PhotoPeriod.old,
+    );
+    expect(
+      const PlacePhoto(
+        assetPath: 'assets/images/cimenlik_kalesi/2.jpg',
+        caption: 'Çimenlik Kalesi Boğaz cephesi',
+      ).period,
+      PhotoPeriod.current,
+    );
+
+    // Sunucudan yüklenen /uploads/ görseli açıklama boşsa Yeni kabul edilir
+    expect(
+      const PlacePhoto(
+        assetPath: '/uploads/places/truva_ati/abc123.jpg',
+        caption: '',
+      ).period,
+      PhotoPeriod.current,
+    );
+
+    // Açık [Eski] / [Yeni] etiketleri önceliklidir ve ekranda temizlenir
+    const taggedOld = PlacePhoto(
+      assetPath: '/uploads/places/fatih_camii/abc.jpg',
+      caption: '[Eski] 1930lar Fatih Camii',
+    );
+    expect(taggedOld.period, PhotoPeriod.old);
+    expect(taggedOld.displayCaption, '1930lar Fatih Camii');
+
+    // Türkçe İŞGAL ve 1930lar/2019 tarih ipuçları
+    expect(
+      PlacePhoto.resolvePeriod(
+        assetPath: '/uploads/places/ermeni_kilisesi/img.jpg',
+        caption: 'İŞGAL dönemi görünümü',
+      ),
+      PhotoPeriod.old,
+    );
+    expect(
+      PlacePhoto.resolvePeriod(
+        assetPath: '/uploads/places/saat_kulesi/1_saat_kulesi_1930lar.jpg',
+        caption: '',
+      ),
+      PhotoPeriod.old,
+    );
+    expect(
+      PlacePhoto.applyPeriodTag('[Yeni] Saat Kulesi', PhotoPeriod.old),
+      '[Eski] Saat Kulesi',
+    );
+  });
+
+  test('PlaceClusterer uzaklaşmada durakları birleştirir ve farklı sembolleri öne çıkarır', () {
+    HistoricalPlace buildPlace(
+      String id,
+      int stop,
+      PlaceSymbolType symbol,
+      double lat,
+      double lng,
+    ) {
+      return HistoricalPlace(
+        id: id,
+        stopNumber: stop,
+        name: 'Durak $stop',
+        subtitle: '',
+        category: PlaceCategory.monument,
+        era: HistoricalEra.ottoman,
+        yearLabel: '1900',
+        coordinates: LatLng(lat, lng),
+        symbolType: symbol,
+        imageFolder: '',
+        photos: const [],
+        summary: '',
+        history: '',
+        culturalNote: '',
+        address: '',
+        sources: const [],
+      );
+    }
+
+    final mixedPlaces = [
+      buildPlace('p1', 1, PlaceSymbolType.trojanHorse, 40.1520, 26.4054),
+      buildPlace('p2', 2, PlaceSymbolType.clockTower, 40.1496, 26.4020),
+      buildPlace('p3', 3, PlaceSymbolType.mosque, 40.1486, 26.4005),
+      buildPlace('p4', 4, PlaceSymbolType.castle, 40.1464, 26.3992),
+    ];
+
+    // Uzak zoom seviyesinde (12.5) hepsi tek kümede birleşmeli
+    final zoomedOut = PlaceClusterer.cluster(places: mixedPlaces, zoom: 12.5);
+    expect(zoomedOut.length, 1);
+    expect(zoomedOut.first.isCluster, isTrue);
+    expect(zoomedOut.first.places.length, 4);
+    expect(zoomedOut.first.representativePlaces(maxIcons: 3).length, 3);
+    expect(
+      zoomedOut.first
+          .representativePlaces(maxIcons: 3)
+          .map((p) => p.symbolType)
+          .toSet()
+          .length,
+      3,
+    );
+
+    // Aynı sembollü duraklarda en fazla 2 üst üste top gösterilmeli
+    final mosquesOnly = [
+      buildPlace('m1', 1, PlaceSymbolType.mosque, 40.1496, 26.4020),
+      buildPlace('m2', 2, PlaceSymbolType.mosque, 40.1497, 26.4022),
+      buildPlace('m3', 3, PlaceSymbolType.mosque, 40.1498, 26.4024),
+    ];
+    final mosqueCluster =
+        PlaceClusterer.cluster(places: mosquesOnly, zoom: 14.0);
+    expect(mosqueCluster.length, 1);
+    expect(mosqueCluster.first.representativePlaces(maxIcons: 3).length, 2);
+
+    // En yakın sokak seviyesinde (18.5) ~25m mesafedeki duraklar ayrışmalı
+    final zoomedIn = PlaceClusterer.cluster(places: mosquesOnly, zoom: 18.5);
+    expect(zoomedIn.length, 3);
+    expect(zoomedIn.every((c) => !c.isCluster), isTrue);
+  });
+
+  testWidgets(
+    'Harita uzaklaştırıldığında yakın duraklar +N küme rozetinde birleşir ve tıklayınca açılır',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final mockClient = MockClient((request) async {
+        return http.Response.bytes(
+          utf8.encode(_sampleApiResponse),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final apiService = PlacesApiService(
+        baseUrl: 'http://localhost:5240',
+        client: mockClient,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: MapHomeScreen(
+            enableNetworkTiles: false,
+            apiService: apiService,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Başlangıç zoom'unda (15.2) iki durak ayrı görünmeli
+      expect(find.text('Truva Atı'), findsOneWidget);
+      expect(find.text('Çanakkale Saat Kulesi'), findsOneWidget);
+      expect(find.byType(PlaceClusterMarkerWidget), findsNothing);
+
+      // 2 kez uzaklaştır -> zoom ~13.2, iki durak tek "+2" kümesinde birleşmeli
+      await tester.tap(find.byTooltip('Uzaklaştır'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Uzaklaştır'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlaceClusterMarkerWidget), findsOneWidget);
+      expect(find.text('+2'), findsOneWidget);
+
+      // Kümeye tıklayınca harita yakınlaşıp durakları tekrar ayırmalı
+      await tester.tap(find.byType(PlaceClusterMarkerWidget));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlaceClusterMarkerWidget), findsNothing);
+      expect(find.text('Truva Atı'), findsOneWidget);
+      expect(find.text('Çanakkale Saat Kulesi'), findsOneWidget);
     },
   );
 }
