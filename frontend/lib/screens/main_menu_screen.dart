@@ -705,9 +705,9 @@ class _TopNavbar extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
-        color: AppColors.darkNavbar,
+        color: AppColors.navy,
         border: Border(
-          bottom: BorderSide(color: AppColors.darkNavbarBorder, width: 1),
+          bottom: BorderSide(color: AppColors.deepSea, width: 1),
         ),
       ),
       child: SafeArea(
