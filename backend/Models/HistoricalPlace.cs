@@ -25,8 +25,11 @@ public class HistoricalPlace
     public bool IsAnonymous { get; set; }
     public Guid? SubmittedByUserId { get; set; }
     public User? SubmittedByUser { get; set; }
+    public string? SubmittedByDisplayName { get; set; }
+    public string? SubmittedByEmail { get; set; }
     public Guid? ReviewedByUserId { get; set; }
     public User? ReviewedByUser { get; set; }
+    public string? ReviewedByDisplayName { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAtUtc { get; set; }
     public DateTime? ReviewedAtUtc { get; set; }

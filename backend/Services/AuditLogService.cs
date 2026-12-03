@@ -19,7 +19,8 @@ public sealed record AuditLogEntry(
     Guid? ActorUserIdOverride = null,
     string? ActorEmailOverride = null,
     string? ActorDisplayNameOverride = null,
-    string? ActorRoleOverride = null
+    string? ActorRoleOverride = null,
+    bool SuppressActorUserId = false
 );
 
 public class AuditLogService(
@@ -70,8 +71,9 @@ public class AuditLogService(
         var httpContext = httpContextAccessor.HttpContext;
         var principal = httpContext?.User;
 
-        Guid? actorUserId = entry.ActorUserIdOverride;
-        if (!actorUserId.HasValue &&
+        Guid? actorUserId = entry.SuppressActorUserId ? null : entry.ActorUserIdOverride;
+        if (!entry.SuppressActorUserId &&
+            !actorUserId.HasValue &&
             Guid.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedUserId))
         {
             actorUserId = parsedUserId;

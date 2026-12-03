@@ -131,6 +131,10 @@ public static class AdminEndpoints
                 stopNumber = maxStopNumber + 1;
             }
 
+            var adminUser = await dbContext.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Id == adminId, cancellationToken);
+
             var placeId = SlugHelper.GeneratePlaceId(request.Name);
             var now = DateTime.UtcNow;
 
@@ -142,7 +146,10 @@ public static class AdminEndpoints
                 Status = status,
                 IsAnonymous = request.IsAnonymous,
                 SubmittedByUserId = adminId,
+                SubmittedByDisplayName = adminUser?.DisplayName,
+                SubmittedByEmail = adminUser?.Email,
                 ReviewedByUserId = status == ModerationStatus.Pending ? null : adminId,
+                ReviewedByDisplayName = status == ModerationStatus.Pending ? null : adminUser?.DisplayName,
                 ReviewedAtUtc = status == ModerationStatus.Pending ? null : now,
                 CreatedAtUtc = now,
                 Name = request.Name.Trim(),
@@ -222,9 +229,6 @@ public static class AdminEndpoints
             await dbContext.SaveChangesAsync(cancellationToken);
 
             place.City = city;
-            var adminUser = await dbContext.Users
-                .AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Id == adminId, cancellationToken);
             place.SubmittedByUser = adminUser;
             place.ReviewedByUser = status == ModerationStatus.Pending ? null : adminUser;
 
@@ -296,6 +300,7 @@ public static class AdminEndpoints
                     if (Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var adminId))
                     {
                         place.ReviewedByUserId = adminId;
+                        place.ReviewedByDisplayName = principal.FindFirstValue(ClaimTypes.Name);
                         place.ReviewedAtUtc = DateTime.UtcNow;
                     }
                 }
@@ -520,6 +525,7 @@ public static class AdminEndpoints
             place.Status = ModerationStatus.Approved;
             place.RejectionReason = null;
             place.ReviewedByUserId = adminId;
+            place.ReviewedByDisplayName = principal.FindFirstValue(ClaimTypes.Name);
             place.ReviewedAtUtc = DateTime.UtcNow;
             place.UpdatedAtUtc = DateTime.UtcNow;
 
@@ -580,6 +586,7 @@ public static class AdminEndpoints
             place.Status = ModerationStatus.Rejected;
             place.RejectionReason = request.Reason.Trim();
             place.ReviewedByUserId = adminId;
+            place.ReviewedByDisplayName = principal.FindFirstValue(ClaimTypes.Name);
             place.ReviewedAtUtc = DateTime.UtcNow;
             place.UpdatedAtUtc = DateTime.UtcNow;
 
@@ -684,7 +691,6 @@ public static class AdminEndpoints
                     u.Email,
                     u.DisplayName,
                     u.Role.ToString(),
-                    u.IsActive,
                     u.CreatedAtUtc,
                     u.SubmittedPlaces.Count
                 ))
@@ -743,23 +749,20 @@ public static class AdminEndpoints
         })
         .WithName("AdminUpdateUserRole");
 
-        group.MapPatch("/users/{userId:guid}/status", async (
+        group.MapDelete("/users/{userId:guid}", async (
             Guid userId,
-            UpdateUserStatusRequest request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             if (Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var currentAdminId) &&
-                currentAdminId == userId &&
-                !request.IsActive)
+                currentAdminId == userId)
             {
-                return Results.BadRequest(new { message = "Kendi hesabınızı pasif hale getiremezsiniz." });
+                return Results.BadRequest(new { message = "Kendi hesabınızı bu ekrandan silemezsiniz." });
             }
 
             var user = await dbContext.Users
-                .Include(u => u.SubmittedPlaces)
                 .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
             if (user is null)
@@ -767,36 +770,45 @@ public static class AdminEndpoints
                 return Results.NotFound(new { message = "Kullanıcı bulunamadı." });
             }
 
-            var oldIsActive = user.IsActive;
-            user.IsActive = request.IsActive;
-            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            if (user.Role == UserRole.Admin)
+            {
+                var otherAdminExists = await dbContext.Users
+                    .AnyAsync(u => u.Role == UserRole.Admin && u.Id != user.Id, cancellationToken);
+
+                if (!otherAdminExists)
+                {
+                    return Results.BadRequest(new { message = "Sistemdeki son yönetici hesabı silinemez." });
+                }
+            }
+
+            var submissionCount = await dbContext.HistoricalPlaces
+                .CountAsync(p => p.SubmittedByUserId == user.Id, cancellationToken);
+
+            await AuthEndpoints.PreserveUserHistoryBeforeDeleteAsync(dbContext, user, cancellationToken);
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.User,
-                Action: "User.StatusChanged",
-                Summary: request.IsActive
-                    ? $"'{user.Email}' kullanıcısı aktif hale getirildi."
-                    : $"'{user.Email}' kullanıcısı pasif hale getirildi.",
+                Action: "User.Deleted",
+                Summary: $"'{user.Email}' kullanıcısının hesabı kalıcı olarak silindi.",
                 Level: AuditLogLevel.Warning,
                 TargetType: "User",
                 TargetId: user.Id.ToString(),
                 TargetDisplayName: user.Email,
-                Details: new { oldIsActive, newIsActive = request.IsActive },
-                StatusCode: StatusCodes.Status200OK));
+                Details: new
+                {
+                    email = user.Email,
+                    displayName = user.DisplayName,
+                    role = user.Role.ToString(),
+                    submissionCount
+                },
+                StatusCode: StatusCodes.Status204NoContent));
 
+            dbContext.Users.Remove(user);
             await dbContext.SaveChangesAsync(cancellationToken);
 
-            return Results.Ok(new AdminUserDto(
-                user.Id,
-                user.Email,
-                user.DisplayName,
-                user.Role.ToString(),
-                user.IsActive,
-                user.CreatedAtUtc,
-                user.SubmittedPlaces.Count
-            ));
+            return Results.NoContent();
         })
-        .WithName("AdminUpdateUserStatus");
+        .WithName("AdminDeleteUser");
 
         group.MapPut("/cities/{id:int}", async (
             int id,

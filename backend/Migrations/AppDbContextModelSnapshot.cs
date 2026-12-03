@@ -943,6 +943,11 @@ namespace backend.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("reviewed_at_utc");
 
+                    b.Property<string>("ReviewedByDisplayName")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("reviewed_by_display_name");
+
                     b.Property<Guid?>("ReviewedByUserId")
                         .HasColumnType("char(36)")
                         .HasColumnName("reviewed_by_user_id");
@@ -956,6 +961,16 @@ namespace backend.Migrations
                     b.Property<int>("StopNumber")
                         .HasColumnType("int")
                         .HasColumnName("stop_number");
+
+                    b.Property<string>("SubmittedByDisplayName")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("submitted_by_display_name");
+
+                    b.Property<string>("SubmittedByEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("submitted_by_email");
 
                     b.Property<Guid?>("SubmittedByUserId")
                         .HasColumnType("char(36)")
@@ -1361,10 +1376,6 @@ namespace backend.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(0)
                         .HasColumnName("failed_login_attempts");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("tinyint(1)")
-                        .HasColumnName("is_active");
 
                     b.Property<DateTime?>("LockoutEndUtc")
                         .HasColumnType("datetime(6)")

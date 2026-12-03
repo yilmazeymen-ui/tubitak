@@ -257,7 +257,6 @@ class AdminUserItem {
     required this.email,
     required this.displayName,
     required this.role,
-    required this.isActive,
     required this.createdAtUtc,
     required this.submissionCount,
   });
@@ -268,7 +267,6 @@ class AdminUserItem {
       email: json['email'] as String? ?? '',
       displayName: json['displayName'] as String? ?? '',
       role: json['role'] as String? ?? 'User',
-      isActive: json['isActive'] as bool? ?? true,
       createdAtUtc: DateTime.tryParse(json['createdAtUtc'] as String? ?? '') ??
           DateTime.now().toUtc(),
       submissionCount: (json['submissionCount'] as num?)?.toInt() ?? 0,
@@ -279,7 +277,6 @@ class AdminUserItem {
   final String email;
   final String displayName;
   final String role;
-  final bool isActive;
   final DateTime createdAtUtc;
   final int submissionCount;
 

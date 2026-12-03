@@ -52,7 +52,7 @@ class _AccountDialogState extends State<AccountDialog> {
   String? _passwordMessage;
   bool _passwordIsError = false;
 
-  bool _isDeactivating = false;
+  bool _isDeleting = false;
 
   @override
   void initState() {
@@ -167,13 +167,13 @@ class _AccountDialogState extends State<AccountDialog> {
     }
   }
 
-  Future<void> _confirmAndDeactivate() async {
+  Future<void> _confirmAndDeleteAccount() async {
     final passwordController = TextEditingController();
     final formKey = GlobalKey<FormState>();
     String? error;
     bool submitting = false;
 
-    final deactivated = await showDialog<bool>(
+    final deleted = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (confirmContext) {
@@ -194,7 +194,7 @@ class _AccountDialogState extends State<AccountDialog> {
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Hesabı Pasife Al',
+                      'Hesabı Kalıcı Olarak Sil',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -211,7 +211,7 @@ class _AccountDialogState extends State<AccountDialog> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Hesabınızı pasife aldığınızda oturumunuz kapatılır ve bu e-posta ile tekrar giriş yapamazsınız. Devam etmek için mevcut parolanızı girin.',
+                      'Hesabınız kalıcı olarak silinecek ve oturumunuz kapatılacaktır. Daha önce eklediğiniz kayıtlar sistemde korunmaya devam eder. Devam etmek için mevcut parolanızı girin.',
                       style: TextStyle(
                         fontSize: 13.5,
                         height: 1.45,
@@ -267,7 +267,7 @@ class _AccountDialogState extends State<AccountDialog> {
                             error = null;
                           });
                           try {
-                            await widget.authController.deactivateAccount(
+                            await widget.authController.deleteAccount(
                               passwordController.text,
                             );
                             if (confirmContext.mounted) {
@@ -286,7 +286,7 @@ class _AccountDialogState extends State<AccountDialog> {
                           }
                         },
                   child: Text(
-                    submitting ? 'İşleniyor...' : 'Hesabı Pasife Al',
+                    submitting ? 'İşleniyor...' : 'Hesabı Sil',
                   ),
                 ),
               ],
@@ -298,12 +298,12 @@ class _AccountDialogState extends State<AccountDialog> {
 
     passwordController.dispose();
 
-    if (deactivated == true && mounted) {
+    if (deleted == true && mounted) {
       final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop();
       messenger?.showSnackBar(
         const SnackBar(
-          content: Text('Hesabınız pasife alındı ve oturumunuz kapatıldı.'),
+          content: Text('Hesabınız kalıcı olarak silindi ve oturumunuz kapatıldı.'),
           backgroundColor: AppColors.navy,
           behavior: SnackBarBehavior.floating,
         ),
@@ -312,7 +312,7 @@ class _AccountDialogState extends State<AccountDialog> {
   }
 
   Future<void> _logout() async {
-    setState(() => _isDeactivating = true);
+    setState(() => _isDeleting = true);
     await widget.authController.logout();
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -684,7 +684,7 @@ class _AccountDialogState extends State<AccountDialog> {
 
                         const SizedBox(height: 16),
 
-                        // 3. Hesabı Pasife Al
+                        // 3. Hesabı Sil
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
@@ -701,7 +701,7 @@ class _AccountDialogState extends State<AccountDialog> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Hesabı Pasife Al',
+                                      'Hesabı Sil',
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w800,
@@ -710,7 +710,7 @@ class _AccountDialogState extends State<AccountDialog> {
                                     ),
                                     SizedBox(height: 4),
                                     Text(
-                                      'Hesabınızı kapatırsanız oturumunuz sonlanır ve tekrar giriş yapamazsınız.',
+                                      'Hesabınız kalıcı olarak silinir. Daha önce eklediğiniz kayıtlar sistemde korunmaya devam eder.',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         color: AppColors.mutedInk,
@@ -727,10 +727,10 @@ class _AccountDialogState extends State<AccountDialog> {
                                     color: AppColors.errorRed,
                                   ),
                                 ),
-                                onPressed: _isDeactivating
+                                onPressed: _isDeleting
                                     ? null
-                                    : _confirmAndDeactivate,
-                                child: const Text('Pasife Al'),
+                                    : _confirmAndDeleteAccount,
+                                child: const Text('Hesabı Sil'),
                               ),
                             ],
                           ),
@@ -752,7 +752,7 @@ class _AccountDialogState extends State<AccountDialog> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       OutlinedButton.icon(
-                        onPressed: _isDeactivating ? null : _logout,
+                        onPressed: _isDeleting ? null : _logout,
                         icon: const Icon(Icons.logout_rounded, size: 18),
                         label: const Text('Çıkış Yap'),
                       ),

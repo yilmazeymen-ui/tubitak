@@ -52,6 +52,12 @@ public static class SubmissionEndpoints
                 return Results.BadRequest(new { message = $"Geçersiz il kodu: {request.CityId}." });
             }
 
+            var submitter = await dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => new { u.DisplayName, u.Email })
+                .FirstOrDefaultAsync(cancellationToken);
+
             var placeId = SlugHelper.GeneratePlaceId(request.Name);
             var now = DateTime.UtcNow;
 
@@ -63,6 +69,8 @@ public static class SubmissionEndpoints
                 Status = ModerationStatus.Pending,
                 IsAnonymous = request.IsAnonymous,
                 SubmittedByUserId = userId,
+                SubmittedByDisplayName = submitter?.DisplayName,
+                SubmittedByEmail = submitter?.Email,
                 CreatedAtUtc = now,
                 Name = request.Name.Trim(),
                 Subtitle = request.Subtitle.Trim(),

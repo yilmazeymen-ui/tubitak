@@ -192,11 +192,10 @@ builder.Services
                 var userState = await dbContext.Users
                     .AsNoTracking()
                     .Where(u => u.Id == userId)
-                    .Select(u => new { u.IsActive, u.SecurityStamp, u.Role })
+                    .Select(u => new { u.SecurityStamp, u.Role })
                     .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
 
                 if (userState is null ||
-                    !userState.IsActive ||
                     !string.Equals(userState.SecurityStamp, tokenStamp, StringComparison.Ordinal) ||
                     !string.Equals(userState.Role.ToString(), tokenRole, StringComparison.Ordinal))
                 {

@@ -52,7 +52,6 @@ public static class AdminSeeder
             Email = email,
             DisplayName = string.IsNullOrWhiteSpace(displayName) ? "Sistem Yöneticisi" : displayName,
             Role = UserRole.Admin,
-            IsActive = true,
             CreatedAtUtc = DateTime.UtcNow
         };
         admin.PasswordHash = passwordHasher.HashPassword(admin, password);

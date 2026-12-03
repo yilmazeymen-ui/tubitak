@@ -89,7 +89,6 @@ void main() {
         'email': 'admin@example.com',
         'displayName': 'Yönetici',
         'role': 'Admin',
-        'isActive': true,
         'createdAtUtc': '2026-12-02T10:00:00Z',
         'submissionCount': 4,
       });

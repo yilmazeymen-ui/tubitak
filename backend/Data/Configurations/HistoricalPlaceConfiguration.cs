@@ -101,8 +101,20 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
         builder.Property(p => p.SubmittedByUserId)
             .HasColumnName("submitted_by_user_id");
 
+        builder.Property(p => p.SubmittedByDisplayName)
+            .HasColumnName("submitted_by_display_name")
+            .HasMaxLength(100);
+
+        builder.Property(p => p.SubmittedByEmail)
+            .HasColumnName("submitted_by_email")
+            .HasMaxLength(256);
+
         builder.Property(p => p.ReviewedByUserId)
             .HasColumnName("reviewed_by_user_id");
+
+        builder.Property(p => p.ReviewedByDisplayName)
+            .HasColumnName("reviewed_by_display_name")
+            .HasMaxLength(100);
 
         builder.Property(p => p.CreatedAtUtc)
             .HasColumnName("created_at_utc")

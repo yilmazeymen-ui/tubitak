@@ -58,13 +58,8 @@ public record AdminUserDto(
     string Email,
     string DisplayName,
     string Role,
-    bool IsActive,
     DateTime CreatedAtUtc,
     int SubmissionCount
-);
-
-public record UpdateUserStatusRequest(
-    bool IsActive
 );
 
 public record UpdateCityRequest(

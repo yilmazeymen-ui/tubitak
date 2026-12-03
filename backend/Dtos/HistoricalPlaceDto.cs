@@ -61,8 +61,12 @@ public record HistoricalPlaceDto(
             CityName: place.City?.Name ?? string.Empty,
             CitySlug: place.City?.Slug ?? string.Empty,
             IsAnonymous: place.IsAnonymous,
-            ContributorName: place.SubmittedByUserId is null
+            ContributorName: place.SubmittedByUserId is null &&
+                             string.IsNullOrWhiteSpace(place.SubmittedByDisplayName) &&
+                             string.IsNullOrWhiteSpace(place.SubmittedByEmail)
                 ? null
-                : (place.IsAnonymous ? "Anonim" : place.SubmittedByUser?.DisplayName)
+                : (place.IsAnonymous
+                    ? "Anonim"
+                    : (place.SubmittedByUser?.DisplayName ?? place.SubmittedByDisplayName))
         );
 }

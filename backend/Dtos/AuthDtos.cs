@@ -51,6 +51,6 @@ public record ChangePasswordRequest(
     string NewPassword
 );
 
-public record DeactivateAccountRequest(
+public record DeleteAccountRequest(
     string Password
 );

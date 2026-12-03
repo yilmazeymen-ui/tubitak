@@ -17,7 +17,7 @@ void main() {
   });
 
   group('AuthService', () {
-    test('register, updateProfile, changePassword ve deactivateAccount akışı',
+    test('register, updateProfile, changePassword ve deleteAccount akışı',
         () async {
       final expiresAt =
           DateTime.now().toUtc().add(const Duration(hours: 2)).toIso8601String();
@@ -97,12 +97,12 @@ void main() {
           );
         }
 
-        if (request.url.path == '/api/auth/deactivate' &&
+        if (request.url.path == '/api/auth/delete-account' &&
             request.method == 'POST') {
           expect(request.headers['Authorization'], 'Bearer jwt-token-2');
           expect(body['password'], 'newSecret456');
           return http.Response.bytes(
-            utf8.encode(jsonEncode({'message': 'Hesabınız pasife alındı.'})),
+            utf8.encode(jsonEncode({'message': 'Hesabınız kalıcı olarak silindi.'})),
             200,
             headers: {'content-type': 'application/json; charset=utf-8'},
           );
@@ -150,7 +150,7 @@ void main() {
         newPassword: 'newSecret456',
       );
 
-      await authService.deactivateAccount(
+      await authService.deleteAccount(
         token: updated.token,
         password: 'newSecret456',
       );
@@ -350,7 +350,7 @@ void main() {
 
       expect(find.text('Profil Bilgileri'), findsOneWidget);
       expect(find.text('Parola Değiştir'), findsOneWidget);
-      expect(find.text('Hesabı Pasife Al'), findsOneWidget);
+      expect(find.text('Hesabı Sil'), findsNWidgets(2));
 
       // Görünen adı güncelle
       await tester.enterText(

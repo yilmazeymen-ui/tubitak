@@ -76,14 +76,38 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
     }
   }
 
-  Future<void> _toggleStatus(AdminUserItem user, bool isActive) async {
+  Future<void> _confirmAndDeleteUser(AdminUserItem user) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Kullanıcıyı Kalıcı Olarak Sil'),
+        content: Text(
+          '"${user.displayName}" (${user.email}) hesabı kalıcı olarak silinecek.\n\n'
+          'Kullanıcının daha önce eklediği mekanlar ve geçmiş kayıtlar sistemde korunmaya devam eder.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.errorRed,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Hesabı Sil'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
     setState(() => _isMutating = true);
     try {
-      await widget.apiService.updateUserStatus(user.id, isActive);
+      await widget.apiService.deleteUser(user.id);
       await widget.onDataChanged();
-      _showSnack(
-        '${user.displayName} hesabı ${isActive ? 'aktif' : 'pasif'} yapıldı.',
-      );
+      _showSnack('${user.displayName} hesabı kalıcı olarak silindi.');
     } on AdminApiException catch (e) {
       if (e.statusCode == 401) {
         widget.onUnauthorized();
@@ -250,26 +274,23 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                                         },
                                 ),
                               ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    user.isActive ? 'Aktif' : 'Pasif',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: user.isActive
-                                          ? Colors.green.shade700
-                                          : AppColors.errorRed,
-                                    ),
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.errorRed,
+                                  side: BorderSide(
+                                    color: (_isMutating || isSelf)
+                                        ? AppColors.border
+                                        : AppColors.errorRed,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Switch(
-                                    value: user.isActive,
-                                    onChanged: (_isMutating || isSelf)
-                                        ? null
-                                        : (val) => _toggleStatus(user, val),
-                                  ),
-                                ],
+                                ),
+                                onPressed: (_isMutating || isSelf)
+                                    ? null
+                                    : () => _confirmAndDeleteUser(user),
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Sil'),
                               ),
                             ],
                           ),

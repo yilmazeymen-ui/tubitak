@@ -146,7 +146,6 @@ public static class AuthEndpoints
                 Email = email,
                 DisplayName = displayName,
                 Role = UserRole.User,
-                IsActive = true,
                 CreatedAtUtc = DateTime.UtcNow
             };
             user.PasswordHash = passwordHasher.HashPassword(user, password);
@@ -194,25 +193,22 @@ public static class AuthEndpoints
             var user = await dbContext.Users
                 .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
 
-            if (user is null || !user.IsActive)
+            if (user is null)
             {
-                var reason = user is null ? "InvalidCredentials" : "InactiveAccount";
                 await auditLogService.WriteAsync(new AuditLogEntry(
                     Category: AuditLogCategory.Auth,
                     Action: "Auth.LoginFailed",
-                    Summary: user is null
-                        ? $"Başarısız giriş denemesi (geçersiz kimlik): {email}."
-                        : $"Pasif hesap ile giriş denemesi: {user.Email}.",
+                    Summary: $"Başarısız giriş denemesi (geçersiz kimlik): {email}.",
                     Level: AuditLogLevel.Warning,
                     TargetType: "User",
-                    TargetId: user?.Id.ToString(),
+                    TargetId: null,
                     TargetDisplayName: email,
-                    Details: new { attemptedEmail = email, reason },
+                    Details: new { attemptedEmail = email, reason = "InvalidCredentials" },
                     StatusCode: StatusCodes.Status401Unauthorized,
-                    ActorUserIdOverride: user?.Id,
+                    ActorUserIdOverride: null,
                     ActorEmailOverride: email,
-                    ActorDisplayNameOverride: user?.DisplayName,
-                    ActorRoleOverride: user?.Role.ToString() ?? "Anonymous"),
+                    ActorDisplayNameOverride: null,
+                    ActorRoleOverride: "Anonymous"),
                     cancellationToken);
 
                 return Results.Unauthorized();
@@ -329,7 +325,7 @@ public static class AuthEndpoints
 
             var user = await dbContext.Users
                 .AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+                .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
             return user is null
                 ? Results.Unauthorized()
@@ -359,7 +355,7 @@ public static class AuthEndpoints
             }
 
             var user = await dbContext.Users
-                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+                .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
             if (user is null)
             {
@@ -426,7 +422,7 @@ public static class AuthEndpoints
             }
 
             var user = await dbContext.Users
-                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+                .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
             if (user is null)
             {
@@ -465,8 +461,8 @@ public static class AuthEndpoints
         .RequireRateLimiting("auth-sensitive")
         .WithName("ChangeCurrentUserPassword");
 
-        group.MapPost("/deactivate", async (
-            DeactivateAccountRequest request,
+        group.MapPost("/delete-account", async (
+            DeleteAccountRequest request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
             IPasswordHasher<User> passwordHasher,
@@ -482,11 +478,11 @@ public static class AuthEndpoints
             var password = request.Password ?? string.Empty;
             if (string.IsNullOrWhiteSpace(password))
             {
-                return Results.BadRequest(new { message = "Hesabı pasife almak için parolanızı girmelisiniz." });
+                return Results.BadRequest(new { message = "Hesabı silmek için parolanızı girmelisiniz." });
             }
 
             var user = await dbContext.Users
-                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+                .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
             if (user is null)
             {
@@ -501,42 +497,69 @@ public static class AuthEndpoints
 
             if (user.Role == UserRole.Admin)
             {
-                var otherActiveAdminExists = await dbContext.Users
-                    .AnyAsync(u => u.Role == UserRole.Admin && u.IsActive && u.Id != user.Id, cancellationToken);
+                var otherAdminExists = await dbContext.Users
+                    .AnyAsync(u => u.Role == UserRole.Admin && u.Id != user.Id, cancellationToken);
 
-                if (!otherActiveAdminExists)
+                if (!otherAdminExists)
                 {
-                    return Results.BadRequest(new { message = "Sistemdeki son aktif yönetici hesabı pasife alınamaz." });
+                    return Results.BadRequest(new { message = "Sistemdeki son yönetici hesabı silinemez." });
                 }
             }
 
-            user.IsActive = false;
-            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            await PreserveUserHistoryBeforeDeleteAsync(dbContext, user, cancellationToken);
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.Auth,
-                Action: "Auth.AccountDeactivated",
-                Summary: $"{user.DisplayName} ({user.Email}) kendi hesabını pasife aldı.",
+                Action: "Auth.AccountDeleted",
+                Summary: $"{user.DisplayName} ({user.Email}) kendi hesabını kalıcı olarak sildi.",
                 Level: AuditLogLevel.Warning,
                 TargetType: "User",
                 TargetId: user.Id.ToString(),
                 TargetDisplayName: user.Email,
-                Details: new { email = user.Email, role = user.Role.ToString() },
+                Details: new { email = user.Email, displayName = user.DisplayName, role = user.Role.ToString() },
                 StatusCode: StatusCodes.Status200OK,
-                ActorUserIdOverride: user.Id,
                 ActorEmailOverride: user.Email,
                 ActorDisplayNameOverride: user.DisplayName,
-                ActorRoleOverride: user.Role.ToString()));
+                ActorRoleOverride: user.Role.ToString(),
+                SuppressActorUserId: true));
 
+            dbContext.Users.Remove(user);
             await dbContext.SaveChangesAsync(cancellationToken);
 
-            return Results.Ok(new { message = "Hesabınız pasife alındı." });
+            return Results.Ok(new { message = "Hesabınız kalıcı olarak silindi." });
         })
         .RequireAuthorization()
         .RequireRateLimiting("auth-sensitive")
-        .WithName("DeactivateCurrentUserAccount");
+        .WithName("DeleteCurrentUserAccount");
 
         return app;
+    }
+
+    internal static async Task PreserveUserHistoryBeforeDeleteAsync(
+        AppDbContext dbContext,
+        User user,
+        CancellationToken cancellationToken)
+    {
+        var submittedPlaces = await dbContext.HistoricalPlaces
+            .Where(p => p.SubmittedByUserId == user.Id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var place in submittedPlaces)
+        {
+            place.SubmittedByDisplayName = user.DisplayName;
+            place.SubmittedByEmail = user.Email;
+            place.SubmittedByUserId = null;
+        }
+
+        var reviewedPlaces = await dbContext.HistoricalPlaces
+            .Where(p => p.ReviewedByUserId == user.Id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var place in reviewedPlaces)
+        {
+            place.ReviewedByDisplayName = user.DisplayName;
+            place.ReviewedByUserId = null;
+        }
     }
 
     private static bool IsValidEmail(string email)

@@ -230,7 +230,7 @@ class AuthService {
           .timeout(timeout);
 
       if (response.statusCode == 401) {
-        throw const AuthException('E-posta veya parola hatalı ya da hesap pasif.');
+        throw const AuthException('E-posta veya parola hatalı.');
       }
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -368,11 +368,11 @@ class AuthService {
     }
   }
 
-  Future<void> deactivateAccount({
+  Future<void> deleteAccount({
     required String token,
     required String password,
   }) async {
-    final uri = Uri.parse('$baseUrl/api/auth/deactivate');
+    final uri = Uri.parse('$baseUrl/api/auth/delete-account');
     try {
       final response = await _client
           .post(
@@ -393,7 +393,7 @@ class AuthService {
       }
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw AuthException(_extractError(response, 'Hesap pasife alınamadı.'));
+        throw AuthException(_extractError(response, 'Hesap silinemedi.'));
       }
 
       await clearSession();

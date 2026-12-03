@@ -122,13 +122,13 @@ class AuthController extends ChangeNotifier {
     );
   }
 
-  Future<void> deactivateAccount(String password) async {
+  Future<void> deleteAccount(String password) async {
     final current = _session;
     if (current == null) {
       throw const AuthException('Oturum açık değil.');
     }
 
-    await _authService.deactivateAccount(
+    await _authService.deleteAccount(
       token: current.token,
       password: password,
     );

@@ -39,10 +39,6 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .HasMaxLength(32)
             .IsRequired();
 
-        builder.Property(u => u.IsActive)
-            .HasColumnName("is_active")
-            .IsRequired();
-
         builder.Property(u => u.SecurityStamp)
             .HasColumnName("security_stamp")
             .HasMaxLength(64)

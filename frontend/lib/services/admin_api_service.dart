@@ -261,16 +261,9 @@ class AdminApiService {
     );
   }
 
-  Future<AdminUserItem> updateUserStatus(String userId, bool isActive) async {
-    final uri = Uri.parse('$baseUrl/api/admin/users/$userId/status');
-    final response = await _send(
-      () => _client.patch(
-        uri,
-        headers: _jsonHeaders,
-        body: jsonEncode({'isActive': isActive}),
-      ),
-    );
-    return AdminUserItem.fromJson(_decodeMap(response));
+  Future<void> deleteUser(String userId) async {
+    final uri = Uri.parse('$baseUrl/api/admin/users/$userId');
+    await _send(() => _client.delete(uri, headers: _authHeaders));
   }
 
   // --- Şehir Yönetimi ---
