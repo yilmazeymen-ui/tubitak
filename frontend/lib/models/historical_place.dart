@@ -8,11 +8,14 @@ import '../config/api_config.dart';
 import '../theme/app_theme.dart';
 
 enum PlaceCategory {
-  monument('Anıt & Simge', AppColors.primaryBlue),
-  clockTower('Saat Kulesi', AppColors.deepBlue),
-  mosque('Camii', AppColors.oceanTeal),
-  bazaar('Çarşı & Kültür', AppColors.indigo),
-  castle('Kale & Müze', AppColors.navy);
+  mosque('Camiler', AppColors.oceanTeal),
+  churchSynagogue('Kilise & Sinagog', AppColors.heritageViolet),
+  stateBuilding('Devlet Yapıları', AppColors.deepBlue),
+  civilStructure('Sivil Yapılar', AppColors.coastalTeal),
+  castle('Kale & Savunma', AppColors.navy),
+  bazaar('Çarşı & Ticaret', AppColors.indigo),
+  cemetery('Mezarlık & Türbeler', AppColors.stoneSlate),
+  monument('Anıt & Meydan', AppColors.primaryBlue);
 
   const PlaceCategory(this.label, this.color);
 
@@ -20,10 +23,32 @@ enum PlaceCategory {
   final Color color;
 
   static PlaceCategory fromJson(String value) {
-    return PlaceCategory.values.firstWhere(
-      (e) => e.name.toLowerCase() == value.toLowerCase(),
-      orElse: () => PlaceCategory.monument,
-    );
+    final normalized = value.trim().toLowerCase();
+    for (final category in PlaceCategory.values) {
+      if (category.name.toLowerCase() == normalized) {
+        return category;
+      }
+    }
+    return switch (normalized) {
+      'cami' || 'camii' || 'camiler' => PlaceCategory.mosque,
+      'church' ||
+      'synagogue' ||
+      'kilise' ||
+      'kiliseler' ||
+      'sinagog' =>
+        PlaceCategory.churchSynagogue,
+      'state' ||
+      'government' ||
+      'publicbuilding' ||
+      'devlet' =>
+        PlaceCategory.stateBuilding,
+      'civil' || 'mansion' || 'konak' || 'sivil' => PlaceCategory.civilStructure,
+      'fortress' || 'kale' => PlaceCategory.castle,
+      'market' || 'trade' || 'carsi' => PlaceCategory.bazaar,
+      'tomb' || 'turbe' || 'shrine' || 'mezarlik' => PlaceCategory.cemetery,
+      'clocktower' || 'square' || 'anit' || 'meydan' => PlaceCategory.monument,
+      _ => PlaceCategory.monument,
+    };
   }
 }
 
@@ -63,6 +88,26 @@ enum PlaceSymbolType {
   }
 }
 
+enum PhotoPeriod {
+  old('Eski', 'Tarihî Arşiv'),
+  current('Yeni', 'Günümüz');
+
+  const PhotoPeriod(this.label, this.detailLabel);
+
+  final String label;
+  final String detailLabel;
+}
+
+enum PhotoPeriodFilter {
+  all('Tümü'),
+  old('Eski'),
+  current('Yeni');
+
+  const PhotoPeriodFilter(this.label);
+
+  final String label;
+}
+
 class PlacePhoto {
   const PlacePhoto({
     required this.assetPath,
@@ -88,8 +133,109 @@ class PlacePhoto {
     );
   }
 
+  static final RegExp _leadingOldTag = RegExp(
+    r'^\s*(?:\[(?:eski|arşiv|arsiv)\]|\((?:eski|arşiv|arsiv)\)|eski\s*:)\s*',
+    caseSensitive: false,
+  );
+  static final RegExp _leadingCurrentTag = RegExp(
+    r'^\s*(?:\[(?:yeni|günümüz|gunumuz|güncel|guncel)\]|\((?:yeni|günümüz|gunumuz|güncel|guncel)\)|(?:yeni|günümüz|gunumuz)\s*:)\s*',
+    caseSensitive: false,
+  );
+  static final RegExp _modernHintPattern = RegExp(
+    r"(?:^|[^a-zçğıöşü0-9])(?:yeni|günümüz|gunumuz|bugün|bugun|bugünü|bugunu|güncel|guncel|(?:201[5-9]|202[0-9])(?:'?(?:lar|ler|li|lı|lu|lü))?)(?:$|[^a-zçğıöşü0-9])",
+    caseSensitive: false,
+  );
+  static final RegExp _historicalHintPattern = RegExp(
+    r"(?:^|[^a-zçğıöşü0-9])(?:eski|arşiv|arsiv|osmanlı|osmanli|işgal|isgal|savaş|savas|gravür|gravur|dünü|dunu|1[5-9]\d\d(?:'?(?:lar|ler|li|lı|lu|lü))?)(?:$|[^a-zçğıöşü0-9])",
+    caseSensitive: false,
+  );
+
+  static String _normalizeTurkishLower(String input) {
+    return input.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
+  }
+
+  /// Uygulama içine gömülü tarihî arşiv görselleri (Eski).
+  static const Set<String> _bundledOldAssets = {
+    'assets/images/saat_kulesi/1.jpg',
+    'assets/images/saat_kulesi/2.jpg',
+    'assets/images/yali_camii/1.jpg',
+    'assets/images/yali_camii/2.jpg',
+    'assets/images/aynali_carsi/1.jpg',
+    'assets/images/aynali_carsi/2.jpg',
+    'assets/images/cimenlik_kalesi/1.jpg',
+  };
+
+  /// Uygulama içine gömülü günümüz görselleri (Yeni).
+  static const Set<String> _bundledCurrentAssets = {
+    'assets/images/cimenlik_kalesi/2.jpg',
+    'assets/images/truva_ati/1.jpg',
+    'assets/images/truva_ati/2.jpg',
+  };
+
+  /// Açıklama başındaki `[Eski]` / `[Yeni]` etiketlerini görsel metinden temizler.
+  static String stripPeriodTag(String caption) {
+    return caption
+        .replaceFirst(_leadingOldTag, '')
+        .replaceFirst(_leadingCurrentTag, '')
+        .trim();
+  }
+
+  /// Admin veya kullanıcı girişinde açıklamaya dönem etiketi ekler.
+  static String applyPeriodTag(String caption, PhotoPeriod period) {
+    final clean = stripPeriodTag(caption);
+    final tag = period == PhotoPeriod.old ? '[Eski]' : '[Yeni]';
+    return clean.isEmpty ? tag : '$tag $clean';
+  }
+
+  /// Görselin yol ve açıklamasına göre Eski (Tarihî Arşiv) / Yeni (Günümüz) dönemini belirler.
+  static PhotoPeriod resolvePeriod({
+    required String assetPath,
+    required String caption,
+  }) {
+    final trimmedCaption = caption.trim();
+    final lowerCaption = _normalizeTurkishLower(trimmedCaption);
+    if (_leadingOldTag.hasMatch(lowerCaption)) return PhotoPeriod.old;
+    if (_leadingCurrentTag.hasMatch(lowerCaption)) return PhotoPeriod.current;
+
+    final normalizedPath = _normalizeTurkishLower(assetPath.trim());
+    if (_bundledCurrentAssets.contains(normalizedPath)) {
+      return PhotoPeriod.current;
+    }
+    if (_bundledOldAssets.contains(normalizedPath)) {
+      return PhotoPeriod.old;
+    }
+
+    final safePathForHints = normalizedPath.startsWith('data:image/')
+        ? ''
+        : normalizedPath;
+    final haystack = '$lowerCaption $safePathForHints';
+
+    final hasModern = _modernHintPattern.hasMatch(haystack);
+    final hasHistorical = _historicalHintPattern.hasMatch(haystack);
+    if (hasModern && !hasHistorical) return PhotoPeriod.current;
+    if (hasHistorical && !hasModern) return PhotoPeriod.old;
+
+    // Sunucudan yüklenen (/uploads/...) veya harici URL görselleri aksi
+    // belirtilmedikçe günümüz fotoğrafı kabul edilir.
+    if (normalizedPath.startsWith('http://') ||
+        normalizedPath.startsWith('https://') ||
+        normalizedPath.startsWith('/uploads/') ||
+        normalizedPath.startsWith('data:image/')) {
+      return PhotoPeriod.current;
+    }
+
+    return PhotoPeriod.old;
+  }
+
   final String assetPath;
   final String caption;
+
+  PhotoPeriod get period => resolvePeriod(
+        assetPath: assetPath,
+        caption: caption,
+      );
+
+  String get displayCaption => stripPeriodTag(caption);
 
   bool get isDataUri => assetPath.startsWith('data:image/');
 

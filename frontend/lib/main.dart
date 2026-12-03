@@ -4,6 +4,7 @@ import 'screens/admin/admin_gate_screen.dart';
 import 'screens/main_menu_screen.dart';
 import 'services/auth_controller.dart';
 import 'services/auth_service.dart';
+import 'services/location_service.dart';
 import 'services/places_api_service.dart';
 import 'theme/app_theme.dart';
 
@@ -17,11 +18,13 @@ class AdimAdimCanakkaleApp extends StatefulWidget {
     this.enableNetworkTiles = true,
     this.placesApiService,
     this.authService,
+    this.locationService,
   });
 
   final bool enableNetworkTiles;
   final PlacesApiService? placesApiService;
   final AuthService? authService;
+  final LocationService? locationService;
 
   @override
   State<AdimAdimCanakkaleApp> createState() => _AdimAdimCanakkaleAppState();
@@ -60,6 +63,7 @@ class _AdimAdimCanakkaleAppState extends State<AdimAdimCanakkaleApp> {
               enableNetworkTiles: widget.enableNetworkTiles,
               apiService: widget.placesApiService,
               authController: _authController,
+              locationService: widget.locationService,
             ),
         '/admin': (_) => AdminGateScreen(
               authService: _authController.authService,

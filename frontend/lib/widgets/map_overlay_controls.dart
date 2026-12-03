@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/historical_place.dart';
 import '../theme/app_theme.dart';
 import 'place_symbol.dart';
+import 'vector_icons.dart';
 
 /// Harita katman tipi: Kuş bakışı (uydu) veya Sokak haritası.
 enum MapLayerMode {
@@ -15,29 +16,27 @@ enum MapLayerMode {
   final IconData icon;
 }
 
-/// Haritanın üst-sol kısmında yer alan başlık, arama ve kategori filtreleri.
+/// Haritanın üst-sol kısmında yer alan başlık ve arama kartı.
 class TopMapBar extends StatelessWidget {
   const TopMapBar({
     super.key,
     required this.searchController,
     required this.searchQuery,
-    required this.selectedCategory,
     required this.matchingPlaces,
     required this.onSearchChanged,
     required this.onClearSearch,
-    required this.onCategorySelected,
     required this.onPlacePicked,
+    this.displayStopNumbers = const {},
     this.onBackToMenu,
   });
 
   final TextEditingController searchController;
   final String searchQuery;
-  final PlaceCategory? selectedCategory;
   final List<HistoricalPlace> matchingPlaces;
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onClearSearch;
-  final ValueChanged<PlaceCategory?> onCategorySelected;
   final ValueChanged<HistoricalPlace> onPlacePicked;
+  final Map<String, int> displayStopNumbers;
   final VoidCallback? onBackToMenu;
 
   @override
@@ -45,211 +44,598 @@ class TopMapBar extends StatelessWidget {
     final isWide = MediaQuery.sizeOf(context).width >= 820;
 
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: isWide ? 470 : double.infinity),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Marka ve arama kartı
-          Material(
-            color: AppColors.cardSurface.withValues(alpha: 0.96),
-            elevation: 6,
-            shadowColor: Colors.black.withValues(alpha: 0.2),
-            borderRadius: BorderRadius.circular(18),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+      constraints: BoxConstraints(maxWidth: isWide ? 372 : double.infinity),
+      child: Material(
+        color: AppColors.cardSurface.withValues(alpha: 0.96),
+        elevation: 6,
+        shadowColor: Colors.black.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
                 children: [
-                  Row(
-                    children: [
-                      if (onBackToMenu != null) ...[
-                        Tooltip(
-                          message: 'Ana Menüye Dön',
-                          child: Material(
-                            color: AppColors.softSky,
-                            borderRadius: BorderRadius.circular(10),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: onBackToMenu,
-                              child: const SizedBox(
-                                width: 36,
-                                height: 36,
-                                child: Icon(
-                                  Icons.arrow_back_rounded,
-                                  size: 20,
-                                  color: AppColors.navy,
-                                ),
-                              ),
+                  if (onBackToMenu != null) ...[
+                    Tooltip(
+                      message: 'Ana Menüye Dön',
+                      child: Material(
+                        color: AppColors.softSky,
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: onBackToMenu,
+                          child: const SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: Icon(
+                              Icons.arrow_back_rounded,
+                              size: 20,
+                              color: AppColors.navy,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                      ],
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.navy,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: const PlaceSymbol(
-                          type: PlaceSymbolType.trojanHorse,
-                          size: 22,
-                          color: Colors.white,
-                        ),
                       ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Adım Adım Çanakkale',
-                              style: TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
-                                height: 1.1,
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'TÜBİTAK 2204 • Tarih ve Sosyal Kültür Haritası',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.mutedInk,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: searchController,
-                    onChanged: onSearchChanged,
-                    decoration: InputDecoration(
-                      hintText: 'Truva Atı, Saat Kulesi, Yalı Camii ara...',
-                      isDense: true,
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        color: AppColors.navy,
-                        size: 20,
-                      ),
-                      suffixIcon: searchQuery.isNotEmpty
-                          ? IconButton(
-                              onPressed: onClearSearch,
-                              icon: const Icon(Icons.close_rounded, size: 18),
-                              tooltip: 'Aramayı temizle',
-                            )
-                          : null,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.navy,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: const PlaceSymbol(
+                      type: PlaceSymbolType.trojanHorse,
+                      size: 22,
+                      color: Colors.white,
                     ),
                   ),
-
-                  // Arama sonuç önerileri
-                  if (searchQuery.trim().isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    if (matchingPlaces.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          'Aramanızla eşleşen tarihi nokta bulunamadı.',
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Adım Adım Çanakkale',
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.navy,
+                            height: 1.1,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'TÜBİTAK 2204 • Tarih ve Sosyal Kültür Haritası',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
                             color: AppColors.mutedInk,
                           ),
                         ),
-                      )
-                    else
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 180),
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: matchingPlaces.length,
-                          separatorBuilder: (_, _) =>
-                              const Divider(height: 1, color: AppColors.border),
-                          itemBuilder: (context, index) {
-                            final place = matchingPlaces[index];
-                            return ListTile(
-                              dense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                              ),
-                              leading: CircleAvatar(
-                                radius: 16,
-                                backgroundColor: place.category.color,
-                                child: PlaceSymbol(
-                                  type: place.symbolType,
-                                  size: 16,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              title: Text(
-                                place.name,
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              subtitle: Text(
-                                '${place.category.label} • ${place.yearLabel}',
-                                style: const TextStyle(fontSize: 11.5),
-                              ),
-                              onTap: () => onPlacePicked(place),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // Kategori filtre chipleri
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _FilterPill(
-                  label: 'Tümü',
-                  selected: selectedCategory == null,
-                  accentColor: AppColors.navy,
-                  onTap: () => onCategorySelected(null),
-                ),
-                ...PlaceCategory.values.map(
-                  (category) => Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: _FilterPill(
-                      label: category.label,
-                      selected: selectedCategory == category,
-                      accentColor: category.color,
-                      onTap: () => onCategorySelected(
-                        selectedCategory == category ? null : category,
-                      ),
+                      ],
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: searchController,
+                onChanged: onSearchChanged,
+                decoration: InputDecoration(
+                  hintText: 'Truva Atı, Saat Kulesi, Yalı Camii ara...',
+                  isDense: true,
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AppColors.navy,
+                    size: 20,
+                  ),
+                  suffixIcon: searchQuery.isNotEmpty
+                      ? IconButton(
+                          onPressed: onClearSearch,
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          tooltip: 'Aramayı temizle',
+                        )
+                      : null,
                 ),
+              ),
+
+              // Arama sonuç önerileri
+              if (searchQuery.trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                if (matchingPlaces.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      'Aramanızla eşleşen tarihi nokta bulunamadı.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.mutedInk,
+                      ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 180),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: matchingPlaces.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: AppColors.border),
+                      itemBuilder: (context, index) {
+                        final place = matchingPlaces[index];
+                        final stopNo =
+                            displayStopNumbers[place.id] ?? place.stopNumber;
+                        return ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                          ),
+                          leading: CircleAvatar(
+                            radius: 16,
+                            backgroundColor: place.category.color,
+                            child: PlaceSymbol(
+                              type: place.symbolType,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                          ),
+                          title: Text(
+                            '$stopNo. ${place.name}',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${place.category.label} • ${place.yearLabel}',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          onTap: () => onPlacePicked(place),
+                        );
+                      },
+                    ),
+                  ),
               ],
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Harita sağ/alt kontrolleri: Konum Ekle, Uydu/Harita geçişi, Rota, Zoom ve Merkez.
+/// Haritanın sol kenarında yer alan dikey, ikonlu, durak sayılı ve açılır/kapanır kategori paneli.
+class MapCategorySidebar extends StatelessWidget {
+  const MapCategorySidebar({
+    super.key,
+    required this.isExpanded,
+    required this.selectedCategory,
+    required this.totalCount,
+    required this.categoryCounts,
+    required this.onToggleExpanded,
+    required this.onCategorySelected,
+  });
+
+  final bool isExpanded;
+  final PlaceCategory? selectedCategory;
+  final int totalCount;
+  final Map<PlaceCategory, int> categoryCounts;
+  final VoidCallback onToggleExpanded;
+  final ValueChanged<PlaceCategory?> onCategorySelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isExpanded) {
+      final active = selectedCategory;
+      final activeColor = active?.color ?? AppColors.navy;
+      final activeCount =
+          active == null ? totalCount : (categoryCounts[active] ?? 0);
+
+      return Material(
+        color: AppColors.cardSurface.withValues(alpha: 0.96),
+        elevation: 6,
+        shadowColor: Colors.black.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          key: const ValueKey('category_sidebar_toggle'),
+          borderRadius: BorderRadius.circular(14),
+          onTap: onToggleExpanded,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: active != null
+                    ? activeColor.withValues(alpha: 0.45)
+                    : AppColors.border,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: activeColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: CategoryVectorIcon(
+                    category: active,
+                    size: 15,
+                    color: activeColor,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  active?.label ?? 'Kategoriler',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: activeColor,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$activeCount',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const AppVectorIcon(
+                  type: AppVectorIconType.chevronDown,
+                  size: 15,
+                  color: AppColors.navy,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final selectedCount = selectedCategory == null
+        ? totalCount
+        : (categoryCounts[selectedCategory] ?? 0);
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 256),
+      child: Material(
+        color: AppColors.cardSurface.withValues(alpha: 0.96),
+        elevation: 6,
+        shadowColor: Colors.black.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Panel başlığı — tüm başlık satırı tıklanarak açılıp kapanır
+            Tooltip(
+              message: 'Kategorileri Gizle',
+              child: InkWell(
+                key: const ValueKey('category_sidebar_toggle'),
+                onTap: onToggleExpanded,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: AppColors.softSky,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        alignment: Alignment.center,
+                        child: const AppVectorIcon(
+                          type: AppVectorIconType.allCategories,
+                          size: 14,
+                          color: AppColors.deepBlue,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'Kategoriler',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.navy,
+                                height: 1.1,
+                              ),
+                            ),
+                            if (selectedCategory != null)
+                              Text(
+                                selectedCount > 0
+                                    ? 'Kendi içinde 1–$selectedCount sıralı'
+                                    : 'Bu kategoride durak yok',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: selectedCategory!.color,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: AppColors.iceSurface,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        alignment: Alignment.center,
+                        child: const AppVectorIcon(
+                          type: AppVectorIconType.chevronUp,
+                          size: 14,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const Divider(height: 1, color: AppColors.border),
+
+            // Dikey kategori butonları listesi
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _CategorySidebarItem(
+                      itemKey: const ValueKey('category_filter_all'),
+                      category: null,
+                      label: 'Tümü',
+                      count: totalCount,
+                      selected: selectedCategory == null,
+                      accentColor: AppColors.navy,
+                      onTap: () => onCategorySelected(null),
+                    ),
+                    for (final category in PlaceCategory.values) ...[
+                      const SizedBox(height: 4),
+                      _CategorySidebarItem(
+                        itemKey: ValueKey('category_filter_${category.name}'),
+                        category: category,
+                        label: category.label,
+                        count: categoryCounts[category] ?? 0,
+                        selected: selectedCategory == category,
+                        accentColor: category.color,
+                        onTap: () => onCategorySelected(
+                          selectedCategory == category ? null : category,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CategorySidebarItem extends StatelessWidget {
+  const _CategorySidebarItem({
+    required this.itemKey,
+    required this.category,
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  final Key itemKey;
+  final PlaceCategory? category;
+  final String label;
+  final int count;
+  final bool selected;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isEmpty = count == 0 && !selected;
+
+    return Material(
+      color: selected ? accentColor : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        key: itemKey,
+        borderRadius: BorderRadius.circular(12),
+        hoverColor: selected
+            ? accentColor.withValues(alpha: 0.92)
+            : accentColor.withValues(alpha: 0.08),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? accentColor
+                  : Colors.transparent,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? Colors.white.withValues(alpha: 0.22)
+                      : accentColor.withValues(alpha: isEmpty ? 0.07 : 0.13),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: CategoryVectorIcon(
+                  category: category,
+                  size: 16,
+                  color: selected
+                      ? Colors.white
+                      : (isEmpty
+                          ? AppColors.mutedInk.withValues(alpha: 0.55)
+                          : accentColor),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                    color: selected
+                        ? Colors.white
+                        : (isEmpty
+                            ? AppColors.mutedInk.withValues(alpha: 0.72)
+                            : AppColors.ink),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                constraints: const BoxConstraints(minWidth: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? Colors.white.withValues(alpha: 0.24)
+                      : AppColors.iceSurface,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: selected
+                        ? Colors.white.withValues(alpha: 0.35)
+                        : AppColors.border,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: selected
+                        ? Colors.white
+                        : (isEmpty
+                            ? AppColors.mutedInk.withValues(alpha: 0.6)
+                            : AppColors.navy),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Her tarihî yapı kategorisi için vektör (Canvas) ikon bileşeni.
+class CategoryVectorIcon extends StatelessWidget {
+  const CategoryVectorIcon({
+    super.key,
+    required this.category,
+    required this.size,
+    required this.color,
+  });
+
+  final PlaceCategory? category;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (category) {
+      null => AppVectorIcon(
+          type: AppVectorIconType.allCategories,
+          size: size,
+          color: color,
+        ),
+      PlaceCategory.mosque => PlaceSymbol(
+          type: PlaceSymbolType.mosque,
+          size: size,
+          color: color,
+        ),
+      PlaceCategory.churchSynagogue => AppVectorIcon(
+          type: AppVectorIconType.churchSynagogue,
+          size: size,
+          color: color,
+        ),
+      PlaceCategory.stateBuilding => AppVectorIcon(
+          type: AppVectorIconType.monument,
+          size: size,
+          color: color,
+        ),
+      PlaceCategory.civilStructure => AppVectorIcon(
+          type: AppVectorIconType.civilStructure,
+          size: size,
+          color: color,
+        ),
+      PlaceCategory.castle => PlaceSymbol(
+          type: PlaceSymbolType.castle,
+          size: size,
+          color: color,
+        ),
+      PlaceCategory.bazaar => PlaceSymbol(
+          type: PlaceSymbolType.bazaar,
+          size: size,
+          color: color,
+        ),
+      PlaceCategory.cemetery => AppVectorIcon(
+          type: AppVectorIconType.cemetery,
+          size: size,
+          color: color,
+        ),
+      PlaceCategory.monument => AppVectorIcon(
+          type: AppVectorIconType.obeliskMonument,
+          size: size,
+          color: color,
+        ),
+    };
+  }
+}
+
+/// Harita sağ/alt kontrolleri: (opsiyonel) Konum Ekle, Uydu/Harita geçişi, Rota, Zoom ve Merkez.
 class MapActionButtons extends StatelessWidget {
   const MapActionButtons({
     super.key,
@@ -262,6 +648,7 @@ class MapActionButtons extends StatelessWidget {
     required this.onZoomIn,
     required this.onZoomOut,
     required this.onResetCenter,
+    this.showAddLocation = false,
   });
 
   final MapLayerMode layerMode;
@@ -273,6 +660,7 @@ class MapActionButtons extends StatelessWidget {
   final VoidCallback onZoomIn;
   final VoidCallback onZoomOut;
   final VoidCallback onResetCenter;
+  final bool showAddLocation;
 
   @override
   Widget build(BuildContext context) {
@@ -284,19 +672,21 @@ class MapActionButtons extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // Yeni Konum Ekle butonu (haritadan nokta seçme modunu açar)
-        _FloatingMapPillButton(
-          icon: isPickingLocation
-              ? Icons.close_rounded
-              : Icons.add_location_alt_rounded,
-          label: isPickingLocation ? 'Seçimi İptal Et' : 'Konum Ekle',
-          isActive: true,
-          activeColor: isPickingLocation
-              ? AppColors.errorRed
-              : AppColors.primaryBlue,
-          onTap: onToggleAddLocation,
-        ),
-        const SizedBox(height: 8),
+        // Yeni Konum Ekle butonu (yalnızca showAddLocation açıkken gösterilir)
+        if (showAddLocation) ...[
+          _FloatingMapPillButton(
+            icon: isPickingLocation
+                ? Icons.close_rounded
+                : Icons.add_location_alt_rounded,
+            label: isPickingLocation ? 'Seçimi İptal Et' : 'Konum Ekle',
+            isActive: true,
+            activeColor: isPickingLocation
+                ? AppColors.errorRed
+                : AppColors.primaryBlue,
+            onTap: onToggleAddLocation,
+          ),
+          const SizedBox(height: 8),
+        ],
 
         // Uydu (Kuş Bakışı) <-> Sokak Haritası butonu
         _FloatingMapPillButton(
@@ -349,53 +739,6 @@ class MapActionButtons extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({
-    required this.label,
-    required this.selected,
-    required this.accentColor,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final Color accentColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected
-          ? accentColor
-          : AppColors.cardSurface.withValues(alpha: 0.96),
-      elevation: selected ? 4 : 2,
-      shadowColor: Colors.black.withValues(alpha: 0.16),
-      borderRadius: BorderRadius.circular(22),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: selected ? accentColor : AppColors.border,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : AppColors.ink,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

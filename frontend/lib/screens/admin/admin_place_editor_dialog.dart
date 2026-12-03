@@ -60,6 +60,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
   late List<AdminPhotoItem> _serverPhotos;
   final List<PhotoUploadPayload> _queuedUploads = [];
   final List<Map<String, String>> _queuedExternalPhotos = [];
+  PhotoPeriod _newPhotoPeriod = PhotoPeriod.old;
 
   bool _isSaving = false;
   bool _isPhotoBusy = false;
@@ -76,7 +77,9 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
         (widget.cities.any((c) => c.id == 17)
             ? 17
             : (widget.cities.isNotEmpty ? widget.cities.first.id : 17));
-    _category = p?.category ?? PlaceCategory.monument.name;
+    _category = p != null
+        ? PlaceCategory.fromJson(p.category).name
+        : PlaceCategory.monument.name;
     _era = p?.era ?? HistoricalEra.ottoman.name;
     _symbolType = p?.symbolType ?? PlaceSymbolType.trojanHorse.name;
     _status = p?.status ?? 'Approved';
@@ -172,6 +175,10 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
         return;
       }
 
+      final taggedCaption = PlacePhoto.applyPeriodTag(
+        _photoCaptionController.text.trim(),
+        _newPhotoPeriod,
+      );
       final payloads = <PhotoUploadPayload>[];
       for (final file in files) {
         final bytes = await file.readAsBytes();
@@ -180,7 +187,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
           PhotoUploadPayload(
             bytes: bytes,
             filename: file.name,
-            caption: _photoCaptionController.text.trim(),
+            caption: taggedCaption,
           ),
         );
       }
@@ -233,11 +240,15 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     });
 
     try {
+      final taggedCaption = PlacePhoto.applyPeriodTag(
+        _photoCaptionController.text.trim(),
+        _newPhotoPeriod,
+      );
       if (_isEditing) {
         final created = await widget.apiService.addExternalPhoto(
           widget.existingPlace!.id,
           url: url,
-          caption: _photoCaptionController.text.trim(),
+          caption: taggedCaption,
         );
         if (!mounted) return;
         setState(() {
@@ -250,7 +261,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
         setState(() {
           _queuedExternalPhotos.add({
             'url': url,
-            'caption': _photoCaptionController.text.trim(),
+            'caption': taggedCaption,
           });
           _externalPhotoUrlController.clear();
           _photoCaptionController.clear();
@@ -267,38 +278,75 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
   }
 
   Future<void> _editServerPhoto(AdminPhotoItem photo) async {
-    final captionCtrl = TextEditingController(text: photo.caption);
+    final captionCtrl = TextEditingController(
+      text: PlacePhoto.stripPeriodTag(photo.caption),
+    );
     final orderCtrl = TextEditingController(text: '${photo.sortOrder}');
+    var selectedPeriod = PlacePhoto.resolvePeriod(
+      assetPath: photo.assetPath,
+      caption: photo.caption,
+    );
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Fotoğraf Bilgilerini Düzenle'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: captionCtrl,
-              decoration: const InputDecoration(labelText: 'Açıklama'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Fotoğraf Bilgilerini Düzenle'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Görsel Dönemi',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.navy,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    selected: selectedPeriod == PhotoPeriod.old,
+                    label: const Text('Eski (Arşiv)'),
+                    onSelected: (_) =>
+                        setDialogState(() => selectedPeriod = PhotoPeriod.old),
+                  ),
+                  ChoiceChip(
+                    selected: selectedPeriod == PhotoPeriod.current,
+                    label: const Text('Yeni (Günümüz)'),
+                    onSelected: (_) => setDialogState(
+                      () => selectedPeriod = PhotoPeriod.current,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: captionCtrl,
+                decoration: const InputDecoration(labelText: 'Açıklama'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: orderCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(labelText: 'Sıra No'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('İptal'),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: orderCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Sıra No'),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Kaydet'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('İptal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Kaydet'),
-          ),
-        ],
       ),
     );
 
@@ -312,7 +360,10 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
       final updated = await widget.apiService.updatePhoto(
         widget.existingPlace!.id,
         photo.id,
-        caption: captionCtrl.text.trim(),
+        caption: PlacePhoto.applyPeriodTag(
+          captionCtrl.text.trim(),
+          selectedPeriod,
+        ),
         sortOrder: int.tryParse(orderCtrl.text.trim()),
       );
       if (!mounted) return;
@@ -876,10 +927,53 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
             ],
           ),
           const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text(
+                'Görsel Dönemi:',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.navy,
+                ),
+              ),
+              ChoiceChip(
+                selected: _newPhotoPeriod == PhotoPeriod.old,
+                avatar: Icon(
+                  Icons.history_rounded,
+                  size: 16,
+                  color: _newPhotoPeriod == PhotoPeriod.old
+                      ? Colors.white
+                      : const Color(0xFF7C4D1E),
+                ),
+                label: const Text('Eski (Arşiv)'),
+                onSelected: (_) =>
+                    setState(() => _newPhotoPeriod = PhotoPeriod.old),
+              ),
+              ChoiceChip(
+                selected: _newPhotoPeriod == PhotoPeriod.current,
+                avatar: Icon(
+                  Icons.photo_camera_rounded,
+                  size: 16,
+                  color: _newPhotoPeriod == PhotoPeriod.current
+                      ? Colors.white
+                      : AppColors.primaryBlue,
+                ),
+                label: const Text('Yeni (Günümüz)'),
+                onSelected: (_) =>
+                    setState(() => _newPhotoPeriod = PhotoPeriod.current),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           TextField(
             controller: _photoCaptionController,
             decoration: const InputDecoration(
               labelText: 'Yeni Fotoğraf Açıklaması (Opsiyonel)',
+              hintText: 'Örn: 1930\'lar Saat Kulesi Meydanı',
               isDense: true,
             ),
           ),
@@ -929,6 +1023,12 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
               spacing: 10,
               runSpacing: 10,
               children: _serverPhotos.map((photo) {
+                final period = PlacePhoto.resolvePeriod(
+                  assetPath: photo.assetPath,
+                  caption: photo.caption,
+                );
+                final cleanCaption = PlacePhoto.stripPeriodTag(photo.caption);
+                final isOld = period == PhotoPeriod.old;
                 return Container(
                   width: 165,
                   padding: const EdgeInsets.all(8),
@@ -945,26 +1045,56 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                         child: SizedBox(
                           width: double.infinity,
                           height: 86,
-                          child: photo.isNetworkImage
-                              ? Image.network(
-                                  photo.resolvedUrl(),
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => const Center(
-                                    child: Icon(Icons.broken_image_outlined),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              photo.isNetworkImage
+                                  ? Image.network(
+                                      photo.resolvedUrl(),
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => const Center(
+                                        child: Icon(Icons.broken_image_outlined),
+                                      ),
+                                    )
+                                  : Image.asset(
+                                      photo.assetPath,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => const Center(
+                                        child: Icon(Icons.image_outlined),
+                                      ),
+                                    ),
+                              Positioned(
+                                top: 5,
+                                left: 5,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
                                   ),
-                                )
-                              : Image.asset(
-                                  photo.assetPath,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => const Center(
-                                    child: Icon(Icons.image_outlined),
+                                  decoration: BoxDecoration(
+                                    color: (isOld
+                                            ? const Color(0xFF5D3A1A)
+                                            : AppColors.primaryBlue)
+                                        .withValues(alpha: 0.9),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    period.label,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        photo.caption.isEmpty ? '(Açıklama yok)' : photo.caption,
+                        cleanCaption.isEmpty ? '(Açıklama yok)' : cleanCaption,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
