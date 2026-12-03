@@ -979,50 +979,57 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               ),
             ),
 
-          // 2. Üst-Sol: Başlık, Arama ve Sol Dikey Kategori Paneli
+          // 2. Üst-Sol: Sol Dikey Kategori Paneli
           Positioned(
-            top: 0,
+            top: isWide ? 0 : 186,
             left: 0,
-            right: isWide ? null : (widget.onBackToMenu != null ? 64 : 0),
             bottom: 14,
             child: SafeArea(
               bottom: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TopMapBar(
-                      searchController: _searchController,
-                      searchQuery: _searchQuery,
-                      matchingPlaces: visiblePlaces,
-                      displayStopNumbers: displayStopNumbers,
-                      onSearchChanged: (value) =>
-                          setState(() => _searchQuery = value),
-                      onClearSearch: () => setState(() {
-                        _searchQuery = '';
-                        _searchController.clear();
-                      }),
-                      onPlacePicked: (place) =>
-                          _selectPlace(place, closeSearch: true),
-                    ),
-                    const SizedBox(height: 10),
-                    Flexible(
-                      fit: FlexFit.loose,
-                      child: MapCategorySidebar(
-                        isExpanded: isCategoryExpanded,
-                        selectedCategory: _selectedCategory,
-                        totalCount: _places.length,
-                        categoryCounts: categoryCounts,
-                        onToggleExpanded: () => setState(() {
-                          _categoryPanelExpanded = !isCategoryExpanded;
-                        }),
-                        onCategorySelected: (category) =>
-                            _selectCategory(category, isWide: isWide),
-                      ),
-                    ),
-                  ],
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: MapCategorySidebar(
+                    isExpanded: isCategoryExpanded,
+                    selectedCategory: _selectedCategory,
+                    totalCount: _places.length,
+                    categoryCounts: categoryCounts,
+                    onToggleExpanded: () => setState(() {
+                      _categoryPanelExpanded = !isCategoryExpanded;
+                    }),
+                    onCategorySelected: (category) =>
+                        _selectCategory(category, isWide: isWide),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // 2a. Üst-Orta: Başlık ve Arama Çubuğu
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            top: isWide ? 14 : 62,
+            left: 16,
+            right: isWide && selected != null ? 436 : 16,
+            child: SafeArea(
+              bottom: false,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: TopMapBar(
+                  searchController: _searchController,
+                  searchQuery: _searchQuery,
+                  matchingPlaces: visiblePlaces,
+                  displayStopNumbers: displayStopNumbers,
+                  onSearchChanged: (value) =>
+                      setState(() => _searchQuery = value),
+                  onClearSearch: () => setState(() {
+                    _searchQuery = '';
+                    _searchController.clear();
+                  }),
+                  onPlacePicked: (place) =>
+                      _selectPlace(place, closeSearch: true),
                 ),
               ),
             ),
@@ -1062,7 +1069,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
             duration: const Duration(milliseconds: 240),
             curve: Curves.easeOutCubic,
             right: isWide && selected != null ? 436 : 16,
-            bottom: !isWide && selected != null ? 24 : 24,
+            bottom: 24,
             child: SafeArea(
               child: MapActionButtons(
                 layerMode: _layerMode,

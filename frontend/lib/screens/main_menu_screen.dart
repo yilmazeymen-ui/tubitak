@@ -358,24 +358,26 @@ class _MainMenuScreenState extends State<MainMenuScreen>
             ),
           ),
 
-          // Ana içerik (üst panoramik banner ile birlikte doğal kayar)
-          SafeArea(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  // 1. Üst çubuk — sol üstte "Proje Hakkında", ortada Çanakkale & Türk Bayrağı, sağda Hesap
-                  _TopNavbar(
-                    isWide: isWide,
-                    onAboutTap: () => _openAboutDialog(context),
-                    authController: widget.authController,
-                  ),
+          // Ana içerik (üst çubuk tepede sabit, alt içerik kayar)
+          Column(
+            children: [
+              // 1. Sabit üst çubuk — sol üstte "Proje Hakkında", ortada Adım Adım Çanakkale logosu, sağda Hesap
+              _TopNavbar(
+                isWide: isWide,
+                onAboutTap: () => _openAboutDialog(context),
+                authController: widget.authController,
+              ),
 
-                  // 2. Karşılama ve aşağıdan gelen butonlar
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isWide ? 36 : 18,
-                      vertical: isWide ? 20 : 16,
-                    ),
+              // 2. Karşılama ve aşağıdan gelen butonlar
+              Expanded(
+                child: SafeArea(
+                  top: false,
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isWide ? 36 : 18,
+                        vertical: isWide ? 20 : 16,
+                      ),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 960),
@@ -570,9 +572,10 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -634,15 +637,16 @@ class _TopNavbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final graphicHeight = isWide ? 66.0 : 44.0;
+    final graphicHeight = isWide ? 70.0 : 50.0;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final showExpandedAuth = screenWidth >= 960;
 
     final aboutButton = Material(
-      color: AppColors.softSky,
+      color: Colors.white.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
+        hoverColor: Colors.white.withValues(alpha: 0.12),
         onTap: onAboutTap,
         child: Container(
           padding: EdgeInsets.symmetric(
@@ -652,7 +656,7 @@ class _TopNavbar extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: AppColors.primaryBlue.withValues(alpha: 0.28),
+              color: Colors.white.withValues(alpha: 0.18),
             ),
           ),
           child: Row(
@@ -661,7 +665,7 @@ class _TopNavbar extends StatelessWidget {
               Icon(
                 Icons.info_outline_rounded,
                 size: isWide ? 16 : 15,
-                color: AppColors.deepBlue,
+                color: AppColors.skyBlue,
               ),
               const SizedBox(width: 6),
               Text(
@@ -669,7 +673,7 @@ class _TopNavbar extends StatelessWidget {
                 style: TextStyle(
                   fontSize: isWide ? 12.5 : 11.5,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.deepBlue,
+                  color: AppColors.softSky,
                 ),
               ),
             ],
@@ -680,181 +684,82 @@ class _TopNavbar extends StatelessWidget {
 
     final centeredBrand = Semantics(
       label: 'Adım Adım Çanakkale',
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          _TurkishFlagBadge(height: isWide ? 28 : 22),
-          SizedBox(width: isWide ? 18 : 12),
-          Flexible(
-            child: Image.asset(
-              'assets/images/canakkale_banner.png',
-              height: graphicHeight,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-              errorBuilder: (context, error, stackTrace) {
-                return const Text(
-                  'ÇANAKKALE',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.navy,
-                  ),
-                );
-              },
+      child: Image.asset(
+        'assets/images/adim_adim_canakkale_logo_dark.png',
+        height: graphicHeight,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (context, error, stackTrace) {
+          return const Text(
+            'Adım Adım Çanakkale',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              color: AppColors.white,
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
 
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(
-        horizontal: isWide ? 28 : 14,
-        vertical: isWide ? 12 : 10,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.white.withValues(alpha: 0.96),
-        border: const Border(
-          bottom: BorderSide(color: AppColors.border, width: 1),
+      decoration: const BoxDecoration(
+        color: AppColors.darkNavbar,
+        border: Border(
+          bottom: BorderSide(color: AppColors.darkNavbarBorder, width: 1),
         ),
       ),
-      child: isWide
-          ? Stack(
-              alignment: Alignment.center,
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: aboutButton,
-                ),
-                centeredBrand,
-                if (authController != null)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: AccountActionButton(
-                      authController: authController!,
-                      compact: !showExpandedAuth,
-                    ),
-                  ),
-              ],
-            )
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: isWide ? 28 : 14,
+            vertical: isWide ? 12 : 10,
+          ),
+          child: isWide
+              ? Stack(
+                  alignment: Alignment.center,
                   children: [
-                    aboutButton,
-                    const Spacer(),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: aboutButton,
+                    ),
+                    centeredBrand,
                     if (authController != null)
-                      AccountActionButton(
-                        authController: authController!,
-                        compact: true,
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: AccountActionButton(
+                          authController: authController!,
+                          compact: !showExpandedAuth,
+                          onDarkSurface: true,
+                        ),
                       ),
                   ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        aboutButton,
+                        const Spacer(),
+                        if (authController != null)
+                          AccountActionButton(
+                            authController: authController!,
+                            compact: true,
+                            onDarkSurface: true,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Center(child: centeredBrand),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                Center(child: centeredBrand),
-              ],
-            ),
-    );
-  }
-}
-
-/// Resmî 3:2 oranında, ay-yıldızlı Türk Bayrağı vektör bileşeni.
-class _TurkishFlagBadge extends StatelessWidget {
-  const _TurkishFlagBadge({this.height = 26});
-
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final width = height * 1.5;
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.16),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: CustomPaint(
-        painter: _TurkishFlagPainter(),
+        ),
       ),
     );
   }
-}
-
-class _TurkishFlagPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final h = size.height;
-    final w = size.width;
-
-    // Al kırmızı zemin (#E30A17)
-    final redPaint = Paint()
-      ..color = const Color(0xFFE30A17)
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), redPaint);
-
-    final whitePaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-
-    // Ay (Hilâl) — dış daireden iç daire farkı
-    final outerCircle = Path()
-      ..addOval(
-        Rect.fromCircle(
-          center: Offset(0.50 * h, 0.50 * h),
-          radius: 0.25 * h,
-        ),
-      );
-    final innerCircle = Path()
-      ..addOval(
-        Rect.fromCircle(
-          center: Offset(0.5625 * h, 0.50 * h),
-          radius: 0.20 * h,
-        ),
-      );
-    final crescent = Path.combine(
-      PathOperation.difference,
-      outerCircle,
-      innerCircle,
-    );
-    canvas.drawPath(crescent, whitePaint);
-
-    // 5 köşeli yıldız (bir ucu sola, hilâle dönük)
-    final starCenter = Offset(0.88 * h, 0.50 * h);
-    final outerRadius = 0.125 * h;
-    final innerRadius = outerRadius * 0.382;
-    final star = Path();
-
-    for (var i = 0; i < 10; i++) {
-      final radius = i.isEven ? outerRadius : innerRadius;
-      // math.pi (180°) açısı yıldızın bir ucunu doğrudan hilâle çevirir
-      final angle = math.pi + (i * math.pi / 5);
-      final dx = starCenter.dx + radius * math.cos(angle);
-      final dy = starCenter.dy + radius * math.sin(angle);
-      if (i == 0) {
-        star.moveTo(dx, dy);
-      } else {
-        star.lineTo(dx, dy);
-      }
-    }
-    star.close();
-    canvas.drawPath(star, whitePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _FlutterStyleHero extends StatefulWidget {

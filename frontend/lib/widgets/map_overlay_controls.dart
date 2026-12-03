@@ -672,6 +672,38 @@ class MapActionButtons extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
+        // Zoom ve Merkez grubu
+        Material(
+          color: AppColors.cardSurface.withValues(alpha: 0.96),
+          elevation: 5,
+          shadowColor: Colors.black.withValues(alpha: 0.2),
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _SquareIconButton(
+                icon: Icons.add_rounded,
+                tooltip: 'Yakınlaştır',
+                onTap: onZoomIn,
+              ),
+              const Divider(height: 1, thickness: 1, color: AppColors.border),
+              _SquareIconButton(
+                icon: Icons.remove_rounded,
+                tooltip: 'Uzaklaştır',
+                onTap: onZoomOut,
+              ),
+              const Divider(height: 1, thickness: 1, color: AppColors.border),
+              _SquareIconButton(
+                icon: Icons.center_focus_strong_rounded,
+                tooltip: 'Çanakkale merkezine dön',
+                onTap: onResetCenter,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
         // Yeni Konum Ekle butonu (yalnızca showAddLocation açıkken gösterilir)
         if (showAddLocation) ...[
           _FloatingMapPillButton(
@@ -705,38 +737,6 @@ class MapActionButtons extends StatelessWidget {
           label: showRoute ? 'Rotayı Gizle' : 'Adım Adım Rota',
           isActive: showRoute,
           onTap: onToggleRoute,
-        ),
-        const SizedBox(height: 12),
-
-        // Zoom ve Merkez grubu
-        Material(
-          color: AppColors.cardSurface.withValues(alpha: 0.96),
-          elevation: 5,
-          shadowColor: Colors.black.withValues(alpha: 0.2),
-          borderRadius: BorderRadius.circular(14),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _SquareIconButton(
-                icon: Icons.add_rounded,
-                tooltip: 'Yakınlaştır',
-                onTap: onZoomIn,
-              ),
-              const Divider(height: 1, thickness: 1, color: AppColors.border),
-              _SquareIconButton(
-                icon: Icons.remove_rounded,
-                tooltip: 'Uzaklaştır',
-                onTap: onZoomOut,
-              ),
-              const Divider(height: 1, thickness: 1, color: AppColors.border),
-              _SquareIconButton(
-                icon: Icons.center_focus_strong_rounded,
-                tooltip: 'Çanakkale merkezine dön',
-                onTap: onResetCenter,
-              ),
-            ],
-          ),
         ),
       ],
     );

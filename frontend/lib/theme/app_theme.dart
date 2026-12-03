@@ -14,6 +14,8 @@ class AppColors {
   static const Color ink = Color(0xFF0F1F38);
   static const Color mutedInk = Color(0xFF4A607A);
   static const Color border = Color(0xFFD6E5F7);
+  static const Color darkNavbar = Color(0xFF101418); // Cool charcoal-slate
+  static const Color darkNavbarBorder = Color(0xFF202933);
 
   // Harita kategorileri için uyumlu renk paleti
   static const Color cobalt = Color(0xFF1D4ED8);

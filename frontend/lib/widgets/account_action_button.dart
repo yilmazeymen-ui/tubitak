@@ -13,11 +13,13 @@ class AccountActionButton extends StatelessWidget {
     required this.authController,
     this.compact = false,
     this.elevated = false,
+    this.onDarkSurface = false,
   });
 
   final AuthController authController;
   final bool compact;
   final bool elevated;
+  final bool onDarkSurface;
 
   void _openAdminPanel(BuildContext context) {
     Navigator.of(context).pushNamed('/admin');
@@ -59,6 +61,7 @@ class AccountActionButton extends StatelessWidget {
           if (compact) {
             return _GuestCompactButton(
               elevated: elevated,
+              onDarkSurface: onDarkSurface,
               onTap: () => _openAuth(context, mode: AuthDialogMode.login),
             );
           }
@@ -69,7 +72,17 @@ class AccountActionButton extends StatelessWidget {
               OutlinedButton(
                 onPressed: () => _openAuth(context, mode: AuthDialogMode.login),
                 style: OutlinedButton.styleFrom(
-                  backgroundColor: AppColors.white,
+                  backgroundColor: onDarkSurface
+                      ? Colors.white.withValues(alpha: 0.06)
+                      : AppColors.white,
+                  foregroundColor:
+                      onDarkSurface ? AppColors.white : AppColors.deepBlue,
+                  side: BorderSide(
+                    color: onDarkSurface
+                        ? Colors.white.withValues(alpha: 0.28)
+                        : AppColors.primaryBlue,
+                    width: 1.3,
+                  ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 10,
@@ -203,7 +216,9 @@ class AccountActionButton extends StatelessWidget {
             ),
           ],
           child: Material(
-            color: AppColors.white,
+            color: onDarkSurface
+                ? Colors.white.withValues(alpha: 0.08)
+                : AppColors.white,
             elevation: elevated ? 6 : 0,
             shadowColor: Colors.black.withValues(alpha: 0.22),
             borderRadius: BorderRadius.circular(999),
@@ -212,7 +227,9 @@ class AccountActionButton extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color: AppColors.primaryBlue.withValues(alpha: 0.35),
+                  color: onDarkSurface
+                      ? Colors.white.withValues(alpha: 0.22)
+                      : AppColors.primaryBlue.withValues(alpha: 0.35),
                   width: 1.2,
                 ),
               ),
@@ -245,19 +262,22 @@ class AccountActionButton extends StatelessWidget {
                       child: Text(
                         user.displayName,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.navy,
+                          color:
+                              onDarkSurface ? AppColors.white : AppColors.navy,
                         ),
                       ),
                     ),
                   ],
                   const SizedBox(width: 4),
-                  const Icon(
+                  Icon(
                     Icons.keyboard_arrow_down_rounded,
                     size: 18,
-                    color: AppColors.mutedInk,
+                    color: onDarkSurface
+                        ? Colors.white.withValues(alpha: 0.72)
+                        : AppColors.mutedInk,
                   ),
                 ],
               ),
@@ -273,17 +293,21 @@ class _GuestCompactButton extends StatelessWidget {
   const _GuestCompactButton({
     required this.elevated,
     required this.onTap,
+    this.onDarkSurface = false,
   });
 
   final bool elevated;
   final VoidCallback onTap;
+  final bool onDarkSurface;
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
       message: 'Giriş Yap veya Hesap Oluştur',
       child: Material(
-        color: AppColors.white,
+        color: onDarkSurface
+            ? Colors.white.withValues(alpha: 0.08)
+            : AppColors.white,
         elevation: elevated ? 6 : 0,
         shadowColor: Colors.black.withValues(alpha: 0.22),
         borderRadius: BorderRadius.circular(999),
@@ -295,23 +319,26 @@ class _GuestCompactButton extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
               border: Border.all(
-                color: AppColors.primaryBlue.withValues(alpha: 0.45),
+                color: onDarkSurface
+                    ? Colors.white.withValues(alpha: 0.22)
+                    : AppColors.primaryBlue.withValues(alpha: 0.45),
                 width: 1.2,
               ),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.person_outline_rounded,
                   size: 18,
-                  color: AppColors.primaryBlue,
+                  color:
+                      onDarkSurface ? AppColors.skyBlue : AppColors.primaryBlue,
                 ),
-                SizedBox(width: 6),
+                const SizedBox(width: 6),
                 Text(
                   'Giriş / Kayıt',
                   style: TextStyle(
-                    color: AppColors.navy,
+                    color: onDarkSurface ? AppColors.white : AppColors.navy,
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
