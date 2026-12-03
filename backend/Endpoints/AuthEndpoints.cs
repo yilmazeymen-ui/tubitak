@@ -11,8 +11,10 @@ namespace backend.Endpoints;
 
 public static class AuthEndpoints
 {
-    private const int MaxFailedLoginAttempts = 5;
+    private const int MaxFailedLoginAttemptsGlobal = 50;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+    private static readonly User DummyUser = new();
+    private static readonly string DummyPasswordHash = new PasswordHasher<User>().HashPassword(DummyUser, "DummyPassword!2026");
 
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
@@ -33,12 +35,10 @@ public static class AuthEndpoints
             }
 
             var exists = await dbContext.Users.AnyAsync(u => u.Email == email, cancellationToken);
-            if (exists)
-            {
-                return Results.Conflict(new { message = "Bu e-posta adresi zaten kayıtlı." });
-            }
+            var sendResult = exists
+                ? await emailVerificationService.SendAccountExistsNoticeWithCooldownAsync(email, cancellationToken)
+                : await emailVerificationService.SendRegistrationCodeAsync(email, cancellationToken);
 
-            var sendResult = await emailVerificationService.SendRegistrationCodeAsync(email, cancellationToken);
             if (!sendResult.Succeeded)
             {
                 if (sendResult.IsCooldownActive)
@@ -59,13 +59,15 @@ public static class AuthEndpoints
 
             await auditLogService.WriteAsync(new AuditLogEntry(
                 Category: AuditLogCategory.Auth,
-                Action: "Auth.VerificationCodeSent",
-                Summary: $"Kayıt doğrulama kodu gönderildi: {email}.",
+                Action: exists ? "Auth.VerificationCodeSuppressed" : "Auth.VerificationCodeSent",
+                Summary: exists
+                    ? $"Kayıtlı e-posta için doğrulama kodu yerine bilgilendirme gönderildi: {email}."
+                    : $"Kayıt doğrulama kodu gönderildi: {email}.",
                 Level: AuditLogLevel.Info,
                 TargetType: "EmailVerification",
                 TargetId: null,
                 TargetDisplayName: email,
-                Details: new { email, expiresInSeconds = sendResult.ExpiresInSeconds },
+                Details: new { email, existingAccount = exists, expiresInSeconds = sendResult.ExpiresInSeconds },
                 StatusCode: StatusCodes.Status200OK,
                 ActorEmailOverride: email,
                 ActorRoleOverride: "Anonymous"),
@@ -114,12 +116,6 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { message = "E-posta doğrulama kodu zorunludur." });
             }
 
-            var exists = await dbContext.Users.AnyAsync(u => u.Email == email, cancellationToken);
-            if (exists)
-            {
-                return Results.Conflict(new { message = "Bu e-posta adresi zaten kayıtlı." });
-            }
-
             var verifyResult = await emailVerificationService.VerifyAndConsumeCodeAsync(email, code, cancellationToken);
             if (!verifyResult.Succeeded)
             {
@@ -138,6 +134,12 @@ public static class AuthEndpoints
                     cancellationToken);
 
                 return Results.BadRequest(new { message = verifyResult.ErrorMessage ?? "Doğrulama kodu geçersiz." });
+            }
+
+            var exists = await dbContext.Users.AnyAsync(u => u.Email == email, cancellationToken);
+            if (exists)
+            {
+                return Results.Conflict(new { message = "Bu e-posta adresi zaten kayıtlı." });
             }
 
             var user = new User
@@ -176,9 +178,11 @@ public static class AuthEndpoints
 
         group.MapPost("/login", async (
             LoginRequest request,
+            HttpContext httpContext,
             AppDbContext dbContext,
             IPasswordHasher<User> passwordHasher,
             JwtTokenService jwtTokenService,
+            LoginThrottleService loginThrottle,
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
@@ -190,60 +194,100 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { message = "E-posta ve parola zorunludur." });
             }
 
-            var user = await dbContext.Users
-                .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+            var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-            if (user is null)
+            if (loginThrottle.IsBlocked(email, clientIp, out _))
             {
                 await auditLogService.WriteAsync(new AuditLogEntry(
                     Category: AuditLogCategory.Auth,
-                    Action: "Auth.LoginFailed",
-                    Summary: $"Başarısız giriş denemesi (geçersiz kimlik): {email}.",
+                    Action: "Auth.LoginBlocked",
+                    Summary: $"IP bazlı geçici kilit nedeniyle giriş engellendi: {email}.",
                     Level: AuditLogLevel.Warning,
                     TargetType: "User",
                     TargetId: null,
                     TargetDisplayName: email,
-                    Details: new { attemptedEmail = email, reason = "InvalidCredentials" },
-                    StatusCode: StatusCodes.Status401Unauthorized,
+                    Details: new { attemptedEmail = email, reason = "IpThrottled" },
+                    StatusCode: StatusCodes.Status429TooManyRequests,
                     ActorUserIdOverride: null,
                     ActorEmailOverride: email,
                     ActorDisplayNameOverride: null,
                     ActorRoleOverride: "Anonymous"),
                     cancellationToken);
 
-                return Results.Unauthorized();
+                return Results.Json(
+                    new { message = "Çok fazla hatalı giriş denemesi nedeniyle bu konumdan giriş geçici olarak kısıtlandı. Lütfen daha sonra tekrar deneyin." },
+                    statusCode: StatusCodes.Status429TooManyRequests);
+            }
+
+            var user = await dbContext.Users
+                .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+
+            if (user is null)
+            {
+                // Sabit zamanlı yanıt için sahte hash doğrulaması çalıştırılır.
+                passwordHasher.VerifyHashedPassword(DummyUser, DummyPasswordHash, password);
+                var isIpLocked = loginThrottle.RegisterFailure(email, clientIp);
+
+                await auditLogService.WriteAsync(new AuditLogEntry(
+                    Category: AuditLogCategory.Auth,
+                    Action: isIpLocked ? "Auth.LoginBlocked" : "Auth.LoginFailed",
+                    Summary: $"Başarısız giriş denemesi (geçersiz kimlik): {email}.",
+                    Level: AuditLogLevel.Warning,
+                    TargetType: "User",
+                    TargetId: null,
+                    TargetDisplayName: email,
+                    Details: new { attemptedEmail = email, reason = isIpLocked ? "IpThrottled" : "InvalidCredentials" },
+                    StatusCode: isIpLocked ? StatusCodes.Status429TooManyRequests : StatusCodes.Status401Unauthorized,
+                    ActorUserIdOverride: null,
+                    ActorEmailOverride: email,
+                    ActorDisplayNameOverride: null,
+                    ActorRoleOverride: "Anonymous"),
+                    cancellationToken);
+
+                return isIpLocked
+                    ? Results.Json(
+                        new { message = "Çok fazla hatalı giriş denemesi nedeniyle bu konumdan giriş geçici olarak kısıtlandı. Lütfen daha sonra tekrar deneyin." },
+                        statusCode: StatusCodes.Status429TooManyRequests)
+                    : Results.Unauthorized();
             }
 
             var now = DateTime.UtcNow;
             if (user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value > now)
             {
+                passwordHasher.VerifyHashedPassword(DummyUser, DummyPasswordHash, password);
+                var isIpLocked = loginThrottle.RegisterFailure(email, clientIp);
+
                 await auditLogService.WriteAsync(new AuditLogEntry(
                     Category: AuditLogCategory.Auth,
                     Action: "Auth.LoginBlocked",
-                    Summary: $"Kilitli hesaba giriş denemesi: {user.Email}.",
+                    Summary: $"Genel kilit altındaki hesaba giriş denemesi: {user.Email}.",
                     Level: AuditLogLevel.Warning,
                     TargetType: "User",
                     TargetId: user.Id.ToString(),
                     TargetDisplayName: user.Email,
-                    Details: new { attemptedEmail = user.Email, reason = "AccountLocked", lockoutEndUtc = user.LockoutEndUtc.Value },
-                    StatusCode: StatusCodes.Status429TooManyRequests,
+                    Details: new { attemptedEmail = user.Email, reason = "GlobalAccountLocked", lockoutEndUtc = user.LockoutEndUtc.Value },
+                    StatusCode: isIpLocked ? StatusCodes.Status429TooManyRequests : StatusCodes.Status401Unauthorized,
                     ActorUserIdOverride: user.Id,
                     ActorEmailOverride: user.Email,
                     ActorDisplayNameOverride: user.DisplayName,
                     ActorRoleOverride: user.Role.ToString()),
                     cancellationToken);
 
-                return Results.Json(
-                    new { message = "Çok fazla hatalı giriş denemesi nedeniyle hesabınız geçici olarak kilitlendi. Lütfen daha sonra tekrar deneyin." },
-                    statusCode: StatusCodes.Status429TooManyRequests);
+                return isIpLocked
+                    ? Results.Json(
+                        new { message = "Çok fazla hatalı giriş denemesi nedeniyle bu konumdan giriş geçici olarak kısıtlandı. Lütfen daha sonra tekrar deneyin." },
+                        statusCode: StatusCodes.Status429TooManyRequests)
+                    : Results.Unauthorized();
             }
 
             var verifyResult = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
             if (verifyResult == PasswordVerificationResult.Failed)
             {
+                var isIpLocked = loginThrottle.RegisterFailure(email, clientIp);
+
                 user.FailedLoginAttempts++;
-                var isNowLocked = user.FailedLoginAttempts >= MaxFailedLoginAttempts;
-                if (isNowLocked)
+                var isGloballyLocked = user.FailedLoginAttempts >= MaxFailedLoginAttemptsGlobal;
+                if (isGloballyLocked)
                 {
                     user.LockoutEndUtc = now.Add(LockoutDuration);
                     user.FailedLoginAttempts = 0;
@@ -251,9 +295,9 @@ public static class AuthEndpoints
 
                 auditLogService.Stage(new AuditLogEntry(
                     Category: AuditLogCategory.Auth,
-                    Action: isNowLocked ? "Auth.AccountLocked" : "Auth.LoginFailed",
-                    Summary: isNowLocked
-                        ? $"Ardışık hatalı giriş denemeleri nedeniyle hesap kilitlendi: {user.Email}."
+                    Action: isGloballyLocked ? "Auth.AccountLocked" : (isIpLocked ? "Auth.LoginBlocked" : "Auth.LoginFailed"),
+                    Summary: isGloballyLocked
+                        ? $"Çok sayıda ardışık hatalı giriş denemesi nedeniyle hesap geçici olarak kilitlendi: {user.Email}."
                         : $"Başarısız giriş denemesi (hatalı parola): {user.Email}.",
                     Level: AuditLogLevel.Warning,
                     TargetType: "User",
@@ -262,11 +306,11 @@ public static class AuthEndpoints
                     Details: new
                     {
                         attemptedEmail = user.Email,
-                        reason = isNowLocked ? "AccountLocked" : "InvalidCredentials",
+                        reason = isGloballyLocked ? "GlobalAccountLocked" : (isIpLocked ? "IpThrottled" : "InvalidCredentials"),
                         failedAttempts = user.FailedLoginAttempts,
                         lockoutEndUtc = user.LockoutEndUtc
                     },
-                    StatusCode: isNowLocked ? StatusCodes.Status429TooManyRequests : StatusCodes.Status401Unauthorized,
+                    StatusCode: isIpLocked ? StatusCodes.Status429TooManyRequests : StatusCodes.Status401Unauthorized,
                     ActorUserIdOverride: user.Id,
                     ActorEmailOverride: user.Email,
                     ActorDisplayNameOverride: user.DisplayName,
@@ -274,13 +318,14 @@ public static class AuthEndpoints
 
                 await dbContext.SaveChangesAsync(cancellationToken);
 
-                return isNowLocked
+                return isIpLocked
                     ? Results.Json(
-                        new { message = "Çok fazla hatalı giriş denemesi nedeniyle hesabınız geçici olarak kilitlendi. Lütfen daha sonra tekrar deneyin." },
+                        new { message = "Çok fazla hatalı giriş denemesi nedeniyle bu konumdan giriş geçici olarak kısıtlandı. Lütfen daha sonra tekrar deneyin." },
                         statusCode: StatusCodes.Status429TooManyRequests)
                     : Results.Unauthorized();
             }
 
+            loginThrottle.Reset(email, clientIp);
             user.FailedLoginAttempts = 0;
             user.LockoutEndUtc = null;
 
@@ -466,6 +511,7 @@ public static class AuthEndpoints
             ClaimsPrincipal principal,
             AppDbContext dbContext,
             IPasswordHasher<User> passwordHasher,
+            LocalPhotoStorageService storageService,
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
@@ -506,7 +552,7 @@ public static class AuthEndpoints
                 }
             }
 
-            await PreserveUserHistoryBeforeDeleteAsync(dbContext, user, cancellationToken);
+            var orphanPhotoPaths = await PreserveUserHistoryBeforeDeleteAsync(dbContext, user, cancellationToken);
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.Auth,
@@ -526,6 +572,11 @@ public static class AuthEndpoints
             dbContext.Users.Remove(user);
             await dbContext.SaveChangesAsync(cancellationToken);
 
+            foreach (var path in orphanPhotoPaths)
+            {
+                storageService.TryDeleteLocalFile(path);
+            }
+
             return Results.Ok(new { message = "Hesabınız kalıcı olarak silindi." });
         })
         .RequireAuthorization()
@@ -535,20 +586,31 @@ public static class AuthEndpoints
         return app;
     }
 
-    internal static async Task PreserveUserHistoryBeforeDeleteAsync(
+    internal static async Task<List<string>> PreserveUserHistoryBeforeDeleteAsync(
         AppDbContext dbContext,
         User user,
         CancellationToken cancellationToken)
     {
         var submittedPlaces = await dbContext.HistoricalPlaces
+            .Include(p => p.Photos)
             .Where(p => p.SubmittedByUserId == user.Id)
             .ToListAsync(cancellationToken);
 
+        var orphanPhotoPaths = new List<string>();
+
         foreach (var place in submittedPlaces)
         {
-            place.SubmittedByDisplayName = user.DisplayName;
-            place.SubmittedByEmail = user.Email;
-            place.SubmittedByUserId = null;
+            if (place.Status != ModerationStatus.Approved)
+            {
+                orphanPhotoPaths.AddRange(place.Photos.Select(p => p.AssetPath));
+                dbContext.HistoricalPlaces.Remove(place);
+            }
+            else
+            {
+                place.SubmittedByDisplayName = user.DisplayName;
+                place.SubmittedByEmail = user.Email;
+                place.SubmittedByUserId = null;
+            }
         }
 
         var reviewedPlaces = await dbContext.HistoricalPlaces
@@ -560,6 +622,8 @@ public static class AuthEndpoints
             place.ReviewedByDisplayName = user.DisplayName;
             place.ReviewedByUserId = null;
         }
+
+        return orphanPhotoPaths;
     }
 
     private static bool IsValidEmail(string email)

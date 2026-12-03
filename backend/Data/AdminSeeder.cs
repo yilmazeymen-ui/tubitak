@@ -31,18 +31,24 @@ public static class AdminSeeder
             return;
         }
 
+        var anyAdminExists = await dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.Role == UserRole.Admin, cancellationToken);
+
+        if (anyAdminExists)
+        {
+            return;
+        }
+
         var existing = await dbContext.Users
+            .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
 
         if (existing is not null)
         {
-            if (existing.Role != UserRole.Admin)
-            {
-                existing.Role = UserRole.Admin;
-                await dbContext.SaveChangesAsync(cancellationToken);
-                logger.LogInformation("Promoted existing user '{Email}' to Admin.", email);
-            }
-
+            logger.LogWarning(
+                "Skipping SeedAdmin because a non-admin account already exists for '{Email}'. Refusing automatic role promotion.",
+                email);
             return;
         }
 

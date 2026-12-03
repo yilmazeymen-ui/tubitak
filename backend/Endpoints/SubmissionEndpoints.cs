@@ -19,6 +19,7 @@ public static class SubmissionEndpoints
             CreatePlaceSubmissionRequest request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
+            IConfiguration configuration,
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
@@ -27,20 +28,49 @@ public static class SubmissionEndpoints
                 return Results.Unauthorized();
             }
 
-            var validationError = ValidateSubmissionFields(
+            if (request.ExternalPhotos is { Count: > 0 })
+            {
+                return Results.BadRequest(new { message = "Harici fotoğraf URL'si yalnızca yöneticiler tarafından eklenebilir." });
+            }
+
+            var validationError = SubmissionLimits.ValidateSubmissionFields(
                 request.CityId,
                 request.Name,
                 request.Subtitle,
                 request.Category,
                 request.Era,
+                request.YearLabel,
                 request.Latitude,
                 request.Longitude,
+                request.SymbolType,
                 request.Summary,
-                request.Address);
+                request.History,
+                request.CulturalNote,
+                request.Address,
+                request.Sources);
 
             if (validationError is not null)
             {
                 return Results.BadRequest(new { message = validationError });
+            }
+
+            var maxOpenPerUser = configuration.GetValue<int?>("Submissions:MaxOpenPerUser")
+                ?? SubmissionLimits.DefaultMaxOpenSubmissionsPerUser;
+
+            if (maxOpenPerUser > 0)
+            {
+                var openCount = await dbContext.HistoricalPlaces
+                    .CountAsync(
+                        p => p.SubmittedByUserId == userId &&
+                             (p.Status == ModerationStatus.Pending || p.Status == ModerationStatus.Rejected),
+                        cancellationToken);
+
+                if (openCount >= maxOpenPerUser)
+                {
+                    return Results.Json(
+                        new { message = $"En fazla {maxOpenPerUser} adet bekleyen veya reddedilmiş öneriniz olabilir. Yeni öneri göndermeden önce mevcut önerilerinizin sonuçlanmasını bekleyin." },
+                        statusCode: StatusCodes.Status429TooManyRequests);
+                }
             }
 
             var city = await dbContext.Cities
@@ -57,6 +87,8 @@ public static class SubmissionEndpoints
                 .Where(u => u.Id == userId)
                 .Select(u => new { u.DisplayName, u.Email })
                 .FirstOrDefaultAsync(cancellationToken);
+
+            SubmissionLimits.TryNormalizeSymbolType(request.SymbolType, out var normalizedSymbolType);
 
             var placeId = SlugHelper.GeneratePlaceId(request.Name);
             var now = DateTime.UtcNow;
@@ -79,7 +111,7 @@ public static class SubmissionEndpoints
                 YearLabel = request.YearLabel?.Trim() ?? string.Empty,
                 Latitude = request.Latitude,
                 Longitude = request.Longitude,
-                SymbolType = string.IsNullOrWhiteSpace(request.SymbolType) ? "monument" : request.SymbolType.Trim(),
+                SymbolType = normalizedSymbolType,
                 ImageFolder = $"/uploads/places/{placeId}/",
                 Summary = request.Summary.Trim(),
                 History = request.History?.Trim() ?? string.Empty,
@@ -96,32 +128,6 @@ public static class SubmissionEndpoints
                     {
                         PlaceId = placeId,
                         Name = src.Trim(),
-                        SortOrder = order++
-                    });
-                }
-            }
-
-            if (request.ExternalPhotos is { Count: > 0 })
-            {
-                var order = 1;
-                foreach (var photo in request.ExternalPhotos)
-                {
-                    if (string.IsNullOrWhiteSpace(photo.Url))
-                    {
-                        continue;
-                    }
-
-                    if (!Uri.TryCreate(photo.Url.Trim(), UriKind.Absolute, out var uri) ||
-                        (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-                    {
-                        return Results.BadRequest(new { message = $"Geçersiz fotoğraf URL'si: {photo.Url}" });
-                    }
-
-                    place.Photos.Add(new PlacePhoto
-                    {
-                        PlaceId = placeId,
-                        AssetPath = uri.ToString(),
-                        Caption = photo.Caption?.Trim() ?? string.Empty,
                         SortOrder = order++
                     });
                 }
@@ -151,6 +157,7 @@ public static class SubmissionEndpoints
             place.City = city;
             return Results.Created($"/api/submissions/{place.Id}", MySubmissionDto.FromEntity(place));
         })
+        .RequireRateLimiting("submission-write")
         .WithName("CreatePlaceSubmission");
 
         group.MapGet("/mine", async (
@@ -189,16 +196,21 @@ public static class SubmissionEndpoints
                 return Results.Unauthorized();
             }
 
-            var validationError = ValidateSubmissionFields(
+            var validationError = SubmissionLimits.ValidateSubmissionFields(
                 request.CityId,
                 request.Name,
                 request.Subtitle,
                 request.Category,
                 request.Era,
+                request.YearLabel,
                 request.Latitude,
                 request.Longitude,
+                request.SymbolType,
                 request.Summary,
-                request.Address);
+                request.History,
+                request.CulturalNote,
+                request.Address,
+                request.Sources);
 
             if (validationError is not null)
             {
@@ -235,6 +247,8 @@ public static class SubmissionEndpoints
                 return Results.BadRequest(new { message = $"Geçersiz il kodu: {request.CityId}." });
             }
 
+            SubmissionLimits.TryNormalizeSymbolType(request.SymbolType, out var normalizedSymbolType);
+
             place.CityId = request.CityId;
             place.Name = request.Name.Trim();
             place.Subtitle = request.Subtitle.Trim();
@@ -243,7 +257,7 @@ public static class SubmissionEndpoints
             place.YearLabel = request.YearLabel?.Trim() ?? string.Empty;
             place.Latitude = request.Latitude;
             place.Longitude = request.Longitude;
-            place.SymbolType = string.IsNullOrWhiteSpace(request.SymbolType) ? place.SymbolType : request.SymbolType.Trim();
+            place.SymbolType = string.IsNullOrWhiteSpace(request.SymbolType) ? place.SymbolType : normalizedSymbolType;
             place.Summary = request.Summary.Trim();
             place.History = request.History?.Trim() ?? string.Empty;
             place.CulturalNote = request.CulturalNote?.Trim() ?? string.Empty;
@@ -298,6 +312,7 @@ public static class SubmissionEndpoints
             place.City = city;
             return Results.Ok(MySubmissionDto.FromEntity(place));
         })
+        .RequireRateLimiting("submission-write")
         .WithName("UpdateMySubmission");
 
         group.MapPost("/{id}/photos", async (
@@ -345,20 +360,30 @@ public static class SubmissionEndpoints
                 return Results.BadRequest(new { message = "En az bir görsel dosyası seçmelisiniz." });
             }
 
-            const int maxFilesPerRequest = 10;
-            const int maxPhotosPerPlace = 20;
-
-            if (form.Files.Count > maxFilesPerRequest)
+            if (form.Files.Count > SubmissionLimits.MaxFilesPerRequest)
             {
-                return Results.BadRequest(new { message = $"Tek seferde en fazla {maxFilesPerRequest} fotoğraf yüklenebilir." });
+                return Results.BadRequest(new { message = $"Tek seferde en fazla {SubmissionLimits.MaxFilesPerRequest} fotoğraf yüklenebilir." });
             }
 
-            if (place.Photos.Count + form.Files.Count > maxPhotosPerPlace)
+            if (place.Photos.Count + form.Files.Count > SubmissionLimits.MaxPhotosPerPlace)
             {
-                return Results.BadRequest(new { message = $"Bir mekan için en fazla {maxPhotosPerPlace} fotoğraf eklenebilir." });
+                return Results.BadRequest(new { message = $"Bir mekan için en fazla {SubmissionLimits.MaxPhotosPerPlace} fotoğraf eklenebilir." });
             }
 
             var captions = form["caption"];
+            for (var i = 0; i < form.Files.Count; i++)
+            {
+                var rawCaption = i < captions.Count
+                    ? captions[i]
+                    : (captions.Count == 1 ? captions[0] : string.Empty);
+
+                var captionError = SubmissionLimits.ValidateCaption(rawCaption);
+                if (captionError is not null)
+                {
+                    return Results.BadRequest(new { message = captionError });
+                }
+            }
+
             var nextSortOrder = place.Photos.Count == 0 ? 1 : place.Photos.Max(p => p.SortOrder) + 1;
             var addedPhotos = new List<PlacePhoto>();
 
@@ -409,7 +434,19 @@ public static class SubmissionEndpoints
                 },
                 StatusCode: StatusCodes.Status201Created));
 
-            await dbContext.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch
+            {
+                foreach (var saved in addedPhotos)
+                {
+                    storageService.TryDeleteLocalFile(saved.AssetPath);
+                }
+
+                throw;
+            }
 
             var result = addedPhotos
                 .Select(p => new SubmissionPhotoDto(p.Id, p.AssetPath, p.Caption, p.SortOrder))
@@ -417,6 +454,7 @@ public static class SubmissionEndpoints
 
             return Results.Created($"/api/submissions/{place.Id}/photos", result);
         })
+        .RequireRateLimiting("photo-upload")
         .DisableAntiforgery()
         .WithName("UploadSubmissionPhotos");
 
@@ -492,59 +530,5 @@ public static class SubmissionEndpoints
     {
         var raw = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(raw, out userId);
-    }
-
-    internal static string? ValidateSubmissionFields(
-        int cityId,
-        string? name,
-        string? subtitle,
-        string? category,
-        string? era,
-        double latitude,
-        double longitude,
-        string? summary,
-        string? address)
-    {
-        if (cityId < 1 || cityId > 81)
-        {
-            return "İl kodu 1 ile 81 arasında olmalıdır.";
-        }
-
-        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 200)
-        {
-            return "Mekan adı zorunludur ve en fazla 200 karakter olabilir.";
-        }
-
-        if (string.IsNullOrWhiteSpace(subtitle) || subtitle.Trim().Length > 300)
-        {
-            return "Alt başlık zorunludur ve en fazla 300 karakter olabilir.";
-        }
-
-        if (string.IsNullOrWhiteSpace(category) || category.Trim().Length > 50)
-        {
-            return "Kategori zorunludur.";
-        }
-
-        if (string.IsNullOrWhiteSpace(era) || era.Trim().Length > 50)
-        {
-            return "Dönem (era) bilgisi zorunludur.";
-        }
-
-        if (latitude is < -90 or > 90 || longitude is < -180 or > 180)
-        {
-            return "Geçerli enlem (-90..90) ve boylam (-180..180) değerleri giriniz.";
-        }
-
-        if (string.IsNullOrWhiteSpace(summary))
-        {
-            return "Özet açıklaması zorunludur.";
-        }
-
-        if (string.IsNullOrWhiteSpace(address) || address.Trim().Length > 500)
-        {
-            return "Adres bilgisi zorunludur ve en fazla 500 karakter olabilir.";
-        }
-
-        return null;
     }
 }

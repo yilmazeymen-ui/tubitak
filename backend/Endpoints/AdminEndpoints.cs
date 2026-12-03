@@ -32,7 +32,7 @@ public static class AdminEndpoints
 
             if (!string.IsNullOrWhiteSpace(status))
             {
-                if (!Enum.TryParse<ModerationStatus>(status.Trim(), ignoreCase: true, out var parsedStatus))
+                if (!TryParseEnumName<ModerationStatus>(status, out var parsedStatus))
                 {
                     return Results.BadRequest(new { message = "Geçersiz durum filtresi. Pending, Approved veya Rejected kullanın." });
                 }
@@ -86,26 +86,41 @@ public static class AdminEndpoints
                 return Results.Unauthorized();
             }
 
-            var validationError = SubmissionEndpoints.ValidateSubmissionFields(
+            var validationError = SubmissionLimits.ValidateSubmissionFields(
                 request.CityId,
                 request.Name,
                 request.Subtitle,
                 request.Category,
                 request.Era,
+                request.YearLabel,
                 request.Latitude,
                 request.Longitude,
+                request.SymbolType,
                 request.Summary,
-                request.Address);
+                request.History,
+                request.CulturalNote,
+                request.Address,
+                request.Sources);
 
             if (validationError is not null)
             {
                 return Results.BadRequest(new { message = validationError });
             }
 
+            var externalPhotoError = SubmissionLimits.ValidateExternalPhotos(
+                request.ExternalPhotos,
+                existingPhotoCount: 0,
+                out var validatedExternalPhotos);
+
+            if (externalPhotoError is not null)
+            {
+                return Results.BadRequest(new { message = externalPhotoError });
+            }
+
             var status = ModerationStatus.Approved;
             if (!string.IsNullOrWhiteSpace(request.Status))
             {
-                if (!Enum.TryParse<ModerationStatus>(request.Status.Trim(), ignoreCase: true, out status))
+                if (!TryParseEnumName<ModerationStatus>(request.Status, out status))
                 {
                     return Results.BadRequest(new { message = "Geçersiz durum. Pending, Approved veya Rejected kullanın." });
                 }
@@ -135,6 +150,8 @@ public static class AdminEndpoints
                 .AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == adminId, cancellationToken);
 
+            SubmissionLimits.TryNormalizeSymbolType(request.SymbolType, out var normalizedSymbolType);
+
             var placeId = SlugHelper.GeneratePlaceId(request.Name);
             var now = DateTime.UtcNow;
 
@@ -159,7 +176,7 @@ public static class AdminEndpoints
                 YearLabel = request.YearLabel?.Trim() ?? string.Empty,
                 Latitude = request.Latitude,
                 Longitude = request.Longitude,
-                SymbolType = string.IsNullOrWhiteSpace(request.SymbolType) ? "trojanHorse" : request.SymbolType.Trim(),
+                SymbolType = normalizedSymbolType,
                 ImageFolder = $"/uploads/places/{placeId}/",
                 Summary = request.Summary.Trim(),
                 History = request.History?.Trim() ?? string.Empty,
@@ -181,27 +198,16 @@ public static class AdminEndpoints
                 }
             }
 
-            if (request.ExternalPhotos is { Count: > 0 })
+            if (validatedExternalPhotos.Count > 0)
             {
                 var order = 1;
-                foreach (var photo in request.ExternalPhotos)
+                foreach (var (url, caption) in validatedExternalPhotos)
                 {
-                    if (string.IsNullOrWhiteSpace(photo.Url))
-                    {
-                        continue;
-                    }
-
-                    if (!Uri.TryCreate(photo.Url.Trim(), UriKind.Absolute, out var uri) ||
-                        (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-                    {
-                        return Results.BadRequest(new { message = $"Geçersiz fotoğraf URL'si: {photo.Url}" });
-                    }
-
                     place.Photos.Add(new PlacePhoto
                     {
                         PlaceId = placeId,
-                        AssetPath = uri.ToString(),
-                        Caption = photo.Caption?.Trim() ?? string.Empty,
+                        AssetPath = url,
+                        Caption = caption,
                         SortOrder = order++
                     });
                 }
@@ -244,16 +250,21 @@ public static class AdminEndpoints
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
-            var validationError = SubmissionEndpoints.ValidateSubmissionFields(
+            var validationError = SubmissionLimits.ValidateSubmissionFields(
                 request.CityId,
                 request.Name,
                 request.Subtitle,
                 request.Category,
                 request.Era,
+                request.YearLabel,
                 request.Latitude,
                 request.Longitude,
+                request.SymbolType,
                 request.Summary,
-                request.Address);
+                request.History,
+                request.CulturalNote,
+                request.Address,
+                request.Sources);
 
             if (validationError is not null)
             {
@@ -288,7 +299,7 @@ public static class AdminEndpoints
 
             if (!string.IsNullOrWhiteSpace(request.Status))
             {
-                if (!Enum.TryParse<ModerationStatus>(request.Status.Trim(), ignoreCase: true, out var parsedStatus))
+                if (!TryParseEnumName<ModerationStatus>(request.Status, out var parsedStatus))
                 {
                     return Results.BadRequest(new { message = "Geçersiz durum. Pending, Approved veya Rejected kullanın." });
                 }
@@ -311,6 +322,8 @@ public static class AdminEndpoints
                 place.StopNumber = request.StopNumber.Value;
             }
 
+            SubmissionLimits.TryNormalizeSymbolType(request.SymbolType, out var normalizedSymbolType);
+
             place.CityId = request.CityId;
             place.Name = request.Name.Trim();
             place.Subtitle = request.Subtitle.Trim();
@@ -319,7 +332,7 @@ public static class AdminEndpoints
             place.YearLabel = request.YearLabel?.Trim() ?? string.Empty;
             place.Latitude = request.Latitude;
             place.Longitude = request.Longitude;
-            place.SymbolType = string.IsNullOrWhiteSpace(request.SymbolType) ? place.SymbolType : request.SymbolType.Trim();
+            place.SymbolType = string.IsNullOrWhiteSpace(request.SymbolType) ? place.SymbolType : normalizedSymbolType;
             place.Summary = request.Summary.Trim();
             place.History = request.History?.Trim() ?? string.Empty;
             place.CulturalNote = request.CulturalNote?.Trim() ?? string.Empty;
@@ -383,11 +396,16 @@ public static class AdminEndpoints
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Url) ||
-                !Uri.TryCreate(request.Url.Trim(), UriKind.Absolute, out var uri) ||
-                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            var urlError = SubmissionLimits.ValidateExternalPhotoUrl(request.Url, out var normalizedUrl);
+            if (urlError is not null)
             {
-                return Results.BadRequest(new { message = "Geçerli bir http/https fotoğraf URL'si giriniz." });
+                return Results.BadRequest(new { message = urlError });
+            }
+
+            var captionError = SubmissionLimits.ValidateCaption(request.Caption);
+            if (captionError is not null)
+            {
+                return Results.BadRequest(new { message = captionError });
             }
 
             var place = await dbContext.HistoricalPlaces
@@ -399,11 +417,16 @@ public static class AdminEndpoints
                 return Results.NotFound(new { message = $"'{id}' kaydı bulunamadı." });
             }
 
+            if (place.Photos.Count >= SubmissionLimits.MaxPhotosPerPlace)
+            {
+                return Results.BadRequest(new { message = $"Bir mekan için en fazla {SubmissionLimits.MaxPhotosPerPlace} fotoğraf eklenebilir." });
+            }
+
             var nextSortOrder = place.Photos.Count == 0 ? 1 : place.Photos.Max(p => p.SortOrder) + 1;
             var photo = new PlacePhoto
             {
                 PlaceId = place.Id,
-                AssetPath = uri.ToString(),
+                AssetPath = normalizedUrl,
                 Caption = request.Caption?.Trim() ?? string.Empty,
                 SortOrder = nextSortOrder
             };
@@ -454,6 +477,12 @@ public static class AdminEndpoints
 
             if (request.Caption is not null)
             {
+                var captionError = SubmissionLimits.ValidateCaption(request.Caption);
+                if (captionError is not null)
+                {
+                    return Results.BadRequest(new { message = captionError });
+                }
+
                 photo.Caption = request.Caption.Trim();
             }
 
@@ -569,6 +598,11 @@ public static class AdminEndpoints
                 return Results.BadRequest(new { message = "Red gerekçesi zorunludur." });
             }
 
+            if (request.Reason.Trim().Length > SubmissionLimits.MaxRejectionReasonLength)
+            {
+                return Results.BadRequest(new { message = $"Red gerekçesi en fazla {SubmissionLimits.MaxRejectionReasonLength} karakter olabilir." });
+            }
+
             var place = await dbContext.HistoricalPlaces
                 .Include(p => p.City)
                 .Include(p => p.SubmittedByUser)
@@ -668,7 +702,7 @@ public static class AdminEndpoints
 
             if (!string.IsNullOrWhiteSpace(role))
             {
-                if (!Enum.TryParse<UserRole>(role.Trim(), ignoreCase: true, out var parsedRole))
+                if (!TryParseEnumName<UserRole>(role, out var parsedRole))
                 {
                     return Results.BadRequest(new { message = "Geçersiz rol filtresi. 'User' veya 'Admin' kullanın." });
                 }
@@ -708,7 +742,7 @@ public static class AdminEndpoints
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
-            if (!Enum.TryParse<UserRole>(request.Role?.Trim(), ignoreCase: true, out var newRole))
+            if (!TryParseEnumName<UserRole>(request.Role, out var newRole))
             {
                 return Results.BadRequest(new { message = "Geçersiz rol. 'User' veya 'Admin' olmalıdır." });
             }
@@ -753,6 +787,7 @@ public static class AdminEndpoints
             Guid userId,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
+            LocalPhotoStorageService storageService,
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
@@ -784,7 +819,7 @@ public static class AdminEndpoints
             var submissionCount = await dbContext.HistoricalPlaces
                 .CountAsync(p => p.SubmittedByUserId == user.Id, cancellationToken);
 
-            await AuthEndpoints.PreserveUserHistoryBeforeDeleteAsync(dbContext, user, cancellationToken);
+            var orphanPhotoPaths = await AuthEndpoints.PreserveUserHistoryBeforeDeleteAsync(dbContext, user, cancellationToken);
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.User,
@@ -805,6 +840,11 @@ public static class AdminEndpoints
 
             dbContext.Users.Remove(user);
             await dbContext.SaveChangesAsync(cancellationToken);
+
+            foreach (var path in orphanPhotoPaths)
+            {
+                storageService.TryDeleteLocalFile(path);
+            }
 
             return Results.NoContent();
         })
@@ -896,5 +936,18 @@ public static class AdminEndpoints
         .WithName("AdminUpdateCity");
 
         return app;
+    }
+
+    private static bool TryParseEnumName<TEnum>(string? raw, out TEnum value)
+        where TEnum : struct, Enum
+    {
+        var trimmed = raw?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || int.TryParse(trimmed, out _))
+        {
+            value = default;
+            return false;
+        }
+
+        return Enum.TryParse(trimmed, ignoreCase: true, out value) && Enum.IsDefined(value);
     }
 }

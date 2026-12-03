@@ -73,6 +73,70 @@ public sealed class SmtpEmailSender(
 
         message.Body = bodyBuilder.ToMessageBody();
 
+        await SendMessageAsync(smtp, message, cancellationToken);
+    }
+
+    public async Task SendAccountExistsNoticeAsync(
+        string toEmail,
+        CancellationToken cancellationToken = default)
+    {
+        var smtp = options.Value;
+
+        if (!smtp.Enabled || string.IsNullOrWhiteSpace(smtp.Host))
+        {
+            if (environment.IsDevelopment())
+            {
+                logger.LogWarning(
+                    "[DEV EMAIL FALLBACK] {Email} için zaten kayıtlı hesap bilgilendirmesi gönderildi.",
+                    toEmail);
+                return;
+            }
+
+            throw new InvalidOperationException(
+                "SMTP e-posta ayarları yapılandırılmadığı için bilgilendirme e-postası gönderilemiyor.");
+        }
+
+        var fromEmail = string.IsNullOrWhiteSpace(smtp.FromEmail) ? smtp.Username : smtp.FromEmail;
+        if (string.IsNullOrWhiteSpace(fromEmail))
+        {
+            throw new InvalidOperationException("SMTP gönderici e-posta adresi (Smtp:FromEmail) yapılandırılmamış.");
+        }
+
+        var message = new MimeMessage();
+        message.From.Add(new MailboxAddress(
+            string.IsNullOrWhiteSpace(smtp.FromName) ? "Adım Adım Çanakkale" : smtp.FromName,
+            fromEmail));
+        message.To.Add(MailboxAddress.Parse(toEmail));
+        message.Subject = "Adım Adım Çanakkale - Hesap Bilgilendirmesi";
+
+        var bodyBuilder = new BodyBuilder
+        {
+            TextBody =
+                "Merhaba,\n\n" +
+                "Bu e-posta adresi ile Adım Adım Çanakkale'de zaten kayıtlı bir hesabınız bulunmaktadır. " +
+                "Mevcut hesabınızla giriş yapabilirsiniz.\n\n" +
+                "Eğer bu kayıt denemesini siz yapmadıysanız bu e-postayı güvenle görmezden gelebilirsiniz.",
+            HtmlBody =
+                """
+                <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #1e293b; border: 1px solid #e2e8f0; border-radius: 12px;">
+                  <h2 style="margin-top: 0; color: #0f172a;">Hesap Bilgilendirmesi</h2>
+                  <p>Merhaba,</p>
+                  <p>Bu e-posta adresi ile <strong>Adım Adım Çanakkale</strong> sisteminde zaten kayıtlı bir hesabınız bulunmaktadır. Mevcut bilgilerinizle giriş yapabilirsiniz.</p>
+                  <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">Eğer bu kayıt denemesini siz yapmadıysanız bu e-postayı güvenle görmezden gelebilirsiniz.</p>
+                </div>
+                """
+        };
+
+        message.Body = bodyBuilder.ToMessageBody();
+
+        await SendMessageAsync(smtp, message, cancellationToken);
+    }
+
+    private static async Task SendMessageAsync(
+        SmtpOptions smtp,
+        MimeMessage message,
+        CancellationToken cancellationToken)
+    {
         using var client = new SmtpClient();
         var secureSocketOptions = smtp.UseSsl
             ? (smtp.Port == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls)

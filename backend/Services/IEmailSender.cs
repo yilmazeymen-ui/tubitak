@@ -7,4 +7,8 @@ public interface IEmailSender
         string code,
         TimeSpan validFor,
         CancellationToken cancellationToken = default);
+
+    Task SendAccountExistsNoticeAsync(
+        string toEmail,
+        CancellationToken cancellationToken = default);
 }

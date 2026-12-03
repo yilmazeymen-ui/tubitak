@@ -117,6 +117,42 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+
+    options.AddPolicy("submission-write", httpContext =>
+    {
+        var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var key = !string.IsNullOrWhiteSpace(userId)
+            ? $"user:{userId}"
+            : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: key,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    options.AddPolicy("photo-upload", httpContext =>
+    {
+        var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var key = !string.IsNullOrWhiteSpace(userId)
+            ? $"user:{userId}"
+            : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: key,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
 });
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -133,9 +169,11 @@ builder.Services.AddDbContext<AppDbContext>(options =>
         mysqlOptions.EnableRetryOnFailure()));
 
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SmtpOptions.SectionName));
+builder.Services.AddMemoryCache();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<JwtTokenService>();
+builder.Services.AddSingleton<LoginThrottleService>();
 builder.Services.AddSingleton<LocalPhotoStorageService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<EmailVerificationService>();
@@ -211,19 +249,43 @@ var app = builder.Build();
 
 var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardLimit = 1
 };
 forwardedHeadersOptions.KnownIPNetworks.Clear();
 forwardedHeadersOptions.KnownProxies.Clear();
+
+var configuredTrustedNetworks = app.Configuration
+    .GetSection("ForwardedHeaders:KnownNetworks")
+    .Get<string[]>();
+
+var trustedNetworks = configuredTrustedNetworks is not null
+    ? configuredTrustedNetworks
+    : ["127.0.0.0/8", "::1/128", "172.16.0.0/12", "10.0.0.0/8", "192.168.0.0/16"];
+
+foreach (var cidr in trustedNetworks)
+{
+    if (string.IsNullOrWhiteSpace(cidr) || cidr.Trim().Equals("none", StringComparison.OrdinalIgnoreCase))
+    {
+        continue;
+    }
+
+    forwardedHeadersOptions.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr.Trim()));
+}
+
 app.UseForwardedHeaders(forwardedHeadersOptions);
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
-else if (app.Configuration.GetValue<bool>("HttpsRedirection:Enabled"))
+else
 {
-    app.UseHttpsRedirection();
+    app.UseHsts();
+    if (app.Configuration.GetValue<bool>("HttpsRedirection:Enabled"))
+    {
+        app.UseHttpsRedirection();
+    }
 }
 
 app.Use(async (context, next) =>
@@ -232,11 +294,13 @@ app.Use(async (context, next) =>
     context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
     context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
     context.Response.Headers.TryAdd("X-Permitted-Cross-Domain-Policies", "none");
+    context.Response.Headers.TryAdd("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
     await next();
 });
 
 app.UseMiddleware<ExceptionLoggingMiddleware>();
 app.UseCors("FrontendPolicy");
+app.UseAuthentication();
 app.UseRateLimiter();
 
 var uploadsRoot = Path.Combine(
@@ -256,7 +320,6 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 
-app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health/db", async (AppDbContext dbContext, CancellationToken cancellationToken) =>

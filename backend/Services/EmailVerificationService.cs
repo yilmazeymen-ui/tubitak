@@ -102,6 +102,65 @@ public sealed class EmailVerificationService(
             ResendAfterSeconds: (int)ResendCooldown.TotalSeconds);
     }
 
+    public async Task<SendVerificationCodeResult> SendAccountExistsNoticeWithCooldownAsync(
+        string normalizedEmail,
+        CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+
+        var latestCode = await dbContext.EmailVerificationCodes
+            .AsNoTracking()
+            .Where(c => c.Email == normalizedEmail)
+            .OrderByDescending(c => c.LastSentAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (latestCode is not null)
+        {
+            var nextAllowedAt = latestCode.LastSentAtUtc.Add(ResendCooldown);
+            if (nextAllowedAt > now)
+            {
+                var remainingSeconds = Math.Max(1, (int)Math.Ceiling((nextAllowedAt - now).TotalSeconds));
+                return new SendVerificationCodeResult(
+                    Succeeded: false,
+                    IsCooldownActive: true,
+                    RemainingCooldownSeconds: remainingSeconds,
+                    ErrorMessage: $"Yeni doğrulama kodu istemek için lütfen {remainingSeconds} saniye bekleyin.");
+            }
+        }
+
+        try
+        {
+            await emailSender.SendAccountExistsNoticeAsync(normalizedEmail, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Mevcut hesap bilgilendirme e-postası gönderilirken hata oluştu: {Email}", normalizedEmail);
+            return new SendVerificationCodeResult(
+                Succeeded: false,
+                ErrorMessage: "Doğrulama e-postası gönderilemedi. Lütfen daha sonra tekrar deneyin.");
+        }
+
+        var noticeRecord = new EmailVerificationCode
+        {
+            Id = Guid.NewGuid(),
+            Email = normalizedEmail,
+            CodeHash = "ACCOUNT_EXISTS_NOTICE",
+            ExpiresAtUtc = now,
+            LastSentAtUtc = now,
+            AttemptCount = MaxVerificationAttempts,
+            IsUsed = true,
+            CreatedAtUtc = now
+        };
+
+        dbContext.EmailVerificationCodes.Add(noticeRecord);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return new SendVerificationCodeResult(
+            Succeeded: true,
+            ExpiresInSeconds: (int)CodeExpiration.TotalSeconds,
+            ResendAfterSeconds: (int)ResendCooldown.TotalSeconds);
+    }
+
     public async Task<VerifyCodeResult> VerifyAndConsumeCodeAsync(
         string normalizedEmail,
         string rawCode,
@@ -119,6 +178,7 @@ public sealed class EmailVerificationService(
         var now = DateTime.UtcNow;
 
         var record = await dbContext.EmailVerificationCodes
+            .AsNoTracking()
             .Where(c => c.Email == normalizedEmail && !c.IsUsed)
             .OrderByDescending(c => c.CreatedAtUtc)
             .FirstOrDefaultAsync(cancellationToken);
@@ -133,8 +193,10 @@ public sealed class EmailVerificationService(
 
         if (record.AttemptCount >= MaxVerificationAttempts)
         {
-            record.IsUsed = true;
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.EmailVerificationCodes
+                .Where(c => c.Id == record.Id && !c.IsUsed)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.IsUsed, true), cancellationToken);
+
             return new VerifyCodeResult(
                 Succeeded: false,
                 ErrorMessage: "Çok fazla hatalı doğrulama denemesi yapıldı. Lütfen yeni bir kod isteyin.",
@@ -143,14 +205,27 @@ public sealed class EmailVerificationService(
 
         if (!VerifyCodeHash(normalizedEmail, code, record.CodeHash))
         {
-            record.AttemptCount++;
-            var exhausted = record.AttemptCount >= MaxVerificationAttempts;
-            if (exhausted)
-            {
-                record.IsUsed = true;
-            }
+            var nextAttempt = record.AttemptCount + 1;
+            var exhausted = nextAttempt >= MaxVerificationAttempts;
 
-            await dbContext.SaveChangesAsync(cancellationToken);
+            var affected = await dbContext.EmailVerificationCodes
+                .Where(c => c.Id == record.Id && !c.IsUsed && c.AttemptCount == record.AttemptCount)
+                .ExecuteUpdateAsync(
+                    s => s
+                        .SetProperty(c => c.AttemptCount, nextAttempt)
+                        .SetProperty(c => c.IsUsed, exhausted),
+                    cancellationToken);
+
+            if (affected == 0)
+            {
+                var updated = await dbContext.EmailVerificationCodes
+                    .AsNoTracking()
+                    .Where(c => c.Id == record.Id)
+                    .Select(c => new { c.IsUsed, c.AttemptCount })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                exhausted = updated is null || updated.IsUsed || updated.AttemptCount >= MaxVerificationAttempts;
+            }
 
             return new VerifyCodeResult(
                 Succeeded: false,
@@ -160,7 +235,18 @@ public sealed class EmailVerificationService(
                 FailureReason: exhausted ? "TooManyAttempts" : "Mismatch");
         }
 
-        record.IsUsed = true;
+        var consumed = await dbContext.EmailVerificationCodes
+            .Where(c => c.Id == record.Id && !c.IsUsed && c.ExpiresAtUtc > now && c.AttemptCount < MaxVerificationAttempts)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.IsUsed, true), cancellationToken);
+
+        if (consumed == 0)
+        {
+            return new VerifyCodeResult(
+                Succeeded: false,
+                ErrorMessage: "Doğrulama kodu geçersiz veya süresi dolmuş. Lütfen yeni bir kod isteyin.",
+                FailureReason: "AlreadyUsed");
+        }
+
         return new VerifyCodeResult(Succeeded: true);
     }
 
