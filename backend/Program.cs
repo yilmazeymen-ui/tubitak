@@ -35,9 +35,12 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySQL(connectionString, mysqlOptions =>
         mysqlOptions.EnableRetryOnFailure()));
 
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<LocalPhotoStorageService>();
+builder.Services.AddScoped<AuditLogService>();
+builder.Services.AddHostedService<AuditLogRetentionService>();
 
 var jwtSecretKey = builder.Configuration["Jwt:SecretKey"];
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "tubitak-backend";
@@ -110,6 +113,7 @@ app.UseStaticFiles(new StaticFileOptions
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<ExceptionLoggingMiddleware>();
 
 app.MapGet("/health/db", async (AppDbContext dbContext, CancellationToken cancellationToken) =>
 {
@@ -125,6 +129,7 @@ app.MapCityEndpoints();
 app.MapPlaceEndpoints();
 app.MapSubmissionEndpoints();
 app.MapAdminEndpoints();
+app.MapAdminLogEndpoints();
 
 if (!EF.IsDesignTime)
 {

@@ -4,9 +4,11 @@ import 'package:latlong2/latlong.dart';
 
 import '../config/map_config.dart';
 import '../models/historical_place.dart';
+import '../services/auth_controller.dart';
 import '../services/local_places_storage.dart';
 import '../services/places_api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/account_action_button.dart';
 import '../widgets/add_place_dialog.dart';
 import '../widgets/map_overlay_controls.dart';
 import '../widgets/place_detail_panel.dart';
@@ -16,6 +18,7 @@ class MapHomeScreen extends StatefulWidget {
   const MapHomeScreen({
     super.key,
     this.apiService,
+    this.authController,
     this.enableNetworkTiles = true,
     this.initialShowRoute = true,
     this.autoSelectFirstStop = false,
@@ -24,6 +27,7 @@ class MapHomeScreen extends StatefulWidget {
   });
 
   final PlacesApiService? apiService;
+  final AuthController? authController;
 
   /// Widget testlerinde ağ isteği yapmamak için `false` verilebilir.
   final bool enableNetworkTiles;
@@ -576,59 +580,74 @@ class _MapHomeScreenState extends State<MapHomeScreen>
             ),
           ),
 
-          // 2b. Sağ Üst: Yuvarlatılmış "Ana Menü" butonu
-          if (widget.onBackToMenu != null)
+          // 2b. Sağ Üst: Hesap Butonu + Yuvarlatılmış "Ana Menü" butonu
+          if (widget.onBackToMenu != null || widget.authController != null)
             AnimatedPositioned(
               duration: const Duration(milliseconds: 240),
               curve: Curves.easeOutCubic,
               top: 16,
               right: isWide && selected != null ? 436 : 16,
               child: SafeArea(
-                child: Tooltip(
-                  message: 'Ana Menüye Dön',
-                  child: Material(
-                    color: AppColors.primaryBlue,
-                    elevation: 6,
-                    shadowColor: Colors.black.withValues(alpha: 0.28),
-                    borderRadius: BorderRadius.circular(999),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: widget.onBackToMenu,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 11,
-                        ),
-                        decoration: BoxDecoration(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.authController != null)
+                      AccountActionButton(
+                        authController: widget.authController!,
+                        compact: true,
+                        elevated: true,
+                      ),
+                    if (widget.authController != null &&
+                        widget.onBackToMenu != null)
+                      const SizedBox(width: 8),
+                    if (widget.onBackToMenu != null)
+                      Tooltip(
+                        message: 'Ana Menüye Dön',
+                        child: Material(
+                          color: AppColors.primaryBlue,
+                          elevation: 6,
+                          shadowColor: Colors.black.withValues(alpha: 0.28),
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.35),
-                            width: 1.2,
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.home_rounded,
-                              size: 18,
-                              color: Colors.white,
-                            ),
-                            SizedBox(width: 7),
-                            Text(
-                              'Ana Menü',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.1,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: widget.onBackToMenu,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 11,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.35),
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.home_rounded,
+                                    size: 18,
+                                    color: Colors.white,
+                                  ),
+                                  SizedBox(width: 7),
+                                  Text(
+                                    'Ana Menü',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.1,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
               ),
             ),

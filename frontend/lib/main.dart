@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'screens/admin/admin_gate_screen.dart';
 import 'screens/main_menu_screen.dart';
+import 'services/auth_controller.dart';
+import 'services/auth_service.dart';
 import 'services/places_api_service.dart';
 import 'theme/app_theme.dart';
 
@@ -9,18 +11,40 @@ void main() {
   runApp(const AdimAdimCanakkaleApp());
 }
 
-class AdimAdimCanakkaleApp extends StatelessWidget {
+class AdimAdimCanakkaleApp extends StatefulWidget {
   const AdimAdimCanakkaleApp({
     super.key,
     this.enableNetworkTiles = true,
     this.placesApiService,
+    this.authService,
   });
 
   final bool enableNetworkTiles;
   final PlacesApiService? placesApiService;
+  final AuthService? authService;
+
+  @override
+  State<AdimAdimCanakkaleApp> createState() => _AdimAdimCanakkaleAppState();
+}
+
+class _AdimAdimCanakkaleAppState extends State<AdimAdimCanakkaleApp> {
+  late final AuthController _authController;
 
   bool get _isAdminHost =>
       Uri.base.host.toLowerCase().startsWith('admin.');
+
+  @override
+  void initState() {
+    super.initState();
+    _authController = AuthController(authService: widget.authService);
+    _authController.restoreSession();
+  }
+
+  @override
+  void dispose() {
+    _authController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,10 +57,14 @@ class AdimAdimCanakkaleApp extends StatelessWidget {
       initialRoute: _isAdminHost ? '/admin' : '/',
       routes: {
         '/': (_) => MainMenuScreen(
-              enableNetworkTiles: enableNetworkTiles,
-              apiService: placesApiService,
+              enableNetworkTiles: widget.enableNetworkTiles,
+              apiService: widget.placesApiService,
+              authController: _authController,
             ),
-        '/admin': (_) => const AdminGateScreen(),
+        '/admin': (_) => AdminGateScreen(
+              authService: _authController.authService,
+              authController: _authController,
+            ),
       },
     );
   }

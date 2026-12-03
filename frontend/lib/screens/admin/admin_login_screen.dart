@@ -49,6 +49,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       final session = await widget.authService.login(
         email: _emailController.text.trim(),
         password: _passwordController.text,
+        requireAdmin: true,
       );
       if (!mounted) return;
       widget.onLoginSuccess(session);

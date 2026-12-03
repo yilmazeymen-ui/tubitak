@@ -1,0 +1,326 @@
+import 'package:flutter/material.dart';
+
+import '../services/auth_controller.dart';
+import '../theme/app_theme.dart';
+import 'account_dialog.dart';
+import 'auth_dialog.dart';
+
+enum _AccountMenuAction { account, adminPanel, logout }
+
+class AccountActionButton extends StatelessWidget {
+  const AccountActionButton({
+    super.key,
+    required this.authController,
+    this.compact = false,
+    this.elevated = false,
+  });
+
+  final AuthController authController;
+  final bool compact;
+  final bool elevated;
+
+  void _openAdminPanel(BuildContext context) {
+    Navigator.of(context).pushNamed('/admin');
+  }
+
+  Future<void> _openAuth(
+    BuildContext context, {
+    required AuthDialogMode mode,
+  }) async {
+    final success = await showAuthDialog(
+      context,
+      authController: authController,
+      initialMode: mode,
+    );
+    if (success == true && context.mounted) {
+      final name = authController.user?.displayName ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            mode == AuthDialogMode.register
+                ? 'Hoş geldiniz, $name! Hesabınız oluşturuldu.'
+                : 'Hoş geldiniz, $name!',
+          ),
+          backgroundColor: AppColors.navy,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: authController,
+      builder: (context, _) {
+        final user = authController.user;
+
+        if (user == null) {
+          if (compact) {
+            return _GuestCompactButton(
+              elevated: elevated,
+              onTap: () => _openAuth(context, mode: AuthDialogMode.login),
+            );
+          }
+
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              OutlinedButton(
+                onPressed: () => _openAuth(context, mode: AuthDialogMode.login),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppColors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                ),
+                child: const Text('Giriş Yap'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: () =>
+                    _openAuth(context, mode: AuthDialogMode.register),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                ),
+                child: const Text('Hesap Oluştur'),
+              ),
+            ],
+          );
+        }
+
+        return PopupMenuButton<_AccountMenuAction>(
+          tooltip: 'Hesap Menüsü',
+          offset: const Offset(0, 46),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          onSelected: (action) async {
+            switch (action) {
+              case _AccountMenuAction.account:
+                await showAccountDialog(
+                  context,
+                  authController: authController,
+                  onOpenAdminPanel: user.isAdmin
+                      ? () => _openAdminPanel(context)
+                      : null,
+                );
+              case _AccountMenuAction.adminPanel:
+                _openAdminPanel(context);
+              case _AccountMenuAction.logout:
+                await authController.logout();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Oturumunuz kapatıldı.'),
+                      backgroundColor: AppColors.navy,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+            }
+          },
+          itemBuilder: (context) => [
+            PopupMenuItem<_AccountMenuAction>(
+              enabled: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    user.displayName,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    user.email,
+                    style: const TextStyle(
+                      color: AppColors.mutedInk,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(),
+            const PopupMenuItem<_AccountMenuAction>(
+              value: _AccountMenuAction.account,
+              child: Row(
+                children: [
+                  Icon(Icons.manage_accounts_rounded,
+                      size: 19, color: AppColors.primaryBlue),
+                  SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      'Hesabım & Ayarlar',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (user.isAdmin)
+              const PopupMenuItem<_AccountMenuAction>(
+                value: _AccountMenuAction.adminPanel,
+                child: Row(
+                  children: [
+                    Icon(Icons.admin_panel_settings_rounded,
+                        size: 19, color: AppColors.deepBlue),
+                    SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        'Yönetim Paneli',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const PopupMenuDivider(),
+            const PopupMenuItem<_AccountMenuAction>(
+              value: _AccountMenuAction.logout,
+              child: Row(
+                children: [
+                  Icon(Icons.logout_rounded,
+                      size: 19, color: AppColors.errorRed),
+                  SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      'Çıkış Yap',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: AppColors.errorRed),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          child: Material(
+            color: AppColors.white,
+            elevation: elevated ? 6 : 0,
+            shadowColor: Colors.black.withValues(alpha: 0.22),
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              padding: EdgeInsets.fromLTRB(6, 5, compact ? 10 : 12, 5),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: AppColors.primaryBlue.withValues(alpha: 0.35),
+                  width: 1.2,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [AppColors.skyBlue, AppColors.primaryBlue],
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      user.initials,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (!compact) ...[
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 130),
+                      child: Text(
+                        user.displayName,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: AppColors.mutedInk,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _GuestCompactButton extends StatelessWidget {
+  const _GuestCompactButton({
+    required this.elevated,
+    required this.onTap,
+  });
+
+  final bool elevated;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Giriş Yap veya Hesap Oluştur',
+      child: Material(
+        color: AppColors.white,
+        elevation: elevated ? 6 : 0,
+        shadowColor: Colors.black.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: AppColors.primaryBlue.withValues(alpha: 0.45),
+                width: 1.2,
+              ),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.person_outline_rounded,
+                  size: 18,
+                  color: AppColors.primaryBlue,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  'Giriş / Kayıt',
+                  style: TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -6,6 +6,7 @@ class AuthUser {
     required this.email,
     required this.displayName,
     required this.role,
+    this.createdAtUtc,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
@@ -14,6 +15,9 @@ class AuthUser {
       email: json['email'] as String? ?? '',
       displayName: json['displayName'] as String? ?? '',
       role: json['role'] as String? ?? 'User',
+      createdAtUtc: json['createdAtUtc'] != null
+          ? DateTime.tryParse(json['createdAtUtc'].toString())
+          : null,
     );
   }
 
@@ -21,14 +25,29 @@ class AuthUser {
   final String email;
   final String displayName;
   final String role;
+  final DateTime? createdAtUtc;
 
   bool get isAdmin => role.toLowerCase() == 'admin';
+
+  String get initials {
+    final trimmed = displayName.trim();
+    if (trimmed.isEmpty) {
+      return email.isNotEmpty ? email[0].toUpperCase() : '?';
+    }
+    final parts = trimmed.split(RegExp(r'\s+'));
+    if (parts.length == 1) {
+      return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+    }
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'email': email,
         'displayName': displayName,
         'role': role,
+        if (createdAtUtc != null)
+          'createdAtUtc': createdAtUtc!.toUtc().toIso8601String(),
       };
 }
 

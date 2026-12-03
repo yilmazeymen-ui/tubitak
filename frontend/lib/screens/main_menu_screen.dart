@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/historical_place.dart';
+import '../services/auth_controller.dart';
 import '../services/places_api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/account_action_button.dart';
 import '../widgets/place_symbol.dart';
 import 'map_home_screen.dart';
 
@@ -15,10 +17,12 @@ class MainMenuScreen extends StatefulWidget {
     super.key,
     this.enableNetworkTiles = true,
     this.apiService,
+    this.authController,
   });
 
   final bool enableNetworkTiles;
   final PlacesApiService? apiService;
+  final AuthController? authController;
 
   @override
   State<MainMenuScreen> createState() => _MainMenuScreenState();
@@ -59,6 +63,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
         builder: (routeContext) => MapHomeScreen(
           enableNetworkTiles: widget.enableNetworkTiles,
           apiService: widget.apiService,
+          authController: widget.authController,
           initialShowRoute: initialShowRoute,
           autoSelectFirstStop: autoSelectFirstStop,
           initialPlaceId: initialPlaceId,
@@ -268,7 +273,10 @@ class _MainMenuScreenState extends State<MainMenuScreen>
               child: Column(
                 children: [
                   // 1. Panoramik Çanakkale üst başlık ve ortalanmış "Adım Adım Çanakkale"
-                  _TopNavbar(isWide: isWide),
+                  _TopNavbar(
+                    isWide: isWide,
+                    authController: widget.authController,
+                  ),
 
                   // 2. Karşılama ve aşağıdan gelen butonlar
                   Padding(
@@ -578,13 +586,51 @@ class _SlideUpReveal extends StatelessWidget {
 }
 
 class _TopNavbar extends StatelessWidget {
-  const _TopNavbar({required this.isWide});
+  const _TopNavbar({
+    required this.isWide,
+    this.authController,
+  });
 
   final bool isWide;
+  final AuthController? authController;
+
+  Widget _buildBrand(double graphicHeight) {
+    return Semantics(
+      label: 'Adım Adım Çanakkale',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          _TurkishFlagBadge(height: isWide ? 28 : 22),
+          SizedBox(width: isWide ? 18 : 10),
+          Flexible(
+            child: Image.asset(
+              'assets/images/canakkale_banner.png',
+              height: graphicHeight,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+              errorBuilder: (context, error, stackTrace) {
+                return const Text(
+                  'ÇANAKKALE',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.navy,
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final graphicHeight = isWide ? 66.0 : 48.0;
+    final graphicHeight = isWide ? 66.0 : 44.0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final showExpandedAuth = screenWidth >= 960;
 
     return Container(
       width: double.infinity,
@@ -598,37 +644,33 @@ class _TopNavbar extends StatelessWidget {
           bottom: BorderSide(color: AppColors.border, width: 1),
         ),
       ),
-      child: Center(
-        child: Semantics(
-          label: 'Adım Adım Çanakkale',
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _TurkishFlagBadge(height: isWide ? 28 : 22),
-              SizedBox(width: isWide ? 18 : 12),
-              Flexible(
-                child: Image.asset(
-                  'assets/images/canakkale_banner.png',
-                  height: graphicHeight,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.high,
-                  errorBuilder: (context, error, stackTrace) {
-                    return const Text(
-                      'ÇANAKKALE',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.navy,
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      child: isWide
+          ? Stack(
+              alignment: Alignment.center,
+              children: [
+                Center(child: _buildBrand(graphicHeight)),
+                if (authController != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: AccountActionButton(
+                      authController: authController!,
+                      compact: !showExpandedAuth,
+                    ),
+                  ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: _buildBrand(graphicHeight)),
+                if (authController != null) ...[
+                  const SizedBox(width: 10),
+                  AccountActionButton(
+                    authController: authController!,
+                    compact: true,
+                  ),
+                ],
+              ],
+            ),
     );
   }
 }

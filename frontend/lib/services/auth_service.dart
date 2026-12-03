@@ -25,7 +25,8 @@ class AuthService {
         _client = client ?? http.Client(),
         _ownsClient = client == null;
 
-  static const String _sessionKey = 'adim_adim_admin_session_v1';
+  static const String _sessionKey = 'adim_adim_auth_session_v1';
+  static const String _legacyAdminSessionKey = 'adim_adim_admin_session_v1';
 
   final String baseUrl;
   final http.Client _client;
@@ -35,7 +36,8 @@ class AuthService {
   Future<AuthSession?> loadSavedSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_sessionKey);
+      final raw = prefs.getString(_sessionKey) ??
+          prefs.getString(_legacyAdminSessionKey);
       if (raw == null || raw.isEmpty) return null;
 
       final decoded = jsonDecode(raw);
@@ -47,6 +49,11 @@ class AuthService {
         return null;
       }
 
+      if (prefs.getString(_sessionKey) == null) {
+        await prefs.setString(_sessionKey, raw);
+        await prefs.remove(_legacyAdminSessionKey);
+      }
+
       return session;
     } catch (_) {
       return null;
@@ -56,16 +63,61 @@ class AuthService {
   Future<void> saveSession(AuthSession session) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_sessionKey, jsonEncode(session.toJson()));
+    await prefs.remove(_legacyAdminSessionKey);
   }
 
   Future<void> clearSession() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_sessionKey);
+    await prefs.remove(_legacyAdminSessionKey);
+  }
+
+  Future<AuthSession> register({
+    required String email,
+    required String displayName,
+    required String password,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/auth/register');
+    try {
+      final response = await _client
+          .post(
+            uri,
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'email': email.trim(),
+              'displayName': displayName.trim(),
+              'password': password,
+            }),
+          )
+          .timeout(timeout);
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw AuthException(_extractError(response, 'Kayıt oluşturulamadı.'));
+      }
+
+      final decoded =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final session = AuthSession.fromJson(decoded);
+      await saveSession(session);
+      return session;
+    } on AuthException {
+      rethrow;
+    } on TimeoutException {
+      throw const AuthException(
+        'Sunucuya bağlanırken zaman aşımı oluştu. Backend sunucusunun çalıştığından emin olun.',
+      );
+    } on Exception {
+      throw AuthException('Sunucuya ($baseUrl) bağlanılamadı.');
+    }
   }
 
   Future<AuthSession> login({
     required String email,
     required String password,
+    bool requireAdmin = false,
   }) async {
     final uri = Uri.parse('$baseUrl/api/auth/login');
     try {
@@ -94,7 +146,7 @@ class AuthService {
       final decoded =
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       final session = AuthSession.fromJson(decoded);
-      if (!session.user.isAdmin) {
+      if (requireAdmin && !session.user.isAdmin) {
         throw const AuthException(
           'Bu hesap admin yetkisine sahip değil. Yalnızca Admin rolündeki hesaplar panele girebilir.',
         );
@@ -135,6 +187,130 @@ class AuthService {
       return AuthUser.fromJson(decoded);
     } catch (_) {
       return null;
+    }
+  }
+
+  Future<AuthSession> updateProfile({
+    required String token,
+    required String displayName,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/auth/me');
+    try {
+      final response = await _client
+          .put(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'displayName': displayName.trim(),
+            }),
+          )
+          .timeout(timeout);
+
+      if (response.statusCode == 401) {
+        throw const AuthException('Oturumunuzun süresi dolmuş. Lütfen tekrar giriş yapın.');
+      }
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw AuthException(_extractError(response, 'Profil güncellenemedi.'));
+      }
+
+      final decoded =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final session = AuthSession.fromJson(decoded);
+      await saveSession(session);
+      return session;
+    } on AuthException {
+      rethrow;
+    } on TimeoutException {
+      throw const AuthException(
+        'Sunucuya bağlanırken zaman aşımı oluştu.',
+      );
+    } on Exception {
+      throw AuthException('Sunucuya ($baseUrl) bağlanılamadı.');
+    }
+  }
+
+  Future<void> changePassword({
+    required String token,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/auth/change-password');
+    try {
+      final response = await _client
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'currentPassword': currentPassword,
+              'newPassword': newPassword,
+            }),
+          )
+          .timeout(timeout);
+
+      if (response.statusCode == 401) {
+        throw const AuthException('Oturumunuzun süresi dolmuş. Lütfen tekrar giriş yapın.');
+      }
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw AuthException(_extractError(response, 'Parola güncellenemedi.'));
+      }
+    } on AuthException {
+      rethrow;
+    } on TimeoutException {
+      throw const AuthException(
+        'Sunucuya bağlanırken zaman aşımı oluştu.',
+      );
+    } on Exception {
+      throw AuthException('Sunucuya ($baseUrl) bağlanılamadı.');
+    }
+  }
+
+  Future<void> deactivateAccount({
+    required String token,
+    required String password,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/auth/deactivate');
+    try {
+      final response = await _client
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'password': password,
+            }),
+          )
+          .timeout(timeout);
+
+      if (response.statusCode == 401) {
+        throw const AuthException('Oturumunuzun süresi dolmuş. Lütfen tekrar giriş yapın.');
+      }
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw AuthException(_extractError(response, 'Hesap pasife alınamadı.'));
+      }
+
+      await clearSession();
+    } on AuthException {
+      rethrow;
+    } on TimeoutException {
+      throw const AuthException(
+        'Sunucuya bağlanırken zaman aşımı oluştu.',
+      );
+    } on Exception {
+      throw AuthException('Sunucuya ($baseUrl) bağlanılamadı.');
     }
   }
 

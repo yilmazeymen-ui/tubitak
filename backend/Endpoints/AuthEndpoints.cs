@@ -19,6 +19,7 @@ public static class AuthEndpoints
             AppDbContext dbContext,
             IPasswordHasher<User> passwordHasher,
             JwtTokenService jwtTokenService,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
@@ -58,6 +59,21 @@ public static class AuthEndpoints
             user.PasswordHash = passwordHasher.HashPassword(user, password);
 
             dbContext.Users.Add(user);
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Auth,
+                Action: "Auth.Register",
+                Summary: $"Yeni kullanıcı kaydoldu: {user.DisplayName} ({user.Email}).",
+                Level: AuditLogLevel.Info,
+                TargetType: "User",
+                TargetId: user.Id.ToString(),
+                TargetDisplayName: user.Email,
+                Details: new { email = user.Email, displayName = user.DisplayName },
+                StatusCode: StatusCodes.Status201Created,
+                ActorUserIdOverride: user.Id,
+                ActorEmailOverride: user.Email,
+                ActorDisplayNameOverride: user.DisplayName,
+                ActorRoleOverride: user.Role.ToString()));
+
             await dbContext.SaveChangesAsync(cancellationToken);
 
             var (token, expiresAtUtc) = jwtTokenService.CreateToken(user);
@@ -70,6 +86,7 @@ public static class AuthEndpoints
             AppDbContext dbContext,
             IPasswordHasher<User> passwordHasher,
             JwtTokenService jwtTokenService,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
@@ -85,20 +102,71 @@ public static class AuthEndpoints
 
             if (user is null || !user.IsActive)
             {
+                var reason = user is null ? "InvalidCredentials" : "InactiveAccount";
+                await auditLogService.WriteAsync(new AuditLogEntry(
+                    Category: AuditLogCategory.Auth,
+                    Action: "Auth.LoginFailed",
+                    Summary: user is null
+                        ? $"Başarısız giriş denemesi (geçersiz kimlik): {email}."
+                        : $"Pasif hesap ile giriş denemesi: {user.Email}.",
+                    Level: AuditLogLevel.Warning,
+                    TargetType: "User",
+                    TargetId: user?.Id.ToString(),
+                    TargetDisplayName: email,
+                    Details: new { attemptedEmail = email, reason },
+                    StatusCode: StatusCodes.Status401Unauthorized,
+                    ActorUserIdOverride: user?.Id,
+                    ActorEmailOverride: email,
+                    ActorDisplayNameOverride: user?.DisplayName,
+                    ActorRoleOverride: user?.Role.ToString() ?? "Anonymous"),
+                    cancellationToken);
+
                 return Results.Unauthorized();
             }
 
             var verifyResult = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
             if (verifyResult == PasswordVerificationResult.Failed)
             {
+                await auditLogService.WriteAsync(new AuditLogEntry(
+                    Category: AuditLogCategory.Auth,
+                    Action: "Auth.LoginFailed",
+                    Summary: $"Başarısız giriş denemesi (hatalı parola): {user.Email}.",
+                    Level: AuditLogLevel.Warning,
+                    TargetType: "User",
+                    TargetId: user.Id.ToString(),
+                    TargetDisplayName: user.Email,
+                    Details: new { attemptedEmail = user.Email, reason = "InvalidCredentials" },
+                    StatusCode: StatusCodes.Status401Unauthorized,
+                    ActorUserIdOverride: user.Id,
+                    ActorEmailOverride: user.Email,
+                    ActorDisplayNameOverride: user.DisplayName,
+                    ActorRoleOverride: user.Role.ToString()),
+                    cancellationToken);
+
                 return Results.Unauthorized();
             }
 
             if (verifyResult == PasswordVerificationResult.SuccessRehashNeeded)
             {
                 user.PasswordHash = passwordHasher.HashPassword(user, password);
-                await dbContext.SaveChangesAsync(cancellationToken);
             }
+
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Auth,
+                Action: "Auth.LoginSuccess",
+                Summary: $"{user.DisplayName} ({user.Email}) oturum açtı.",
+                Level: AuditLogLevel.Info,
+                TargetType: "User",
+                TargetId: user.Id.ToString(),
+                TargetDisplayName: user.Email,
+                Details: new { role = user.Role.ToString() },
+                StatusCode: StatusCodes.Status200OK,
+                ActorUserIdOverride: user.Id,
+                ActorEmailOverride: user.Email,
+                ActorDisplayNameOverride: user.DisplayName,
+                ActorRoleOverride: user.Role.ToString()));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
 
             var (token, expiresAtUtc) = jwtTokenService.CreateToken(user);
             return Results.Ok(new AuthResponse(token, expiresAtUtc, UserProfileDto.FromEntity(user)));
@@ -126,6 +194,199 @@ public static class AuthEndpoints
         })
         .RequireAuthorization()
         .WithName("GetCurrentUser");
+
+        group.MapPut("/me", async (
+            UpdateProfileRequest request,
+            ClaimsPrincipal principal,
+            AppDbContext dbContext,
+            JwtTokenService jwtTokenService,
+            AuditLogService auditLogService,
+            CancellationToken cancellationToken) =>
+        {
+            var userIdRaw = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!Guid.TryParse(userIdRaw, out var userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var displayName = request.DisplayName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(displayName) || displayName.Length < 2 || displayName.Length > 100)
+            {
+                return Results.BadRequest(new { message = "Görünen ad 2 ile 100 karakter arasında olmalıdır." });
+            }
+
+            var user = await dbContext.Users
+                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+
+            if (user is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var oldDisplayName = user.DisplayName;
+            user.DisplayName = displayName;
+
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Auth,
+                Action: "Auth.ProfileUpdated",
+                Summary: $"{user.Email} görünen adını güncelledi ('{oldDisplayName}' -> '{user.DisplayName}').",
+                Level: AuditLogLevel.Info,
+                TargetType: "User",
+                TargetId: user.Id.ToString(),
+                TargetDisplayName: user.Email,
+                Details: new { oldDisplayName, newDisplayName = user.DisplayName },
+                StatusCode: StatusCodes.Status200OK,
+                ActorUserIdOverride: user.Id,
+                ActorEmailOverride: user.Email,
+                ActorDisplayNameOverride: user.DisplayName,
+                ActorRoleOverride: user.Role.ToString()));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            var (token, expiresAtUtc) = jwtTokenService.CreateToken(user);
+            return Results.Ok(new AuthResponse(token, expiresAtUtc, UserProfileDto.FromEntity(user)));
+        })
+        .RequireAuthorization()
+        .WithName("UpdateCurrentUserProfile");
+
+        group.MapPost("/change-password", async (
+            ChangePasswordRequest request,
+            ClaimsPrincipal principal,
+            AppDbContext dbContext,
+            IPasswordHasher<User> passwordHasher,
+            AuditLogService auditLogService,
+            CancellationToken cancellationToken) =>
+        {
+            var userIdRaw = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!Guid.TryParse(userIdRaw, out var userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var currentPassword = request.CurrentPassword ?? string.Empty;
+            var newPassword = request.NewPassword ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(currentPassword))
+            {
+                return Results.BadRequest(new { message = "Mevcut parola zorunludur." });
+            }
+
+            if (newPassword.Length < 6)
+            {
+                return Results.BadRequest(new { message = "Yeni parola en az 6 karakter olmalıdır." });
+            }
+
+            if (currentPassword == newPassword)
+            {
+                return Results.BadRequest(new { message = "Yeni parola mevcut parolanızla aynı olamaz." });
+            }
+
+            var user = await dbContext.Users
+                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+
+            if (user is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var verifyResult = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword);
+            if (verifyResult == PasswordVerificationResult.Failed)
+            {
+                return Results.BadRequest(new { message = "Mevcut parolanız hatalı." });
+            }
+
+            user.PasswordHash = passwordHasher.HashPassword(user, newPassword);
+
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Auth,
+                Action: "Auth.PasswordChanged",
+                Summary: $"{user.DisplayName} ({user.Email}) parolasını güncelledi.",
+                Level: AuditLogLevel.Info,
+                TargetType: "User",
+                TargetId: user.Id.ToString(),
+                TargetDisplayName: user.Email,
+                Details: new { email = user.Email },
+                StatusCode: StatusCodes.Status200OK,
+                ActorUserIdOverride: user.Id,
+                ActorEmailOverride: user.Email,
+                ActorDisplayNameOverride: user.DisplayName,
+                ActorRoleOverride: user.Role.ToString()));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return Results.Ok(new { message = "Parolanız başarıyla güncellendi." });
+        })
+        .RequireAuthorization()
+        .WithName("ChangeCurrentUserPassword");
+
+        group.MapPost("/deactivate", async (
+            DeactivateAccountRequest request,
+            ClaimsPrincipal principal,
+            AppDbContext dbContext,
+            IPasswordHasher<User> passwordHasher,
+            AuditLogService auditLogService,
+            CancellationToken cancellationToken) =>
+        {
+            var userIdRaw = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!Guid.TryParse(userIdRaw, out var userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var password = request.Password ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                return Results.BadRequest(new { message = "Hesabı pasife almak için parolanızı girmelisiniz." });
+            }
+
+            var user = await dbContext.Users
+                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+
+            if (user is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var verifyResult = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
+            if (verifyResult == PasswordVerificationResult.Failed)
+            {
+                return Results.BadRequest(new { message = "Parolanız hatalı." });
+            }
+
+            if (user.Role == UserRole.Admin)
+            {
+                var otherActiveAdminExists = await dbContext.Users
+                    .AnyAsync(u => u.Role == UserRole.Admin && u.IsActive && u.Id != user.Id, cancellationToken);
+
+                if (!otherActiveAdminExists)
+                {
+                    return Results.BadRequest(new { message = "Sistemdeki son aktif yönetici hesabı pasife alınamaz." });
+                }
+            }
+
+            user.IsActive = false;
+
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Auth,
+                Action: "Auth.AccountDeactivated",
+                Summary: $"{user.DisplayName} ({user.Email}) kendi hesabını pasife aldı.",
+                Level: AuditLogLevel.Warning,
+                TargetType: "User",
+                TargetId: user.Id.ToString(),
+                TargetDisplayName: user.Email,
+                Details: new { email = user.Email, role = user.Role.ToString() },
+                StatusCode: StatusCodes.Status200OK,
+                ActorUserIdOverride: user.Id,
+                ActorEmailOverride: user.Email,
+                ActorDisplayNameOverride: user.DisplayName,
+                ActorRoleOverride: user.Role.ToString()));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return Results.Ok(new { message = "Hesabınız pasife alındı." });
+        })
+        .RequireAuthorization()
+        .WithName("DeactivateCurrentUserAccount");
 
         return app;
     }

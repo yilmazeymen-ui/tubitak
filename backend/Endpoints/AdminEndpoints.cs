@@ -77,6 +77,7 @@ public static class AdminEndpoints
             AdminCreatePlaceRequest request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var adminIdRaw = principal.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -200,6 +201,24 @@ public static class AdminEndpoints
             }
 
             dbContext.HistoricalPlaces.Add(place);
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Place,
+                Action: "Place.CreatedByAdmin",
+                Summary: $"Admin tarafından mekan oluşturuldu: '{place.Name}' ({city.Name}, {place.Status}).",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new
+                {
+                    cityId = place.CityId,
+                    cityName = city.Name,
+                    status = place.Status.ToString(),
+                    stopNumber = place.StopNumber,
+                    photoCount = place.Photos.Count
+                },
+                StatusCode: StatusCodes.Status201Created));
+
             await dbContext.SaveChangesAsync(cancellationToken);
 
             place.City = city;
@@ -218,6 +237,7 @@ public static class AdminEndpoints
             AdminUpdatePlaceRequest request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var validationError = SubmissionEndpoints.ValidateSubmissionFields(
@@ -257,6 +277,10 @@ public static class AdminEndpoints
             {
                 return Results.BadRequest(new { message = $"Geçersiz il kodu: {request.CityId}." });
             }
+
+            var oldStatus = place.Status;
+            var oldCityId = place.CityId;
+            var oldName = place.Name;
 
             if (!string.IsNullOrWhiteSpace(request.Status))
             {
@@ -314,6 +338,26 @@ public static class AdminEndpoints
                 }
             }
 
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Place,
+                Action: "Place.UpdatedByAdmin",
+                Summary: $"Mekan kaydı güncellendi: '{place.Name}'.",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new
+                {
+                    oldName,
+                    newName = place.Name,
+                    oldCityId,
+                    newCityId = place.CityId,
+                    oldStatus = oldStatus.ToString(),
+                    newStatus = place.Status.ToString(),
+                    stopNumber = place.StopNumber
+                },
+                StatusCode: StatusCodes.Status200OK));
+
             await dbContext.SaveChangesAsync(cancellationToken);
             place.City = city;
             if (place.ReviewedByUserId.HasValue && place.ReviewedByUser?.Id != place.ReviewedByUserId)
@@ -331,6 +375,7 @@ public static class AdminEndpoints
             string id,
             AdminAddExternalPhotoRequest request,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(request.Url) ||
@@ -360,6 +405,17 @@ public static class AdminEndpoints
 
             place.Photos.Add(photo);
             place.UpdatedAtUtc = DateTime.UtcNow;
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Photo,
+                Action: "Photo.ExternalAdded",
+                Summary: $"'{place.Name}' mekanına harici fotoğraf eklendi.",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new { url = photo.AssetPath, caption = photo.Caption, sortOrder = photo.SortOrder },
+                StatusCode: StatusCodes.Status201Created));
+
             await dbContext.SaveChangesAsync(cancellationToken);
 
             return Results.Created(
@@ -373,6 +429,7 @@ public static class AdminEndpoints
             int photoId,
             AdminUpdatePhotoRequest request,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var place = await dbContext.HistoricalPlaces
@@ -401,6 +458,17 @@ public static class AdminEndpoints
             }
 
             place.UpdatedAtUtc = DateTime.UtcNow;
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Photo,
+                Action: "Photo.Updated",
+                Summary: $"'{place.Name}' mekanının fotoğrafı (#{photo.Id}) güncellendi.",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new { photoId = photo.Id, caption = photo.Caption, sortOrder = photo.SortOrder },
+                StatusCode: StatusCodes.Status200OK));
+
             await dbContext.SaveChangesAsync(cancellationToken);
 
             return Results.Ok(new SubmissionPhotoDto(photo.Id, photo.AssetPath, photo.Caption, photo.SortOrder));
@@ -412,6 +480,7 @@ public static class AdminEndpoints
             ApproveSubmissionRequest? request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var adminIdRaw = principal.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -447,11 +516,23 @@ public static class AdminEndpoints
                 place.StopNumber = maxStopNumber + 1;
             }
 
+            var previousStatus = place.Status;
             place.Status = ModerationStatus.Approved;
             place.RejectionReason = null;
             place.ReviewedByUserId = adminId;
             place.ReviewedAtUtc = DateTime.UtcNow;
             place.UpdatedAtUtc = DateTime.UtcNow;
+
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Place,
+                Action: "Place.Approved",
+                Summary: $"'{place.Name}' mekanı onaylandı (Durak #{place.StopNumber}).",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new { previousStatus = previousStatus.ToString(), stopNumber = place.StopNumber },
+                StatusCode: StatusCodes.Status200OK));
 
             await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -468,6 +549,7 @@ public static class AdminEndpoints
             RejectSubmissionRequest request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var adminIdRaw = principal.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -494,11 +576,23 @@ public static class AdminEndpoints
                 return Results.NotFound(new { message = $"'{id}' kaydı bulunamadı." });
             }
 
+            var previousStatus = place.Status;
             place.Status = ModerationStatus.Rejected;
             place.RejectionReason = request.Reason.Trim();
             place.ReviewedByUserId = adminId;
             place.ReviewedAtUtc = DateTime.UtcNow;
             place.UpdatedAtUtc = DateTime.UtcNow;
+
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Place,
+                Action: "Place.Rejected",
+                Summary: $"'{place.Name}' mekan önerisi reddedildi.",
+                Level: AuditLogLevel.Warning,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new { previousStatus = previousStatus.ToString(), reason = place.RejectionReason },
+                StatusCode: StatusCodes.Status200OK));
 
             await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -514,6 +608,7 @@ public static class AdminEndpoints
             string id,
             AppDbContext dbContext,
             LocalPhotoStorageService storageService,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var place = await dbContext.HistoricalPlaces
@@ -526,6 +621,23 @@ public static class AdminEndpoints
             }
 
             var photoPaths = place.Photos.Select(p => p.AssetPath).ToList();
+
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Place,
+                Action: "Place.Deleted",
+                Summary: $"'{place.Name}' mekan kaydı kalıcı olarak silindi.",
+                Level: AuditLogLevel.Warning,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new
+                {
+                    name = place.Name,
+                    cityId = place.CityId,
+                    status = place.Status.ToString(),
+                    deletedPhotoCount = photoPaths.Count
+                },
+                StatusCode: StatusCodes.Status204NoContent));
 
             dbContext.HistoricalPlaces.Remove(place);
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -587,6 +699,7 @@ public static class AdminEndpoints
             UpdateUserRoleRequest request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             if (!Enum.TryParse<UserRole>(request.Role?.Trim(), ignoreCase: true, out var newRole))
@@ -609,7 +722,20 @@ public static class AdminEndpoints
                 return Results.NotFound(new { message = "Kullanıcı bulunamadı." });
             }
 
+            var oldRole = user.Role;
             user.Role = newRole;
+
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.User,
+                Action: "User.RoleChanged",
+                Summary: $"'{user.Email}' kullanıcısının rolü {oldRole} -> {newRole} olarak değiştirildi.",
+                Level: AuditLogLevel.Warning,
+                TargetType: "User",
+                TargetId: user.Id.ToString(),
+                TargetDisplayName: user.Email,
+                Details: new { oldRole = oldRole.ToString(), newRole = newRole.ToString() },
+                StatusCode: StatusCodes.Status200OK));
+
             await dbContext.SaveChangesAsync(cancellationToken);
 
             return Results.Ok(UserProfileDto.FromEntity(user));
@@ -621,6 +747,7 @@ public static class AdminEndpoints
             UpdateUserStatusRequest request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             if (Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var currentAdminId) &&
@@ -639,7 +766,22 @@ public static class AdminEndpoints
                 return Results.NotFound(new { message = "Kullanıcı bulunamadı." });
             }
 
+            var oldIsActive = user.IsActive;
             user.IsActive = request.IsActive;
+
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.User,
+                Action: "User.StatusChanged",
+                Summary: request.IsActive
+                    ? $"'{user.Email}' kullanıcısı aktif hale getirildi."
+                    : $"'{user.Email}' kullanıcısı pasif hale getirildi.",
+                Level: AuditLogLevel.Warning,
+                TargetType: "User",
+                TargetId: user.Id.ToString(),
+                TargetDisplayName: user.Email,
+                Details: new { oldIsActive, newIsActive = request.IsActive },
+                StatusCode: StatusCodes.Status200OK));
+
             await dbContext.SaveChangesAsync(cancellationToken);
 
             return Results.Ok(new AdminUserDto(
@@ -658,6 +800,7 @@ public static class AdminEndpoints
             int id,
             UpdateCityRequest request,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var name = request.Name?.Trim() ?? string.Empty;
@@ -694,10 +837,36 @@ public static class AdminEndpoints
                 return Results.Conflict(new { message = $"'{slug}' slug değeri başka bir il tarafından kullanılıyor." });
             }
 
+            var oldName = city.Name;
+            var oldSlug = city.Slug;
+            var oldLat = city.Latitude;
+            var oldLng = city.Longitude;
+
             city.Name = name;
             city.Slug = slug;
             city.Latitude = request.Latitude;
             city.Longitude = request.Longitude;
+
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.City,
+                Action: "City.Updated",
+                Summary: $"'{city.Name}' (#{city.Id}) şehir bilgisi güncellendi.",
+                Level: AuditLogLevel.Info,
+                TargetType: "City",
+                TargetId: city.Id.ToString(),
+                TargetDisplayName: city.Name,
+                Details: new
+                {
+                    oldName,
+                    newName = city.Name,
+                    oldSlug,
+                    newSlug = city.Slug,
+                    oldLat,
+                    oldLng,
+                    newLat = city.Latitude,
+                    newLng = city.Longitude
+                },
+                StatusCode: StatusCodes.Status200OK));
 
             await dbContext.SaveChangesAsync(cancellationToken);
 

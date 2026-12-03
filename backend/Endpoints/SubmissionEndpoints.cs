@@ -19,6 +19,7 @@ public static class SubmissionEndpoints
             CreatePlaceSubmissionRequest request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             if (!TryGetUserId(principal, out var userId))
@@ -119,6 +120,24 @@ public static class SubmissionEndpoints
             }
 
             dbContext.HistoricalPlaces.Add(place);
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Place,
+                Action: "Place.Submitted",
+                Summary: $"Yeni mekan önerisi gönderildi: '{place.Name}' ({city.Name}).",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new
+                {
+                    cityId = place.CityId,
+                    cityName = city.Name,
+                    category = place.Category,
+                    isAnonymous = place.IsAnonymous,
+                    photoCount = place.Photos.Count
+                },
+                StatusCode: StatusCodes.Status201Created));
+
             await dbContext.SaveChangesAsync(cancellationToken);
 
             place.City = city;
@@ -154,6 +173,7 @@ public static class SubmissionEndpoints
             UpdatePlaceSubmissionRequest request,
             ClaimsPrincipal principal,
             AppDbContext dbContext,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             if (!TryGetUserId(principal, out var userId))
@@ -223,7 +243,8 @@ public static class SubmissionEndpoints
             place.IsAnonymous = request.IsAnonymous;
             place.UpdatedAtUtc = DateTime.UtcNow;
 
-            if (place.Status == ModerationStatus.Rejected)
+            var resubmittedFromRejected = place.Status == ModerationStatus.Rejected;
+            if (resubmittedFromRejected)
             {
                 place.Status = ModerationStatus.Pending;
                 place.RejectionReason = null;
@@ -247,6 +268,24 @@ public static class SubmissionEndpoints
                 }
             }
 
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Place,
+                Action: "Place.SubmissionUpdated",
+                Summary: resubmittedFromRejected
+                    ? $"Reddedilen mekan önerisi güncellenip yeniden onaya gönderildi: '{place.Name}'."
+                    : $"Mekan önerisi güncellendi: '{place.Name}'.",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new
+                {
+                    cityId = place.CityId,
+                    cityName = city.Name,
+                    resubmittedFromRejected
+                },
+                StatusCode: StatusCodes.Status200OK));
+
             await dbContext.SaveChangesAsync(cancellationToken);
             place.City = city;
             return Results.Ok(MySubmissionDto.FromEntity(place));
@@ -259,6 +298,7 @@ public static class SubmissionEndpoints
             ClaimsPrincipal principal,
             AppDbContext dbContext,
             LocalPhotoStorageService storageService,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             if (!TryGetUserId(principal, out var userId))
@@ -332,6 +372,22 @@ public static class SubmissionEndpoints
             }
 
             place.UpdatedAtUtc = DateTime.UtcNow;
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Photo,
+                Action: "Photo.Uploaded",
+                Summary: $"'{place.Name}' mekanına {addedPhotos.Count} fotoğraf yüklendi.",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new
+                {
+                    count = addedPhotos.Count,
+                    assetPaths = addedPhotos.Select(p => p.AssetPath).ToList(),
+                    uploadedByAdmin = isAdmin
+                },
+                StatusCode: StatusCodes.Status201Created));
+
             await dbContext.SaveChangesAsync(cancellationToken);
 
             var result = addedPhotos
@@ -349,6 +405,7 @@ public static class SubmissionEndpoints
             ClaimsPrincipal principal,
             AppDbContext dbContext,
             LocalPhotoStorageService storageService,
+            AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             if (!TryGetUserId(principal, out var userId))
@@ -384,6 +441,22 @@ public static class SubmissionEndpoints
 
             dbContext.PlacePhotos.Remove(photo);
             place.UpdatedAtUtc = DateTime.UtcNow;
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Photo,
+                Action: "Photo.Deleted",
+                Summary: $"'{place.Name}' mekanından fotoğraf (#{photo.Id}) silindi.",
+                Level: AuditLogLevel.Warning,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new
+                {
+                    photoId = photo.Id,
+                    assetPath = photo.AssetPath,
+                    deletedByAdmin = isAdmin
+                },
+                StatusCode: StatusCodes.Status204NoContent));
+
             await dbContext.SaveChangesAsync(cancellationToken);
 
             storageService.TryDeleteLocalFile(photo.AssetPath);

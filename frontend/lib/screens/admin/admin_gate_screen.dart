@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/admin_models.dart';
+import '../../services/auth_controller.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
 import 'admin_login_screen.dart';
@@ -10,9 +11,11 @@ class AdminGateScreen extends StatefulWidget {
   const AdminGateScreen({
     super.key,
     this.authService,
+    this.authController,
   });
 
   final AuthService? authService;
+  final AuthController? authController;
 
   @override
   State<AdminGateScreen> createState() => _AdminGateScreenState();
@@ -63,13 +66,17 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
         user: verifiedUser,
       );
       await _authService.saveSession(refreshed);
+      widget.authController?.setSessionFromExternal(refreshed);
       if (!mounted) return;
       setState(() {
         _session = refreshed;
         _isChecking = false;
       });
     } else {
-      await _authService.clearSession();
+      if (verifiedUser == null) {
+        await _authService.clearSession();
+        widget.authController?.setSessionFromExternal(null);
+      }
       if (!mounted) return;
       setState(() {
         _session = null;
@@ -80,6 +87,7 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
 
   Future<void> _handleLogout() async {
     await _authService.clearSession();
+    widget.authController?.setSessionFromExternal(null);
     if (!mounted) return;
     setState(() => _session = null);
   }
@@ -119,7 +127,10 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
     if (_session == null) {
       return AdminLoginScreen(
         authService: _authService,
-        onLoginSuccess: (session) => setState(() => _session = session),
+        onLoginSuccess: (session) {
+          widget.authController?.setSessionFromExternal(session);
+          setState(() => _session = session);
+        },
         onBackToMenu: _backToMainMenu,
       );
     }
