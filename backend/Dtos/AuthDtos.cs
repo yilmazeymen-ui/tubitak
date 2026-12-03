@@ -2,10 +2,21 @@ using backend.Models;
 
 namespace backend.Dtos;
 
+public record SendRegisterCodeRequest(
+    string Email
+);
+
+public record SendRegisterCodeResponse(
+    string Message,
+    int ExpiresInSeconds,
+    int ResendAfterSeconds
+);
+
 public record RegisterRequest(
     string Email,
     string DisplayName,
-    string Password
+    string Password,
+    string Code
 );
 
 public record LoginRequest(

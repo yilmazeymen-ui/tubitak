@@ -17,6 +17,27 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
+class RegisterCodeResult {
+  const RegisterCodeResult({
+    required this.message,
+    required this.expiresInSeconds,
+    required this.resendAfterSeconds,
+  });
+
+  final String message;
+  final int expiresInSeconds;
+  final int resendAfterSeconds;
+
+  factory RegisterCodeResult.fromJson(Map<String, dynamic> json) {
+    return RegisterCodeResult(
+      message: (json['message'] as String?) ??
+          'Doğrulama kodu e-posta adresinize gönderildi.',
+      expiresInSeconds: (json['expiresInSeconds'] as num?)?.toInt() ?? 600,
+      resendAfterSeconds: (json['resendAfterSeconds'] as num?)?.toInt() ?? 60,
+    );
+  }
+}
+
 class AuthService {
   AuthService({
     String? baseUrl,
@@ -105,10 +126,49 @@ class AuthService {
     await prefs.remove(_legacyAdminSessionKey);
   }
 
+  Future<RegisterCodeResult> sendRegisterCode({
+    required String email,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/auth/register/send-code');
+    try {
+      final response = await _client
+          .post(
+            uri,
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'email': email.trim(),
+            }),
+          )
+          .timeout(timeout);
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw AuthException(
+          _extractError(response, 'Doğrulama kodu gönderilemedi.'),
+        );
+      }
+
+      final decoded =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      return RegisterCodeResult.fromJson(decoded);
+    } on AuthException {
+      rethrow;
+    } on TimeoutException {
+      throw const AuthException(
+        'Sunucuya bağlanırken zaman aşımı oluştu. Backend sunucusunun çalıştığından emin olun.',
+      );
+    } on Exception {
+      throw AuthException('Sunucuya ($baseUrl) bağlanılamadı.');
+    }
+  }
+
   Future<AuthSession> register({
     required String email,
     required String displayName,
     required String password,
+    required String code,
   }) async {
     final uri = Uri.parse('$baseUrl/api/auth/register');
     try {
@@ -123,6 +183,7 @@ class AuthService {
               'email': email.trim(),
               'displayName': displayName.trim(),
               'password': password,
+              'code': code.trim(),
             }),
           )
           .timeout(timeout);

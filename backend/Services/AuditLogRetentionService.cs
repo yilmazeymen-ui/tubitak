@@ -63,6 +63,18 @@ public class AuditLogRetentionService(
                     deletedCount,
                     retentionDays);
             }
+
+            var otpCutoffUtc = DateTime.UtcNow.AddHours(-24);
+            var deletedOtpCount = await dbContext.EmailVerificationCodes
+                .Where(c => c.ExpiresAtUtc < otpCutoffUtc || (c.IsUsed && c.CreatedAtUtc < otpCutoffUtc))
+                .ExecuteDeleteAsync(cancellationToken);
+
+            if (deletedOtpCount > 0)
+            {
+                logger.LogInformation(
+                    "{DeletedOtpCount} adet süresi dolmuş/kullanılmış e-posta doğrulama kodu temizlendi.",
+                    deletedOtpCount);
+            }
         }
         catch (OperationCanceledException)
         {

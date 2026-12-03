@@ -67,15 +67,23 @@ class AuthController extends ChangeNotifier {
     return session;
   }
 
+  Future<RegisterCodeResult> sendRegisterCode({
+    required String email,
+  }) {
+    return _authService.sendRegisterCode(email: email);
+  }
+
   Future<AuthSession> register({
     required String email,
     required String displayName,
     required String password,
+    required String code,
   }) async {
     final session = await _authService.register(
       email: email,
       displayName: displayName,
       password: password,
+      code: code,
     );
     _session = session;
     _isInitialized = true;

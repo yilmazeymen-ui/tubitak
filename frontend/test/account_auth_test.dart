@@ -28,11 +28,26 @@ void main() {
             ? jsonDecode(request.body) as Map<String, dynamic>
             : <String, dynamic>{};
 
+        if (request.url.path == '/api/auth/register/send-code' &&
+            request.method == 'POST') {
+          expect(body['email'], 'zeynep@example.com');
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'message': 'Doğrulama kodu e-posta adresinize gönderildi.',
+              'expiresInSeconds': 600,
+              'resendAfterSeconds': 60,
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
         if (request.url.path == '/api/auth/register' &&
             request.method == 'POST') {
           expect(body['email'], 'zeynep@example.com');
           expect(body['displayName'], 'Zeynep Demir');
           expect(body['password'], 'secret123');
+          expect(body['code'], '123456');
           return http.Response.bytes(
             utf8.encode(jsonEncode({
               'token': 'jwt-token-1',
@@ -101,10 +116,17 @@ void main() {
         client: mockClient,
       );
 
+      final codeResult = await authService.sendRegisterCode(
+        email: 'zeynep@example.com',
+      );
+      expect(codeResult.expiresInSeconds, 600);
+      expect(codeResult.resendAfterSeconds, 60);
+
       final registered = await authService.register(
         email: 'zeynep@example.com',
         displayName: 'Zeynep Demir',
         password: 'secret123',
+        code: '123456',
       );
       expect(registered.token, 'jwt-token-1');
       expect(registered.user.displayName, 'Zeynep Demir');
@@ -194,7 +216,21 @@ void main() {
             ? jsonDecode(request.body) as Map<String, dynamic>
             : <String, dynamic>{};
 
+        if (request.url.path == '/api/auth/register/send-code') {
+          expect(body['email'], 'ali@example.com');
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'message': 'Doğrulama kodu e-posta adresinize gönderildi.',
+              'expiresInSeconds': 600,
+              'resendAfterSeconds': 60,
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+
         if (request.url.path == '/api/auth/register') {
+          expect(body['code'], '654321');
           return http.Response.bytes(
             utf8.encode(jsonEncode({
               'token': 'tok-reg',
@@ -280,11 +316,25 @@ void main() {
         'AliYilmaz1',
       );
 
-      // Dialog içindeki FilledButton ("Hesap Oluştur") butonuna tıkla
+      // 1. Adım: Doğrulama kodu gönder
       await tester.tap(
         find.descendant(
           of: find.byType(Dialog),
-          matching: find.widgetWithText(FilledButton, 'Hesap Oluştur'),
+          matching: find.widgetWithText(FilledButton, 'Doğrulama Kodu Gönder'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 2. Adım: 6 haneli doğrulama kodunu gir ve hesabı oluştur
+      await tester.enterText(
+        find.byKey(const ValueKey('auth_verification_code_field')),
+        '654321',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching:
+              find.widgetWithText(FilledButton, 'Doğrula ve Hesap Oluştur'),
         ),
       );
       await tester.pumpAndSettle();

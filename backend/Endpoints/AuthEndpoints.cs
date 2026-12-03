@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using System.Security.Claims;
 using backend.Data;
 using backend.Dtos;
@@ -17,19 +18,82 @@ public static class AuthEndpoints
     {
         var group = app.MapGroup("/api/auth").WithTags("Auth");
 
+        group.MapPost("/register/send-code", async (
+            SendRegisterCodeRequest request,
+            AppDbContext dbContext,
+            EmailVerificationService emailVerificationService,
+            AuditLogService auditLogService,
+            CancellationToken cancellationToken) =>
+        {
+            var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+
+            if (!IsValidEmail(email))
+            {
+                return Results.BadRequest(new { message = "Geçerli bir e-posta adresi giriniz." });
+            }
+
+            var exists = await dbContext.Users.AnyAsync(u => u.Email == email, cancellationToken);
+            if (exists)
+            {
+                return Results.Conflict(new { message = "Bu e-posta adresi zaten kayıtlı." });
+            }
+
+            var sendResult = await emailVerificationService.SendRegistrationCodeAsync(email, cancellationToken);
+            if (!sendResult.Succeeded)
+            {
+                if (sendResult.IsCooldownActive)
+                {
+                    return Results.Json(
+                        new
+                        {
+                            message = sendResult.ErrorMessage,
+                            retryAfterSeconds = sendResult.RemainingCooldownSeconds
+                        },
+                        statusCode: StatusCodes.Status429TooManyRequests);
+                }
+
+                return Results.Json(
+                    new { message = sendResult.ErrorMessage ?? "Doğrulama kodu gönderilemedi." },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            await auditLogService.WriteAsync(new AuditLogEntry(
+                Category: AuditLogCategory.Auth,
+                Action: "Auth.VerificationCodeSent",
+                Summary: $"Kayıt doğrulama kodu gönderildi: {email}.",
+                Level: AuditLogLevel.Info,
+                TargetType: "EmailVerification",
+                TargetId: null,
+                TargetDisplayName: email,
+                Details: new { email, expiresInSeconds = sendResult.ExpiresInSeconds },
+                StatusCode: StatusCodes.Status200OK,
+                ActorEmailOverride: email,
+                ActorRoleOverride: "Anonymous"),
+                cancellationToken);
+
+            return Results.Ok(new SendRegisterCodeResponse(
+                Message: "Doğrulama kodu e-posta adresinize gönderildi.",
+                ExpiresInSeconds: sendResult.ExpiresInSeconds,
+                ResendAfterSeconds: sendResult.ResendAfterSeconds));
+        })
+        .RequireRateLimiting("auth-otp")
+        .WithName("SendRegisterVerificationCode");
+
         group.MapPost("/register", async (
             RegisterRequest request,
             AppDbContext dbContext,
             IPasswordHasher<User> passwordHasher,
             JwtTokenService jwtTokenService,
+            EmailVerificationService emailVerificationService,
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
             var displayName = request.DisplayName?.Trim() ?? string.Empty;
             var password = request.Password ?? string.Empty;
+            var code = request.Code?.Trim() ?? string.Empty;
 
-            if (string.IsNullOrWhiteSpace(email) || !email.Contains('@') || email.Length > 256)
+            if (!IsValidEmail(email))
             {
                 return Results.BadRequest(new { message = "Geçerli bir e-posta adresi giriniz." });
             }
@@ -45,10 +109,35 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { message = passwordError });
             }
 
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return Results.BadRequest(new { message = "E-posta doğrulama kodu zorunludur." });
+            }
+
             var exists = await dbContext.Users.AnyAsync(u => u.Email == email, cancellationToken);
             if (exists)
             {
                 return Results.Conflict(new { message = "Bu e-posta adresi zaten kayıtlı." });
+            }
+
+            var verifyResult = await emailVerificationService.VerifyAndConsumeCodeAsync(email, code, cancellationToken);
+            if (!verifyResult.Succeeded)
+            {
+                await auditLogService.WriteAsync(new AuditLogEntry(
+                    Category: AuditLogCategory.Auth,
+                    Action: "Auth.VerificationCodeFailed",
+                    Summary: $"Başarısız kayıt doğrulama kodu denemesi: {email}.",
+                    Level: AuditLogLevel.Warning,
+                    TargetType: "EmailVerification",
+                    TargetId: null,
+                    TargetDisplayName: email,
+                    Details: new { email, reason = verifyResult.FailureReason },
+                    StatusCode: StatusCodes.Status400BadRequest,
+                    ActorEmailOverride: email,
+                    ActorRoleOverride: "Anonymous"),
+                    cancellationToken);
+
+                return Results.BadRequest(new { message = verifyResult.ErrorMessage ?? "Doğrulama kodu geçersiz." });
             }
 
             var user = new User
@@ -71,7 +160,7 @@ public static class AuthEndpoints
                 TargetType: "User",
                 TargetId: user.Id.ToString(),
                 TargetDisplayName: user.Email,
-                Details: new { email = user.Email, displayName = user.DisplayName },
+                Details: new { email = user.Email, displayName = user.DisplayName, emailVerified = true },
                 StatusCode: StatusCodes.Status201Created,
                 ActorUserIdOverride: user.Id,
                 ActorEmailOverride: user.Email,
@@ -448,5 +537,28 @@ public static class AuthEndpoints
         .WithName("DeactivateCurrentUserAccount");
 
         return app;
+    }
+
+    private static bool IsValidEmail(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 256)
+        {
+            return false;
+        }
+
+        if (!MailAddress.TryCreate(email, out var address) ||
+            !string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var atIndex = email.IndexOf('@');
+        if (atIndex <= 0 || atIndex >= email.Length - 1)
+        {
+            return false;
+        }
+
+        var domain = email[(atIndex + 1)..];
+        return domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.');
     }
 }

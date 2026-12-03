@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/auth_controller.dart';
 import '../services/auth_service.dart';
@@ -41,12 +44,18 @@ class _AuthDialogState extends State<AuthDialog> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  final _codeController = TextEditingController();
 
   late AuthDialogMode _mode;
   bool _isSubmitting = false;
+  bool _isResendingCode = false;
+  bool _isAwaitingVerificationCode = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  int _resendCooldownSeconds = 0;
+  Timer? _resendTimer;
   String? _errorMessage;
+  String? _infoMessage;
 
   @override
   void initState() {
@@ -56,18 +65,57 @@ class _AuthDialogState extends State<AuthDialog> {
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _displayNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
+  void _startResendCooldown(int seconds) {
+    _resendTimer?.cancel();
+    if (seconds <= 0) {
+      setState(() => _resendCooldownSeconds = 0);
+      return;
+    }
+
+    setState(() => _resendCooldownSeconds = seconds);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldownSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldownSeconds = 0);
+      } else {
+        setState(() => _resendCooldownSeconds -= 1);
+      }
+    });
+  }
+
   void _switchMode(AuthDialogMode nextMode) {
-    if (_mode == nextMode || _isSubmitting) return;
+    if (_mode == nextMode || _isSubmitting || _isResendingCode) return;
+    _resendTimer?.cancel();
     setState(() {
       _mode = nextMode;
+      _isAwaitingVerificationCode = false;
+      _resendCooldownSeconds = 0;
+      _codeController.clear();
       _errorMessage = null;
+      _infoMessage = null;
+    });
+  }
+
+  void _backToRegistrationDetails() {
+    if (_isSubmitting || _isResendingCode) return;
+    setState(() {
+      _isAwaitingVerificationCode = false;
+      _codeController.clear();
+      _errorMessage = null;
+      _infoMessage = null;
     });
   }
 
@@ -117,6 +165,39 @@ class _AuthDialogState extends State<AuthDialog> {
     );
   }
 
+  Future<void> _resendCode() async {
+    if (_isResendingCode || _isSubmitting || _resendCooldownSeconds > 0) return;
+
+    setState(() {
+      _isResendingCode = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await widget.authController.sendRegisterCode(
+        email: _emailController.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _isResendingCode = false;
+        _infoMessage = result.message;
+      });
+      _startResendCooldown(result.resendAfterSeconds);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isResendingCode = false;
+        _errorMessage = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isResendingCode = false;
+        _errorMessage = 'Doğrulama kodu yeniden gönderilemedi.';
+      });
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -131,16 +212,29 @@ class _AuthDialogState extends State<AuthDialog> {
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+      } else if (!_isAwaitingVerificationCode) {
+        final result = await widget.authController.sendRegisterCode(
+          email: _emailController.text.trim(),
+        );
+        if (!mounted) return;
+        setState(() {
+          _isSubmitting = false;
+          _isAwaitingVerificationCode = true;
+          _infoMessage = result.message;
+        });
+        _startResendCooldown(result.resendAfterSeconds);
       } else {
         await widget.authController.register(
           email: _emailController.text.trim(),
           displayName: _displayNameController.text.trim(),
           password: _passwordController.text,
+          code: _codeController.text.trim(),
         );
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
       }
-
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -261,94 +355,169 @@ class _AuthDialogState extends State<AuthDialog> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                if (isRegister) ...[
+                if (isRegister && _isAwaitingVerificationCode) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBlue.withValues(alpha: 0.07),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.primaryBlue.withValues(alpha: 0.22),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.mark_email_read_outlined,
+                              color: AppColors.primaryBlue,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _emailController.text.trim(),
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.navy,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : _backToRegistrationDetails,
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                'Düzenle',
+                                style: TextStyle(fontSize: 12.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _infoMessage ??
+                              'E-posta adresinize gönderilen 6 haneli tek kullanımlık doğrulama kodunu girin.',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            height: 1.4,
+                            color: AppColors.mutedInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                   TextFormField(
-                    key: const ValueKey('auth_display_name_field'),
-                    controller: _displayNameController,
+                    key: const ValueKey('auth_verification_code_field'),
+                    controller: _codeController,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    maxLength: 6,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                    ],
+                    onFieldSubmitted: (_) => _submit(),
+                    decoration: _buildFieldDecoration(
+                      label: 'Doğrulama Kodu (6 Hane)',
+                      icon: AppVectorIconType.lock,
+                    ).copyWith(counterText: ''),
+                    validator: (val) {
+                      final text = val?.trim() ?? '';
+                      if (text.length != 6) {
+                        return 'Lütfen 6 haneli doğrulama kodunu girin';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: (_resendCooldownSeconds > 0 ||
+                              _isResendingCode ||
+                              _isSubmitting)
+                          ? null
+                          : _resendCode,
+                      child: Text(
+                        _isResendingCode
+                            ? 'Gönderiliyor...'
+                            : _resendCooldownSeconds > 0
+                                ? 'Tekrar gönder (${_resendCooldownSeconds}sn)'
+                                : 'Kodu Tekrar Gönder',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  if (isRegister) ...[
+                    TextFormField(
+                      key: const ValueKey('auth_display_name_field'),
+                      controller: _displayNameController,
+                      textInputAction: TextInputAction.next,
+                      decoration: _buildFieldDecoration(
+                        label: 'Görünen Ad',
+                        icon: AppVectorIconType.badge,
+                      ),
+                      validator: (val) {
+                        final text = val?.trim() ?? '';
+                        if (text.length < 2 || text.length > 100) {
+                          return 'Görünen ad 2 ile 100 karakter arasında olmalıdır';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  TextFormField(
+                    key: const ValueKey('auth_email_field'),
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
                     decoration: _buildFieldDecoration(
-                      label: 'Görünen Ad',
-                      icon: AppVectorIconType.badge,
+                      label: 'E-posta Adresi',
+                      icon: AppVectorIconType.email,
                     ),
                     validator: (val) {
                       final text = val?.trim() ?? '';
-                      if (text.length < 2 || text.length > 100) {
-                        return 'Görünen ad 2 ile 100 karakter arasında olmalıdır';
+                      if (text.isEmpty ||
+                          !text.contains('@') ||
+                          text.length > 256) {
+                        return 'Geçerli bir e-posta adresi girin';
                       }
                       return null;
                     },
                   ),
                   const SizedBox(height: 14),
-                ],
-                TextFormField(
-                  key: const ValueKey('auth_email_field'),
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  decoration: _buildFieldDecoration(
-                    label: 'E-posta Adresi',
-                    icon: AppVectorIconType.email,
-                  ),
-                  validator: (val) {
-                    final text = val?.trim() ?? '';
-                    if (text.isEmpty || !text.contains('@') || text.length > 256) {
-                      return 'Geçerli bir e-posta adresi girin';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  key: const ValueKey('auth_password_field'),
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  textInputAction:
-                      isRegister ? TextInputAction.next : TextInputAction.done,
-                  onFieldSubmitted: isRegister ? null : (_) => _submit(),
-                  decoration: _buildFieldDecoration(
-                    label: 'Parola',
-                    icon: AppVectorIconType.lock,
-                    suffixIcon: IconButton(
-                      onPressed: () => setState(
-                        () => _obscurePassword = !_obscurePassword,
-                      ),
-                      icon: AppVectorIcon(
-                        type: _obscurePassword
-                            ? AppVectorIconType.visibility
-                            : AppVectorIconType.visibilityOff,
-                        size: 19,
-                        color: AppColors.mutedInk,
-                      ),
-                    ),
-                  ),
-                  validator: (val) {
-                    if (val == null || val.isEmpty) {
-                      return 'Parola zorunludur';
-                    }
-                    if (isRegister) {
-                      return AuthService.validatePasswordPolicy(val);
-                    }
-                    return null;
-                  },
-                ),
-                if (isRegister) ...[
-                  const SizedBox(height: 14),
                   TextFormField(
-                    key: const ValueKey('auth_confirm_password_field'),
-                    controller: _confirmPasswordController,
-                    obscureText: _obscureConfirmPassword,
-                    textInputAction: TextInputAction.done,
-                    onFieldSubmitted: (_) => _submit(),
+                    key: const ValueKey('auth_password_field'),
+                    controller: _passwordController,
+                    obscureText: _obscurePassword,
+                    textInputAction: isRegister
+                        ? TextInputAction.next
+                        : TextInputAction.done,
+                    onFieldSubmitted: isRegister ? null : (_) => _submit(),
                     decoration: _buildFieldDecoration(
-                      label: 'Parola (Tekrar)',
+                      label: 'Parola',
                       icon: AppVectorIconType.lock,
                       suffixIcon: IconButton(
                         onPressed: () => setState(
-                          () => _obscureConfirmPassword =
-                              !_obscureConfirmPassword,
+                          () => _obscurePassword = !_obscurePassword,
                         ),
                         icon: AppVectorIcon(
-                          type: _obscureConfirmPassword
+                          type: _obscurePassword
                               ? AppVectorIconType.visibility
                               : AppVectorIconType.visibilityOff,
                           size: 19,
@@ -357,12 +526,48 @@ class _AuthDialogState extends State<AuthDialog> {
                       ),
                     ),
                     validator: (val) {
-                      if (val != _passwordController.text) {
-                        return 'Parolalar eşleşmiyor';
+                      if (val == null || val.isEmpty) {
+                        return 'Parola zorunludur';
+                      }
+                      if (isRegister) {
+                        return AuthService.validatePasswordPolicy(val);
                       }
                       return null;
                     },
                   ),
+                  if (isRegister) ...[
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      key: const ValueKey('auth_confirm_password_field'),
+                      controller: _confirmPasswordController,
+                      obscureText: _obscureConfirmPassword,
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => _submit(),
+                      decoration: _buildFieldDecoration(
+                        label: 'Parola (Tekrar)',
+                        icon: AppVectorIconType.lock,
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(
+                            () => _obscureConfirmPassword =
+                                !_obscureConfirmPassword,
+                          ),
+                          icon: AppVectorIcon(
+                            type: _obscureConfirmPassword
+                                ? AppVectorIconType.visibility
+                                : AppVectorIconType.visibilityOff,
+                            size: 19,
+                            color: AppColors.mutedInk,
+                          ),
+                        ),
+                      ),
+                      validator: (val) {
+                        if (val != _passwordController.text) {
+                          return 'Parolalar eşleşmiyor';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
                 ],
                 if (_errorMessage != null) ...[
                   const SizedBox(height: 14),
@@ -418,9 +623,15 @@ class _AuthDialogState extends State<AuthDialog> {
                   label: Text(
                     _isSubmitting
                         ? (isRegister
-                            ? 'Hesap Oluşturuluyor...'
+                            ? (_isAwaitingVerificationCode
+                                ? 'Doğrulanıyor...'
+                                : 'Kod Gönderiliyor...')
                             : 'Giriş Yapılıyor...')
-                        : (isRegister ? 'Hesap Oluştur' : 'Giriş Yap'),
+                        : (isRegister
+                            ? (_isAwaitingVerificationCode
+                                ? 'Doğrula ve Hesap Oluştur'
+                                : 'Doğrulama Kodu Gönder')
+                            : 'Giriş Yap'),
                   ),
                 ),
                 const SizedBox(height: 14),
