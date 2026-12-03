@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:frontend/screens/map_home_screen.dart';
 import 'package:frontend/services/places_api_service.dart';
 import 'package:frontend/theme/app_theme.dart';
 import 'package:frontend/utils/place_clustering.dart';
+import 'package:frontend/widgets/home_stats_and_showcase.dart';
 import 'package:frontend/widgets/place_cluster_marker.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -120,11 +122,25 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Konum Ekle'), findsNothing);
+      final truvaMarker = find.byKey(const ValueKey('place_marker_truva_ati'));
+      final saatMarker = find.byKey(const ValueKey('place_marker_saat_kulesi'));
+      expect(truvaMarker, findsOneWidget);
+      expect(saatMarker, findsOneWidget);
+
+      // Varsayılan durumda harita üzerindeki isim etiketleri gizli olmalı
+      expect(find.text('Truva Atı'), findsNothing);
+      expect(find.text('Çanakkale Saat Kulesi'), findsNothing);
+
+      // Fare ile sembolün üzerine gelince isim etiketi görünmeli
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(truvaMarker));
+      await tester.pumpAndSettle();
       expect(find.text('Truva Atı'), findsOneWidget);
-      expect(find.text('Çanakkale Saat Kulesi'), findsOneWidget);
 
       // Truva Atı sembolüne tıklandığında detay paneli açılmalı
-      await tester.tap(find.text('Truva Atı'));
+      await tester.tap(truvaMarker);
       await tester.pumpAndSettle();
 
       expect(find.text('Tarihçe'), findsOneWidget);
@@ -217,8 +233,14 @@ void main() {
       await tester.tap(find.text('Tekrar Dene'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Truva Atı'), findsOneWidget);
-      expect(find.text('Çanakkale Saat Kulesi'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('place_marker_truva_ati')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('place_marker_saat_kulesi')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -443,8 +465,14 @@ void main() {
       await tester.pumpAndSettle();
 
       // Başlangıç zoom'unda (15.2) iki durak ayrı görünmeli
-      expect(find.text('Truva Atı'), findsOneWidget);
-      expect(find.text('Çanakkale Saat Kulesi'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('place_marker_truva_ati')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('place_marker_saat_kulesi')),
+        findsOneWidget,
+      );
       expect(find.byType(PlaceClusterMarkerWidget), findsNothing);
 
       // 2 kez uzaklaştır -> zoom ~13.2, iki durak tek "+2" kümesinde birleşmeli
@@ -461,8 +489,88 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(PlaceClusterMarkerWidget), findsNothing);
-      expect(find.text('Truva Atı'), findsOneWidget);
-      expect(find.text('Çanakkale Saat Kulesi'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('place_marker_truva_ati')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('place_marker_saat_kulesi')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Ana sayfa tarihî yerler vitrini 3 kart gösterir ve sağ/sol oklarla sayfa değiştirir',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final places = List.generate(
+        5,
+        (i) => HistoricalPlace(
+          id: 'place_${i + 1}',
+          stopNumber: i + 1,
+          name: 'Tarihî Durak ${i + 1}',
+          subtitle: 'Alt başlık',
+          category: PlaceCategory.mosque,
+          era: HistoricalEra.ottoman,
+          yearLabel: '${1850 + i}',
+          coordinates: LatLng(40.15 + i * 0.001, 26.40),
+          symbolType: PlaceSymbolType.mosque,
+          imageFolder: '',
+          photos: const [],
+          summary: 'Kısa özet ${i + 1}',
+          history: '',
+          culturalNote: '',
+          address: 'Merkez / Çanakkale',
+          sources: const [],
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: HomePlacesShowcase(
+                places: places,
+                isLoading: false,
+                errorMessage: null,
+                onRetry: () {},
+                onSelectPlace: (_) {},
+                onOpenAllOnMap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // İlk sayfada yalnızca ilk 3 kart görünmeli
+      expect(find.text('Tarihî Durak 1'), findsOneWidget);
+      expect(find.text('Tarihî Durak 2'), findsOneWidget);
+      expect(find.text('Tarihî Durak 3'), findsOneWidget);
+      expect(find.text('Tarihî Durak 4'), findsNothing);
+      expect(find.text('1–3 / 5'), findsOneWidget);
+
+      // Sağ ok ile sonraki sayfaya geç -> 4 ve 5 görünmeli
+      await tester.tap(find.byTooltip('Sonraki 3 durak'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tarihî Durak 4'), findsOneWidget);
+      expect(find.text('Tarihî Durak 5'), findsOneWidget);
+      expect(find.text('Tarihî Durak 1'), findsNothing);
+      expect(find.text('4–5 / 5'), findsOneWidget);
+
+      // Sol ok ile önceki 3 karta dön
+      await tester.tap(find.byTooltip('Önceki 3 durak'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tarihî Durak 1'), findsOneWidget);
+      expect(find.text('Tarihî Durak 3'), findsOneWidget);
+      expect(find.text('Tarihî Durak 4'), findsNothing);
     },
   );
 }

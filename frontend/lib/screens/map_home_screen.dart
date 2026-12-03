@@ -66,6 +66,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   PlaceCategory? _selectedCategory;
   String _searchQuery = '';
   HistoricalPlace? _selectedPlace;
+  String? _hoveredPlaceId;
   bool _initialSelectionApplied = false;
 
   bool _isPickingLocation = false;
@@ -550,14 +551,21 @@ class _MapHomeScreenState extends State<MapHomeScreen>
       places: visiblePlaces,
       zoom: _currentZoom,
     );
-    // Seçili durağı veya onu içeren kümeyi en üst katmanda çiz.
+    // Seçili durağı ve fareyle üzerine gelinen durağı en üst katmanda çiz.
     final orderedClusters = List<PlaceCluster>.from(placeClusters);
-    if (selected != null) {
-      orderedClusters.sort((a, b) {
-        final aSel = a.places.any((p) => p.id == selected.id) ? 1 : 0;
-        final bSel = b.places.any((p) => p.id == selected.id) ? 1 : 0;
-        return aSel.compareTo(bSel);
-      });
+    if (selected != null || _hoveredPlaceId != null) {
+      int priority(PlaceCluster c) {
+        if (_hoveredPlaceId != null &&
+            c.places.any((p) => p.id == _hoveredPlaceId)) {
+          return 2;
+        }
+        if (selected != null && c.places.any((p) => p.id == selected.id)) {
+          return 1;
+        }
+        return 0;
+      }
+
+      orderedClusters.sort((a, b) => priority(a).compareTo(priority(b)));
     }
 
     final selectedIndex = selected == null
@@ -656,6 +664,9 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                         final containsSelected = selected != null &&
                             cluster.places.any((p) => p.id == selected.id);
                         return Marker(
+                          key: ValueKey(
+                            'cluster_${cluster.places.map((p) => p.id).join('_')}',
+                          ),
                           point: cluster.center,
                           width: 164,
                           height: 60,
@@ -671,13 +682,24 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                       final place = cluster.singlePlace;
                       final isSelected = selected?.id == place.id;
                       return Marker(
+                        key: ValueKey('marker_${place.id}'),
                         point: place.coordinates,
-                        width: 156,
-                        height: 98,
+                        width: 176,
+                        height: 112,
                         alignment: Alignment.center,
                         child: PlaceMarkerWidget(
+                          key: ValueKey('marker_widget_${place.id}'),
                           place: place,
                           isSelected: isSelected,
+                          onHoverChanged: (hovered) {
+                            if (hovered) {
+                              if (_hoveredPlaceId != place.id) {
+                                setState(() => _hoveredPlaceId = place.id);
+                              }
+                            } else if (_hoveredPlaceId == place.id) {
+                              setState(() => _hoveredPlaceId = null);
+                            }
+                          },
                           onTap: () {
                             if (_isPickingLocation) {
                               _handlePickedMapPoint(place.coordinates);

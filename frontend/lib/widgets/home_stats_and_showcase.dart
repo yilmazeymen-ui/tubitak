@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../config/api_config.dart';
@@ -212,8 +214,9 @@ class _StatColumn extends StatelessWidget {
   }
 }
 
-/// Ana sayfada Çanakkale'nin tarihî yerlerini kartlar halinde sergileyen vitrin bölümü.
-class HomePlacesShowcase extends StatelessWidget {
+/// Ana sayfada Çanakkale'nin tarihî yerlerini 3'erli sayfalarda, sağ/sol oklarla
+/// gezilebilen kart vitrini halinde sergiler.
+class HomePlacesShowcase extends StatefulWidget {
   const HomePlacesShowcase({
     super.key,
     required this.places,
@@ -232,7 +235,26 @@ class HomePlacesShowcase extends StatelessWidget {
   final VoidCallback onOpenAllOnMap;
 
   @override
+  State<HomePlacesShowcase> createState() => _HomePlacesShowcaseState();
+}
+
+class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
+  int _currentPage = 0;
+  int _slideDirection = 1;
+
+  void _goToPage(int targetPage, int totalPages) {
+    final maxPage = math.max(0, totalPages - 1);
+    final clamped = targetPage.clamp(0, maxPage).toInt();
+    if (clamped == _currentPage) return;
+    setState(() {
+      _slideDirection = clamped > _currentPage ? 1 : -1;
+      _currentPage = clamped;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final places = widget.places;
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 760;
 
@@ -272,7 +294,7 @@ class HomePlacesShowcase extends StatelessWidget {
               ],
             ),
             OutlinedButton.icon(
-              onPressed: onOpenAllOnMap,
+              onPressed: widget.onOpenAllOnMap,
               style: OutlinedButton.styleFrom(
                 backgroundColor: AppColors.white,
                 foregroundColor: AppColors.deepBlue,
@@ -293,7 +315,7 @@ class HomePlacesShowcase extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
-        if (isLoading && places.isEmpty)
+        if (widget.isLoading && places.isEmpty)
           Container(
             padding: const EdgeInsets.symmetric(vertical: 36),
             decoration: BoxDecoration(
@@ -319,7 +341,7 @@ class HomePlacesShowcase extends StatelessWidget {
               ],
             ),
           )
-        else if (places.isEmpty && errorMessage != null)
+        else if (places.isEmpty && widget.errorMessage != null)
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -337,7 +359,7 @@ class HomePlacesShowcase extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    errorMessage!,
+                    widget.errorMessage!,
                     style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.mutedInk,
@@ -346,43 +368,249 @@ class HomePlacesShowcase extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 OutlinedButton.icon(
-                  onPressed: onRetry,
+                  onPressed: widget.onRetry,
                   icon: const Icon(Icons.refresh_rounded, size: 16),
                   label: const Text('Yenile'),
                 ),
               ],
             ),
           )
-        else
+        else if (places.isNotEmpty)
           LayoutBuilder(
             builder: (context, constraints) {
               final maxW = constraints.maxWidth;
-              final columns = maxW >= 820
+              final itemsPerPage = maxW >= 820
                   ? 3
                   : maxW >= 540
                       ? 2
                       : 1;
-              const spacing = 16.0;
-              final cardWidth = (maxW - (spacing * (columns - 1))) / columns;
+              final totalPages =
+                  (places.length / itemsPerPage).ceil().clamp(1, 9999);
+              final safePage = _currentPage.clamp(0, totalPages - 1);
+              final startIndex = safePage * itemsPerPage;
+              final endIndex = math.min(startIndex + itemsPerPage, places.length);
+              final pagePlaces = places.sublist(startIndex, endIndex);
+              final canGoPrev = safePage > 0;
+              final canGoNext = safePage < totalPages - 1;
+              final arrowGap = maxW >= 600 ? 12.0 : 8.0;
+              final rangeLabel = startIndex + 1 == endIndex
+                  ? '$endIndex / ${places.length}'
+                  : '${startIndex + 1}–$endIndex / ${places.length}';
 
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: places
-                    .map(
-                      (place) => SizedBox(
-                        width: cardWidth,
-                        child: _ShowcasePlaceCard(
-                          place: place,
-                          onTap: () => onSelectPlace(place),
+              return Column(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      _ShowcaseNavArrowButton(
+                        icon: Icons.chevron_left_rounded,
+                        tooltip: 'Önceki $itemsPerPage durak',
+                        enabled: canGoPrev,
+                        compact: maxW < 600,
+                        onTap: () => _goToPage(safePage - 1, totalPages),
+                      ),
+                      SizedBox(width: arrowGap),
+                      Expanded(
+                        child: ClipRect(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 260),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) {
+                              final isIncoming = child.key ==
+                                  ValueKey('page_${safePage}_$itemsPerPage');
+                              final beginDx = isIncoming
+                                  ? 0.08 * _slideDirection
+                                  : -0.08 * _slideDirection;
+                              return FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: Offset(beginDx, 0),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: Padding(
+                              key: ValueKey('page_${safePage}_$itemsPerPage'),
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (var i = 0; i < itemsPerPage; i++) ...[
+                                    Expanded(
+                                      child: i < pagePlaces.length
+                                          ? _ShowcasePlaceCard(
+                                              place: pagePlaces[i],
+                                              onTap: () => widget
+                                                  .onSelectPlace(pagePlaces[i]),
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                    if (i < itemsPerPage - 1)
+                                      const SizedBox(width: 16),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    )
-                    .toList(),
+                      SizedBox(width: arrowGap),
+                      _ShowcaseNavArrowButton(
+                        icon: Icons.chevron_right_rounded,
+                        tooltip: 'Sonraki $itemsPerPage durak',
+                        enabled: canGoNext,
+                        compact: maxW < 600,
+                        onTap: () => _goToPage(safePage + 1, totalPages),
+                      ),
+                    ],
+                  ),
+                  if (totalPages > 1) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          alignment: WrapAlignment.center,
+                          children: List.generate(
+                            totalPages,
+                            (index) {
+                              final active = index == safePage;
+                              return MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: GestureDetector(
+                                  onTap: () => _goToPage(index, totalPages),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 200),
+                                    width: active ? 22 : 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: active
+                                          ? AppColors.primaryBlue
+                                          : AppColors.border,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          rangeLabel,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.mutedInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               );
             },
           ),
       ],
+    );
+  }
+}
+
+class _ShowcaseNavArrowButton extends StatefulWidget {
+  const _ShowcaseNavArrowButton({
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    required this.compact,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool enabled;
+  final bool compact;
+  final VoidCallback onTap;
+
+  @override
+  State<_ShowcaseNavArrowButton> createState() =>
+      _ShowcaseNavArrowButtonState();
+}
+
+class _ShowcaseNavArrowButtonState extends State<_ShowcaseNavArrowButton> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = widget.compact ? 36.0 : 44.0;
+    final activeHover = widget.enabled && _isHovered;
+
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: widget.enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _isHovered = true),
+        onExit: (_) => setState(() => _isHovered = false),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: !widget.enabled
+                ? AppColors.white.withValues(alpha: 0.65)
+                : activeHover
+                    ? AppColors.primaryBlue
+                    : AppColors.white,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: !widget.enabled
+                  ? AppColors.border.withValues(alpha: 0.7)
+                  : activeHover
+                      ? AppColors.primaryBlue
+                      : AppColors.border,
+              width: 1.3,
+            ),
+            boxShadow: widget.enabled
+                ? [
+                    BoxShadow(
+                      color: (activeHover
+                              ? AppColors.primaryBlue
+                              : AppColors.deepBlue)
+                          .withValues(alpha: activeHover ? 0.28 : 0.09),
+                      blurRadius: activeHover ? 14 : 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : const [],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: widget.enabled ? widget.onTap : null,
+              child: Center(
+                child: Icon(
+                  widget.icon,
+                  size: widget.compact ? 22 : 26,
+                  color: !widget.enabled
+                      ? AppColors.mutedInk.withValues(alpha: 0.35)
+                      : activeHover
+                          ? Colors.white
+                          : AppColors.navy,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
