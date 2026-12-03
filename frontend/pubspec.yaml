@@ -71,6 +71,20 @@ flutter:
     - assets/images/aynali_carsi/
     - assets/images/cimenlik_kalesi/
     - assets/images/fatih_camii/
+    - assets/images/vitalis_konagi/
+    - assets/images/hamidiye_tabyalari/
+    - assets/images/saricay_cinarlik/
+    - assets/images/buyuk_hamam/
+    - assets/images/cumhuriyet_meydani/
+    - assets/images/rum_kiz_lisesi/
+    - assets/images/rum_erkek_lisesi/
+    - assets/images/memleket_hastanesi/
+    - assets/images/calvert_yalisi/
+    - assets/images/ingiliz_mezarligi/
+    - assets/images/whittall_sahil_sihhiye/
+    - assets/images/kirmizi_magaza_buzhane/
+    - assets/images/hasan_rami_pasa_kislalari/
+    - assets/images/askeri_hastane/
 
   fonts:
     - family: PlayfairDisplay
