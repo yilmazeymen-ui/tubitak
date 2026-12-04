@@ -4,7 +4,6 @@ import '../../models/historical_place.dart';
 import '../../services/auth_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/map_overlay_controls.dart';
-import '../../widgets/place_symbol.dart';
 import 'mobile_place_thumbnail.dart';
 
 /// Telefon ekranları için ferah, tek elle kullanılabilir Keşfet (Ana Sayfa) sekmesi.
@@ -78,21 +77,19 @@ class MobileDiscoverTab extends StatelessWidget {
                   child: Row(
                     children: [
                       Container(
-                        width: 38,
-                        height: 38,
+                        width: 40,
+                        height: 40,
+                        padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [AppColors.skyBlue, AppColors.primaryBlue],
-                          ),
+                          color: AppColors.white,
                           borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border),
                         ),
                         alignment: Alignment.center,
-                        child: const PlaceSymbol(
-                          type: PlaceSymbolType.trojanHorse,
-                          size: 22,
-                          color: Colors.white,
+                        child: Image.asset(
+                          'assets/images/app_icon.png',
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.high,
                         ),
                       ),
                       const SizedBox(width: 10),

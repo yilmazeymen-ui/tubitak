@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../models/historical_place.dart';
 import '../../services/auth_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_dialog.dart';
 import '../../widgets/auth_dialog.dart';
-import '../../widgets/place_symbol.dart';
 
 /// Telefon ekranları için Hesap ve Proje Hakkında sekmesi.
 class MobileProfileTab extends StatelessWidget {
@@ -124,17 +122,17 @@ class MobileProfileTab extends StatelessWidget {
                       Container(
                         width: 42,
                         height: 42,
+                        padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [AppColors.skyBlue, AppColors.primaryBlue],
-                          ),
+                          color: AppColors.iceSurface,
                           borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border),
                         ),
                         alignment: Alignment.center,
-                        child: const PlaceSymbol(
-                          type: PlaceSymbolType.trojanHorse,
-                          size: 24,
-                          color: Colors.white,
+                        child: Image.asset(
+                          'assets/images/app_icon.png',
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.high,
                         ),
                       ),
                       const SizedBox(width: 12),
