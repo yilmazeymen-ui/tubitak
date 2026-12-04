@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../services/auth_controller.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/responsive_layout.dart';
 import 'vector_icons.dart';
 
 enum AuthDialogMode { login, register }
@@ -15,6 +16,27 @@ Future<bool?> showAuthDialog(
   required AuthController authController,
   AuthDialogMode initialMode = AuthDialogMode.login,
 }) {
+  if (isMobileViewport(context)) {
+    return showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+        ),
+        child: AuthDialog(
+          authController: authController,
+          initialMode: initialMode,
+          isBottomSheet: true,
+        ),
+      ),
+    );
+  }
+
   return showDialog<bool>(
     context: context,
     builder: (dialogContext) => AuthDialog(
@@ -29,10 +51,12 @@ class AuthDialog extends StatefulWidget {
     super.key,
     required this.authController,
     this.initialMode = AuthDialogMode.login,
+    this.isBottomSheet = false,
   });
 
   final AuthController authController;
   final AuthDialogMode initialMode;
+  final bool isBottomSheet;
 
   @override
   State<AuthDialog> createState() => _AuthDialogState();
@@ -254,17 +278,14 @@ class _AuthDialogState extends State<AuthDialog> {
   Widget build(BuildContext context) {
     final isRegister = _mode == AuthDialogMode.register;
 
-    return Dialog(
-      backgroundColor: AppColors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: AppColors.border),
+    final content = SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        widget.isBottomSheet ? 20 : 24,
+        widget.isBottomSheet ? 10 : 24,
+        widget.isBottomSheet ? 20 : 24,
+        widget.isBottomSheet ? 20 : 24,
       ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
+      child: Form(
             key: _formKey,
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -647,7 +668,38 @@ class _AuthDialogState extends State<AuthDialog> {
               ],
             ),
           ),
+    );
+
+    if (widget.isBottomSheet) {
+      return SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Flexible(child: content),
+          ],
         ),
+      );
+    }
+
+    return Dialog(
+      backgroundColor: AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: content,
       ),
     );
   }

@@ -1,11 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/data/curated_place_supplements.dart';
 import 'package:frontend/main.dart';
 import 'package:frontend/models/historical_place.dart';
 import 'package:frontend/screens/map_home_screen.dart';
@@ -63,6 +61,10 @@ const String _sampleApiResponse = '''
       {
         "assetPath": "assets/images/saat_kulesi/1.jpg",
         "caption": "Çanakkale Saat Kulesi genel cephe görünümü"
+      },
+      {
+        "assetPath": "assets/images/saat_kulesi/2.jpg",
+        "caption": "[Yeni] Çanakkale Saat Kulesi günümüz görünümü"
       }
     ],
     "summary": "II. Abdülhamid döneminde inşa edilen kule.",
@@ -658,7 +660,7 @@ void main() {
     "stopNumber": 8,
     "name": "Aziz Surp Kevork Ermeni Kilisesi",
     "subtitle": "1873 Tarihli Kilise",
-    "category": "monument",
+    "category": "churchSynagogue",
     "era": "ottoman",
     "yearLabel": "1873",
     "latitude": 40.1455,
@@ -696,7 +698,7 @@ void main() {
     "stopNumber": 15,
     "name": "Madam Hettie Konağı",
     "subtitle": "Tarihî Sahil Konağı",
-    "category": "monument",
+    "category": "civilStructure",
     "era": "ottoman",
     "yearLabel": "1902",
     "latitude": 40.1540,
@@ -715,7 +717,7 @@ void main() {
     "stopNumber": 18,
     "name": "Yeşilbaş Dede Türbesi",
     "subtitle": "Tarihî Açık Türbe",
-    "category": "monument",
+    "category": "cemetery",
     "era": "ottoman",
     "yearLabel": "19. yy",
     "latitude": 40.1490,
@@ -1175,68 +1177,6 @@ void main() {
       expect(polylineLayer.polylines.length, 1);
       // 2 durak olmasına rağmen sokak kıvrımlarıyla 5 noktalı rota çizilmeli
       expect(polylineLayer.polylines.first.points.length, 5);
-    },
-  );
-
-  test(
-    'CuratedPlaceSupplements ek 14 tarihî durağı tekilleştirerek birleştirir ve tüm görselleri diskte mevcuttur',
-    () async {
-      expect(CuratedPlaceSupplements.additionalPlaces.length, 14);
-
-      for (final place in CuratedPlaceSupplements.additionalPlaces) {
-        expect(place.photos, isNotEmpty, reason: '${place.id} photos');
-        expect(place.summary.trim(), isNotEmpty, reason: '${place.id} summary');
-        expect(place.history.trim(), isNotEmpty, reason: '${place.id} history');
-        expect(
-          place.coordinates.latitude,
-          inInclusiveRange(39.70, 40.55),
-          reason: '${place.id} lat',
-        );
-        expect(
-          place.coordinates.longitude,
-          inInclusiveRange(25.85, 27.10),
-          reason: '${place.id} lng',
-        );
-        for (final photo in place.photos) {
-          expect(
-            File(photo.assetPath).existsSync(),
-            isTrue,
-            reason: 'Missing asset file: ${photo.assetPath}',
-          );
-        }
-      }
-
-      // Devlet Yapıları kategorisinde 6 yeni durak bulunmalı
-      final stateCount = CuratedPlaceSupplements.additionalPlaces
-          .where((p) => p.category == PlaceCategory.stateBuilding)
-          .length;
-      expect(stateCount, 6);
-
-      // PlacesApiService(includeCuratedPlaces: true) sunucu + 14 ek durağı birleştirmeli
-      final mockClient = MockClient((request) async {
-        return http.Response.bytes(
-          utf8.encode(_sampleApiResponse),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
-      });
-      final service = PlacesApiService(
-        baseUrl: 'http://localhost:5240',
-        client: mockClient,
-        includeCuratedPlaces: true,
-      );
-
-      final merged = await service.fetchPlaces();
-      expect(merged.length, 16);
-      expect(merged.first.stopNumber, 1);
-      expect(merged.last.stopNumber, 16);
-
-      // Aynı ID sunucudan da gelirse tekrar eklenmemeli
-      final deduped = CuratedPlaceSupplements.mergeWithServerPlaces(
-        [CuratedPlaceSupplements.additionalPlaces.first],
-        includeAdditionalPlaces: true,
-      );
-      expect(deduped.length, 14);
     },
   );
 }

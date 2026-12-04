@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/admin_models.dart';
 import '../../services/admin_api_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/responsive_layout.dart';
 
 class AdminUsersTab extends StatefulWidget {
   const AdminUsersTab({
@@ -122,34 +123,37 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
   @override
   Widget build(BuildContext context) {
     final filtered = _filteredUsers;
+    final isMobile = isMobileViewport(context);
 
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(isMobile ? 12 : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
+              Text(
                 'Kullanıcı Yönetimi',
                 style: TextStyle(
-                  fontSize: 22,
+                  fontSize: isMobile ? 19 : 22,
                   fontWeight: FontWeight.w800,
                   color: AppColors.navy,
                 ),
               ),
-              const SizedBox(width: 10),
               Chip(label: Text('${filtered.length} kullanıcı')),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 10,
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               SizedBox(
-                width: 280,
+                width: isMobile ? double.infinity : 280,
                 child: TextField(
                   decoration: const InputDecoration(
                     hintText: 'Ad veya e-posta ara...',
@@ -176,7 +180,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           if (widget.isLoading && widget.users.isEmpty)
             const Expanded(child: Center(child: CircularProgressIndicator()))
           else if (filtered.isEmpty)
@@ -198,7 +202,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                   final isSelf = user.id == widget.currentUserId;
                   return Card(
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.all(isMobile ? 12 : 16),
                       child: Wrap(
                         spacing: 16,
                         runSpacing: 12,
@@ -206,7 +210,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           SizedBox(
-                            width: 360,
+                            width: isMobile ? double.infinity : 360,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [

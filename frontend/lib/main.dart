@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import 'screens/admin/admin_gate_screen.dart';
 import 'screens/main_menu_screen.dart';
+import 'screens/mobile/mobile_app_shell.dart';
 import 'services/auth_controller.dart';
 import 'services/auth_service.dart';
 import 'services/location_service.dart';
 import 'services/places_api_service.dart';
 import 'theme/app_theme.dart';
+import 'utils/responsive_layout.dart';
 
 void main() {
   runApp(const AdimAdimCanakkaleApp());
@@ -59,12 +61,19 @@ class _AdimAdimCanakkaleAppState extends State<AdimAdimCanakkaleApp> {
       theme: AppTheme.lightTheme,
       initialRoute: _isAdminHost ? '/admin' : '/',
       routes: {
-        '/': (_) => MainMenuScreen(
-              enableNetworkTiles: widget.enableNetworkTiles,
-              apiService: widget.placesApiService,
-              authController: _authController,
-              locationService: widget.locationService,
-            ),
+        '/': (routeContext) => isMobileViewport(routeContext)
+            ? MobileAppShell(
+                enableNetworkTiles: widget.enableNetworkTiles,
+                apiService: widget.placesApiService,
+                authController: _authController,
+                locationService: widget.locationService,
+              )
+            : MainMenuScreen(
+                enableNetworkTiles: widget.enableNetworkTiles,
+                apiService: widget.placesApiService,
+                authController: _authController,
+                locationService: widget.locationService,
+              ),
         '/admin': (_) => AdminGateScreen(
               authService: _authController.authService,
               authController: _authController,

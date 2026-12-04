@@ -4,6 +4,7 @@ import '../../models/admin_models.dart';
 import '../../models/historical_place.dart';
 import '../../services/admin_api_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/responsive_layout.dart';
 import 'admin_place_editor_dialog.dart';
 
 class AdminPlacesTab extends StatefulWidget {
@@ -211,31 +212,33 @@ class _AdminPlacesTabState extends State<AdminPlacesTab> {
   @override
   Widget build(BuildContext context) {
     final filtered = _filteredPlaces;
+    final isMobile = isMobileViewport(context);
 
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(isMobile ? 12 : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Üst araç çubuğu
           Wrap(
             spacing: 12,
-            runSpacing: 12,
+            runSpacing: 10,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text(
+                  Text(
                     'Mekanlar ve Öneriler',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: isMobile ? 19 : 22,
                       fontWeight: FontWeight.w800,
                       color: AppColors.navy,
                     ),
                   ),
-                  const SizedBox(width: 10),
                   Chip(label: Text('${filtered.length} kayıt')),
                 ],
               ),
@@ -246,7 +249,7 @@ class _AdminPlacesTabState extends State<AdminPlacesTab> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
           // Filtre satırı
           Wrap(
@@ -255,7 +258,7 @@ class _AdminPlacesTabState extends State<AdminPlacesTab> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               SizedBox(
-                width: 280,
+                width: isMobile ? double.infinity : 280,
                 child: TextField(
                   decoration: const InputDecoration(
                     hintText: 'Mekan, il veya gönderen ara...',
@@ -286,7 +289,7 @@ class _AdminPlacesTabState extends State<AdminPlacesTab> {
                 onSelected: (_) => setState(() => _statusFilter = 'Rejected'),
               ),
               SizedBox(
-                width: 210,
+                width: isMobile ? double.infinity : 210,
                 child: DropdownButtonFormField<int?>(
                   initialValue: _cityFilter,
                   isExpanded: true,

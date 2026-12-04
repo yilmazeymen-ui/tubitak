@@ -3,12 +3,32 @@ import 'package:flutter/material.dart';
 import '../services/auth_controller.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/responsive_layout.dart';
 
 Future<void> showAccountDialog(
   BuildContext context, {
   required AuthController authController,
   VoidCallback? onOpenAdminPanel,
 }) {
+  if (isMobileViewport(context)) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.88,
+        child: AccountDialog(
+          authController: authController,
+          onOpenAdminPanel: onOpenAdminPanel,
+          isBottomSheet: true,
+        ),
+      ),
+    );
+  }
+
   return showDialog<void>(
     context: context,
     builder: (dialogContext) => AccountDialog(
@@ -23,10 +43,12 @@ class AccountDialog extends StatefulWidget {
     super.key,
     required this.authController,
     this.onOpenAdminPanel,
+    this.isBottomSheet = false,
   });
 
   final AuthController authController;
   final VoidCallback? onOpenAdminPanel;
+  final bool isBottomSheet;
 
   @override
   State<AccountDialog> createState() => _AccountDialogState();
@@ -338,17 +360,9 @@ class _AccountDialogState extends State<AccountDialog> {
 
         final memberSince = _formatDate(user.createdAtUtc);
 
-        return Dialog(
-          backgroundColor: AppColors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: const BorderSide(color: AppColors.border),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520, maxHeight: 720),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+        final content = Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
                 // Üst Profil Başlığı
                 Container(
                   padding: const EdgeInsets.fromLTRB(22, 20, 14, 18),
@@ -764,7 +778,24 @@ class _AccountDialogState extends State<AccountDialog> {
                   ),
                 ),
               ],
-            ),
+            );
+
+        if (widget.isBottomSheet) {
+          return SafeArea(
+            top: false,
+            child: content,
+          );
+        }
+
+        return Dialog(
+          backgroundColor: AppColors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520, maxHeight: 720),
+            child: content,
           ),
         );
       },

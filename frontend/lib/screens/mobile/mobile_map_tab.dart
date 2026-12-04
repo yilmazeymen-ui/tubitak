@@ -1,0 +1,969 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../config/map_config.dart';
+import '../../models/historical_place.dart';
+import '../../services/walking_route_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/place_clustering.dart';
+import '../../widgets/map_overlay_controls.dart';
+import '../../widgets/place_cluster_marker.dart';
+import '../../widgets/place_detail_panel.dart';
+import '../../widgets/place_marker.dart';
+import '../../widgets/place_symbol.dart';
+
+/// Telefon ekranları için tam ekran, sadeleştirilmiş ve tek elle kullanılabilir Harita sekmesi.
+class MobileMapTab extends StatefulWidget {
+  const MobileMapTab({
+    super.key,
+    required this.places,
+    required this.isLoading,
+    required this.errorMessage,
+    required this.onRetry,
+    this.enableNetworkTiles = true,
+    this.walkingRouteService,
+    this.onDeleteCustomPlace,
+  });
+
+  final List<HistoricalPlace> places;
+  final bool isLoading;
+  final String? errorMessage;
+  final VoidCallback onRetry;
+  final bool enableNetworkTiles;
+  final WalkingRouteService? walkingRouteService;
+  final ValueChanged<HistoricalPlace>? onDeleteCustomPlace;
+
+  @override
+  State<MobileMapTab> createState() => MobileMapTabState();
+}
+
+class MobileMapTabState extends State<MobileMapTab>
+    with TickerProviderStateMixin {
+  final MapController _mapController = MapController();
+  final TextEditingController _searchController = TextEditingController();
+
+  late final WalkingRouteService _walkingRouteService;
+  late final bool _ownsWalkingRouteService;
+
+  String? _resolvedRouteKey;
+  String? _pendingRouteKey;
+  List<LatLng> _resolvedRoutePoints = const [];
+  int _routeRequestSeq = 0;
+
+  MapLayerMode _layerMode = MapLayerMode.satellite;
+  bool _showRoute = true;
+  PlaceCategory? _selectedCategory;
+  String _searchQuery = '';
+  HistoricalPlace? _selectedPlace;
+  LatLng? _userLocation;
+
+  static const double _initialZoom = 15.0;
+  static const double _minZoom = 11.0;
+  static const double _maxZoom = 18.5;
+  double _currentZoom = _initialZoom;
+
+  bool get _shouldUseStreetRouting =>
+      widget.walkingRouteService != null || widget.enableNetworkTiles;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsWalkingRouteService = widget.walkingRouteService == null;
+    _walkingRouteService = widget.walkingRouteService ?? WalkingRouteService();
+  }
+
+  @override
+  void didUpdateWidget(covariant MobileMapTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_selectedPlace != null &&
+        !widget.places.any((p) => p.id == _selectedPlace!.id)) {
+      _selectedPlace = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_ownsWalkingRouteService) {
+      _walkingRouteService.dispose();
+    }
+    _searchController.dispose();
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  /// Dış sekmelerden (Keşfet / Duraklar) haritada belirli bir durağa odaklanmak için.
+  void focusPlace(
+    HistoricalPlace place, {
+    bool showRoute = true,
+    LatLng? userLocation,
+  }) {
+    setState(() {
+      _showRoute = showRoute;
+      if (userLocation != null) {
+        _userLocation = userLocation;
+      }
+      if (_selectedCategory != null && place.category != _selectedCategory) {
+        _selectedCategory = null;
+      }
+      _searchQuery = '';
+      _searchController.clear();
+      _selectedPlace = place;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _animatedMapMove(place.coordinates, 16.4);
+      }
+    });
+  }
+
+  /// Dış sekmelerden belirli bir kategoriyi haritada filtrelemek için.
+  void applyCategoryFilter(PlaceCategory? category) {
+    _selectCategory(category);
+  }
+
+  /// Adım adım rehberli rotayı 1. duraktan başlatır.
+  void startGuidedRoute() {
+    if (widget.places.isEmpty) {
+      setState(() => _showRoute = true);
+      return;
+    }
+    focusPlace(widget.places.first, showRoute: true);
+  }
+
+  List<HistoricalPlace> get _categoryPlaces {
+    if (_selectedCategory == null) return widget.places;
+    return widget.places
+        .where((p) => p.category == _selectedCategory)
+        .toList(growable: false);
+  }
+
+  Map<String, int> get _displayStopNumbers {
+    if (_selectedCategory == null) {
+      return {for (final p in widget.places) p.id: p.stopNumber};
+    }
+    final scoped = _categoryPlaces;
+    return {for (var i = 0; i < scoped.length; i++) scoped[i].id: i + 1};
+  }
+
+  Map<PlaceCategory, int> get _categoryCounts {
+    final counts = {for (final c in PlaceCategory.values) c: 0};
+    for (final p in widget.places) {
+      counts[p.category] = (counts[p.category] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  List<HistoricalPlace> get _filteredPlaces {
+    final q = _searchQuery.trim().toLowerCase();
+    return _categoryPlaces.where((p) {
+      if (q.isEmpty) return true;
+      return p.name.toLowerCase().contains(q) ||
+          p.subtitle.toLowerCase().contains(q) ||
+          p.category.label.toLowerCase().contains(q) ||
+          p.era.label.toLowerCase().contains(q);
+    }).toList(growable: false);
+  }
+
+  String get _tileUrl => _layerMode == MapLayerMode.satellite
+      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+  void _startWalkingRouteFetch(List<LatLng> waypoints, String routeKey) {
+    _pendingRouteKey = routeKey;
+    final requestId = ++_routeRequestSeq;
+    _walkingRouteService.fetchWalkingRoute(waypoints).then((result) {
+      if (!mounted || requestId != _routeRequestSeq) return;
+      setState(() {
+        _pendingRouteKey = null;
+        _resolvedRouteKey = routeKey;
+        _resolvedRoutePoints = result.points;
+      });
+    });
+  }
+
+  void _animatedMapMove(LatLng destLocation, double destZoom) {
+    final camera = _mapController.camera;
+    final latTween = Tween<double>(
+      begin: camera.center.latitude,
+      end: destLocation.latitude,
+    );
+    final lngTween = Tween<double>(
+      begin: camera.center.longitude,
+      end: destLocation.longitude,
+    );
+    final zoomTween = Tween<double>(
+      begin: camera.zoom,
+      end: destZoom.clamp(_minZoom, _maxZoom),
+    );
+
+    final controller = AnimationController(
+      duration: const Duration(milliseconds: 420),
+      vsync: this,
+    );
+    final animation = CurvedAnimation(
+      parent: controller,
+      curve: Curves.easeInOutCubic,
+    );
+
+    controller.addListener(() {
+      _mapController.move(
+        LatLng(latTween.evaluate(animation), lngTween.evaluate(animation)),
+        zoomTween.evaluate(animation),
+      );
+    });
+
+    animation.addStatusListener((status) {
+      if (status == AnimationStatus.completed ||
+          status == AnimationStatus.dismissed) {
+        controller.dispose();
+      }
+    });
+
+    controller.forward();
+  }
+
+  void _selectCategory(PlaceCategory? category) {
+    setState(() {
+      _selectedCategory = category;
+      if (category != null &&
+          _selectedPlace != null &&
+          _selectedPlace!.category != category) {
+        _selectedPlace = null;
+      }
+    });
+
+    if (category == null) {
+      _animatedMapMove(canakkaleCenter, _initialZoom);
+      return;
+    }
+
+    final targets = _categoryPlaces;
+    if (targets.isEmpty) return;
+    if (targets.length == 1) {
+      _animatedMapMove(targets.first.coordinates, 15.8);
+      return;
+    }
+
+    var minLat = targets.first.coordinates.latitude;
+    var maxLat = minLat;
+    var minLng = targets.first.coordinates.longitude;
+    var maxLng = minLng;
+    for (final p in targets.skip(1)) {
+      if (p.coordinates.latitude < minLat) minLat = p.coordinates.latitude;
+      if (p.coordinates.latitude > maxLat) maxLat = p.coordinates.latitude;
+      if (p.coordinates.longitude < minLng) minLng = p.coordinates.longitude;
+      if (p.coordinates.longitude > maxLng) maxLng = p.coordinates.longitude;
+    }
+    _animatedMapMove(
+      LatLng((minLat + maxLat) / 2.0, (minLng + maxLng) / 2.0),
+      14.2,
+    );
+  }
+
+  void _selectPlace(HistoricalPlace place, {bool closeSearch = false}) {
+    setState(() {
+      _selectedPlace = place;
+      if (closeSearch) {
+        _searchQuery = '';
+        _searchController.clear();
+        FocusScope.of(context).unfocus();
+      }
+    });
+    final targetZoom =
+        _mapController.camera.zoom < 16.0 ? 16.4 : _mapController.camera.zoom;
+    _animatedMapMove(place.coordinates, targetZoom);
+  }
+
+  void _stepToAdjacentPlace(int delta) {
+    final list = _filteredPlaces.isNotEmpty ? _filteredPlaces : widget.places;
+    if (list.isEmpty) return;
+    final currentIdx = _selectedPlace == null
+        ? 0
+        : list.indexWhere((p) => p.id == _selectedPlace!.id);
+    final nextIdx =
+        ((currentIdx == -1 ? 0 : currentIdx) + delta + list.length) %
+            list.length;
+    _selectPlace(list[nextIdx]);
+  }
+
+  void _handleClusterTap(PlaceCluster cluster) {
+    final b = cluster.bounds;
+    final latSpan = (b.maxLat - b.minLat).abs();
+    final lngSpan = (b.maxLng - b.minLng).abs();
+
+    if (_currentZoom >= _maxZoom - 0.35 ||
+        (latSpan < 0.00012 && lngSpan < 0.00012)) {
+      _showClusterBottomSheet(cluster);
+      return;
+    }
+
+    final centerLat = (b.minLat + b.maxLat) / 2.0;
+    final centerLng = (b.minLng + b.maxLng) / 2.0;
+    final targetZoom =
+        math.min(_maxZoom, _currentZoom + 1.5).clamp(_minZoom, _maxZoom);
+    _animatedMapMove(LatLng(centerLat, centerLng), targetZoom);
+  }
+
+  void _showClusterBottomSheet(PlaceCluster cluster) {
+    final displayStopNumbers = _displayStopNumbers;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.layers_rounded,
+                    color: AppColors.primaryBlue,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Bu Bölgedeki Duraklar (${cluster.places.length})',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: AppColors.border),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: cluster.places.length,
+                separatorBuilder: (_, _) =>
+                    const Divider(height: 1, color: AppColors.border),
+                itemBuilder: (_, index) {
+                  final place = cluster.places[index];
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: place.category.color,
+                      child: PlaceSymbol(
+                        type: place.symbolType,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                    ),
+                    title: Text(
+                      '${displayStopNumbers[place.id] ?? place.stopNumber}. ${place.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                    subtitle: Text(
+                      place.category.label,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      _selectPlace(place);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visiblePlaces = _filteredPlaces;
+    final displayStopNumbers = _displayStopNumbers;
+    final categoryCounts = _categoryCounts;
+    final availableCategories = PlaceCategory.values
+        .where((c) => (categoryCounts[c] ?? 0) > 0 || _selectedCategory == c)
+        .toList(growable: false);
+    final selected = _selectedPlace;
+
+    // Yürüyüş rotası noktaları
+    List<LatLng>? activeRoutePoints;
+    if (_showRoute && visiblePlaces.length >= 2) {
+      final waypoints =
+          visiblePlaces.map((p) => p.coordinates).toList(growable: false);
+      final routeKey = WalkingRouteService.buildCacheKey(waypoints);
+      final cached = _walkingRouteService.getCached(waypoints);
+      if (cached != null) {
+        activeRoutePoints = cached.points;
+      } else if (_resolvedRouteKey == routeKey &&
+          _resolvedRoutePoints.length >= 2) {
+        activeRoutePoints = _resolvedRoutePoints;
+      } else if (!_shouldUseStreetRouting) {
+        activeRoutePoints = waypoints;
+      } else if (_pendingRouteKey != routeKey) {
+        _startWalkingRouteFetch(waypoints, routeKey);
+      }
+    }
+
+    final placeClusters = PlaceClusterer.cluster(
+      places: visiblePlaces,
+      zoom: _currentZoom,
+    );
+
+    final navList = visiblePlaces.isNotEmpty ? visiblePlaces : widget.places;
+    final effectiveIndex = selected == null || navList.isEmpty
+        ? 0
+        : navList
+            .indexWhere((p) => p.id == selected.id)
+            .clamp(0, navList.length - 1);
+
+    return Scaffold(
+      body: Stack(
+        children: [
+          // 1. Tam ekran etkileşimli harita
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: canakkaleCenter,
+              initialZoom: _initialZoom,
+              minZoom: _minZoom,
+              maxZoom: _maxZoom,
+              cameraConstraint: CameraConstraint.contain(
+                bounds: LatLngBounds(
+                  canakkaleSouthWestBound,
+                  canakkaleNorthEastBound,
+                ),
+              ),
+              interactionOptions: const InteractionOptions(
+                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+              ),
+              onPositionChanged: (camera, _) {
+                final nextZoom = camera.zoom;
+                if ((nextZoom - _currentZoom).abs() < 0.08) return;
+                if (SchedulerBinding.instance.schedulerPhase ==
+                    SchedulerPhase.persistentCallbacks) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && (nextZoom - _currentZoom).abs() >= 0.08) {
+                      setState(() => _currentZoom = nextZoom);
+                    }
+                  });
+                } else if (mounted) {
+                  setState(() => _currentZoom = nextZoom);
+                }
+              },
+              onTap: (_, _) {
+                if (_selectedPlace != null) {
+                  setState(() => _selectedPlace = null);
+                }
+              },
+            ),
+            children: [
+              if (widget.enableNetworkTiles)
+                TileLayer(
+                  key: ValueKey(_layerMode),
+                  urlTemplate: _tileUrl,
+                  userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
+                  maxNativeZoom: 19,
+                )
+              else
+                const ColoredBox(color: Color(0xFFDCE6EE)),
+              if (activeRoutePoints != null && activeRoutePoints.length >= 2)
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: activeRoutePoints,
+                      strokeWidth: 4.0,
+                      color: AppColors.skyBlue.withValues(alpha: 0.95),
+                      borderStrokeWidth: 2,
+                      borderColor: AppColors.navy.withValues(alpha: 0.72),
+                      strokeCap: StrokeCap.round,
+                      strokeJoin: StrokeJoin.round,
+                      pattern: StrokePattern.dashed(segments: const [9, 6]),
+                    ),
+                  ],
+                ),
+              MarkerLayer(
+                markers: [
+                  ...placeClusters.map((cluster) {
+                    if (cluster.isCluster) {
+                      final containsSelected = selected != null &&
+                          cluster.places.any((p) => p.id == selected.id);
+                      return Marker(
+                        key: ValueKey(
+                          'mobile_cluster_${cluster.places.map((p) => p.id).join('_')}',
+                        ),
+                        point: cluster.center,
+                        width: 150,
+                        height: 54,
+                        alignment: Alignment.center,
+                        child: PlaceClusterMarkerWidget(
+                          cluster: cluster,
+                          containsSelected: containsSelected,
+                          onTap: () => _handleClusterTap(cluster),
+                        ),
+                      );
+                    }
+
+                    final place = cluster.singlePlace;
+                    final isSelected = selected?.id == place.id;
+                    return Marker(
+                      key: ValueKey('mobile_marker_${place.id}'),
+                      point: place.coordinates,
+                      width: 156,
+                      height: 100,
+                      alignment: Alignment.center,
+                      child: PlaceMarkerWidget(
+                        key: ValueKey('place_marker_${place.id}'),
+                        place: place,
+                        isSelected: isSelected,
+                        displayStopNumber:
+                            displayStopNumbers[place.id] ?? place.stopNumber,
+                        onTap: () => _selectPlace(place),
+                      ),
+                    );
+                  }),
+                  if (_userLocation != null)
+                    Marker(
+                      key: const ValueKey('mobile_user_location_marker'),
+                      point: _userLocation!,
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.primaryBlue.withValues(alpha: 0.22),
+                        ),
+                        alignment: Alignment.center,
+                        child: Container(
+                          width: 16,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.primaryBlue,
+                            border: Border.all(color: Colors.white, width: 2.5),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+
+          // 2. Üst yüzen kompakt arama çubuğu + yatay kategori çipleri
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // İnce tek satırlı arama çubuğu
+                    Material(
+                      color: AppColors.white.withValues(alpha: 0.96),
+                      elevation: 5,
+                      shadowColor: Colors.black.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextField(
+                            key: const ValueKey('mobile_map_search_field'),
+                            controller: _searchController,
+                            onChanged: (v) => setState(() => _searchQuery = v),
+                            decoration: InputDecoration(
+                              hintText: 'Tarihî durak ara...',
+                              filled: false,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              prefixIcon: const Icon(
+                                Icons.search_rounded,
+                                color: AppColors.navy,
+                                size: 20,
+                              ),
+                              suffixIcon: _searchQuery.isNotEmpty
+                                  ? IconButton(
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() => _searchQuery = '');
+                                      },
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 18,
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                          if (_searchQuery.trim().isNotEmpty) ...[
+                            const Divider(height: 1, color: AppColors.border),
+                            if (visiblePlaces.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: Text(
+                                  'Eşleşen durak bulunamadı.',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.mutedInk,
+                                  ),
+                                ),
+                              )
+                            else
+                              ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxHeight: 190),
+                                child: ListView.separated(
+                                  shrinkWrap: true,
+                                  itemCount: visiblePlaces.length,
+                                  separatorBuilder: (_, _) => const Divider(
+                                    height: 1,
+                                    color: AppColors.border,
+                                  ),
+                                  itemBuilder: (context, index) {
+                                    final place = visiblePlaces[index];
+                                    return ListTile(
+                                      dense: true,
+                                      leading: CircleAvatar(
+                                        radius: 15,
+                                        backgroundColor: place.category.color,
+                                        child: PlaceSymbol(
+                                          type: place.symbolType,
+                                          size: 15,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      title: Text(
+                                        '${displayStopNumbers[place.id] ?? place.stopNumber}. ${place.name}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        place.category.label,
+                                        style: const TextStyle(fontSize: 11.5),
+                                      ),
+                                      onTap: () => _selectPlace(
+                                        place,
+                                        closeSearch: true,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    // Yatay kaydırılabilir kategori çipleri (arama kapalıyken)
+                    if (_searchQuery.trim().isEmpty &&
+                        availableCategories.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 36,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            _MapCategoryChip(
+                              key: const ValueKey('mobile_map_cat_all'),
+                              label: 'Tümü (${widget.places.length})',
+                              selected: _selectedCategory == null,
+                              color: AppColors.navy,
+                              onTap: () => _selectCategory(null),
+                            ),
+                            for (final cat in availableCategories) ...[
+                              const SizedBox(width: 6),
+                              _MapCategoryChip(
+                                key: ValueKey('mobile_map_cat_${cat.name}'),
+                                label:
+                                    '${cat.label} (${categoryCounts[cat] ?? 0})',
+                                category: cat,
+                                selected: _selectedCategory == cat,
+                                color: cat.color,
+                                onTap: () => _selectCategory(
+                                  _selectedCategory == cat ? null : cat,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // 3. Sağ alt 3 kompakt yuvarlak ikon butonu (detay paneli kapalıyken)
+          if (selected == null)
+            Positioned(
+              right: 12,
+              bottom: 18,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _MobileMapCircleButton(
+                    key: const ValueKey('mobile_map_layer_toggle'),
+                    icon: _layerMode == MapLayerMode.satellite
+                        ? Icons.map_rounded
+                        : Icons.satellite_alt_rounded,
+                    tooltip: _layerMode == MapLayerMode.satellite
+                        ? 'Sokak Haritası'
+                        : 'Kuş Bakışı (Uydu)',
+                    active: _layerMode == MapLayerMode.satellite,
+                    onTap: () => setState(() {
+                      _layerMode = _layerMode == MapLayerMode.satellite
+                          ? MapLayerMode.street
+                          : MapLayerMode.satellite;
+                    }),
+                  ),
+                  const SizedBox(height: 10),
+                  _MobileMapCircleButton(
+                    key: const ValueKey('mobile_map_route_toggle'),
+                    icon: Icons.route_rounded,
+                    tooltip: _showRoute ? 'Rotayı Gizle' : 'Adım Adım Rota',
+                    active: _showRoute,
+                    onTap: () => setState(() => _showRoute = !_showRoute),
+                  ),
+                  const SizedBox(height: 10),
+                  _MobileMapCircleButton(
+                    key: const ValueKey('mobile_map_recenter'),
+                    icon: Icons.center_focus_strong_rounded,
+                    tooltip: 'Çanakkale merkezine dön',
+                    active: false,
+                    onTap: () => _animatedMapMove(canakkaleCenter, _initialZoom),
+                  ),
+                ],
+              ),
+            ),
+
+          // 4. Seçili durak için alttan sürüklenebilir detay sheet'i
+          if (selected != null)
+            DraggableScrollableSheet(
+              key: ValueKey('mobile_sheet_${selected.id}'),
+              initialChildSize: 0.42,
+              minChildSize: 0.24,
+              maxChildSize: 0.92,
+              builder: (context, scrollController) {
+                return PlaceDetailPanel(
+                  place: selected,
+                  displayStopNumber:
+                      displayStopNumbers[selected.id] ?? selected.stopNumber,
+                  currentIndex: effectiveIndex,
+                  totalCount: navList.length,
+                  scrollController: scrollController,
+                  isBottomSheet: true,
+                  onClose: () => setState(() => _selectedPlace = null),
+                  onPrevious: () => _stepToAdjacentPlace(-1),
+                  onNext: () => _stepToAdjacentPlace(1),
+                  onFocusMap: () => _animatedMapMove(selected.coordinates, 17.2),
+                  onDeleteCustomPlace:
+                      selected.isLocalCustom && widget.onDeleteCustomPlace != null
+                          ? () => widget.onDeleteCustomPlace!(selected)
+                          : null,
+                );
+              },
+            ),
+
+          // 5. Yükleme veya Hata durumu
+          if (widget.isLoading && widget.places.isEmpty)
+            const Center(
+              child: Card(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2.4),
+                      ),
+                      SizedBox(width: 12),
+                      Text(
+                        'Duraklar yükleniyor...',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else if (widget.errorMessage != null && widget.places.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.cloud_off_rounded,
+                          size: 34,
+                          color: AppColors.errorRed,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          widget.errorMessage!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.mutedInk,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: widget.onRetry,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Tekrar Dene'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MapCategoryChip extends StatelessWidget {
+  const _MapCategoryChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.color,
+    required this.onTap,
+    this.category,
+  });
+
+  final String label;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+  final PlaceCategory? category;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? color : AppColors.white.withValues(alpha: 0.95),
+      elevation: 3,
+      shadowColor: Colors.black.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (category != null) ...[
+                CategoryVectorIcon(
+                  category: category,
+                  size: 14,
+                  color: selected ? Colors.white : color,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : AppColors.navy,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MobileMapCircleButton extends StatelessWidget {
+  const _MobileMapCircleButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: active ? AppColors.navy : AppColors.white.withValues(alpha: 0.96),
+        elevation: 5,
+        shadowColor: Colors.black.withValues(alpha: 0.22),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(
+              icon,
+              size: 21,
+              color: active ? Colors.white : AppColors.navy,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

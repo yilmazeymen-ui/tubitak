@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/admin_models.dart';
 import '../../services/admin_api_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/responsive_layout.dart';
 import 'admin_cities_tab.dart';
 import 'admin_map_tab.dart';
 import 'admin_places_tab.dart';
@@ -162,12 +163,16 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            const Text(
-              'Yönetim Paneli',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: AppColors.navy,
+            const Flexible(
+              child: Text(
+                'Yönetim Paneli',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.navy,
+                ),
               ),
             ),
           ],
@@ -193,19 +198,33 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
             onPressed: _isLoadingSummary ? null : _loadAllData,
             icon: const Icon(Icons.refresh_rounded, color: AppColors.navy),
           ),
-          TextButton.icon(
-            onPressed: widget.onBackToMenu,
-            icon: const Icon(Icons.map_outlined, size: 18),
-            label: const Text('Haritaya Dön'),
-          ),
-          const SizedBox(width: 4),
-          TextButton.icon(
-            onPressed: widget.onLogout,
-            style: TextButton.styleFrom(foregroundColor: AppColors.errorRed),
-            icon: const Icon(Icons.logout_rounded, size: 18),
-            label: const Text('Çıkış'),
-          ),
-          const SizedBox(width: 12),
+          if (isMobileViewport(context)) ...[
+            IconButton(
+              tooltip: 'Haritaya Dön',
+              onPressed: widget.onBackToMenu,
+              icon: const Icon(Icons.map_outlined, color: AppColors.navy),
+            ),
+            IconButton(
+              tooltip: 'Çıkış',
+              onPressed: widget.onLogout,
+              icon: const Icon(Icons.logout_rounded, color: AppColors.errorRed),
+            ),
+            const SizedBox(width: 4),
+          ] else ...[
+            TextButton.icon(
+              onPressed: widget.onBackToMenu,
+              icon: const Icon(Icons.map_outlined, size: 18),
+              label: const Text('Haritaya Dön'),
+            ),
+            const SizedBox(width: 4),
+            TextButton.icon(
+              onPressed: widget.onLogout,
+              style: TextButton.styleFrom(foregroundColor: AppColors.errorRed),
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: const Text('Çıkış'),
+            ),
+            const SizedBox(width: 12),
+          ],
         ],
       ),
       body: isWide
@@ -334,15 +353,19 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
     final activeCitiesCount =
         _cities.where((c) => c.approvedPlaceCount > 0).length;
 
+    final isMobile = isMobileViewport(context);
+    final screenW = MediaQuery.sizeOf(context).width;
+    final statCardWidth = isMobile ? ((screenW - 40) / 2).clamp(140.0, 220.0) : 220.0;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isMobile ? 14 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Sistem Özeti',
             style: TextStyle(
-              fontSize: 24,
+              fontSize: isMobile ? 20 : 24,
               fontWeight: FontWeight.w800,
               color: AppColors.navy,
             ),
@@ -350,14 +373,15 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
           const SizedBox(height: 6),
           const Text(
             'Sunucudaki tüm mekanlar, bekleyen öneriler, kullanıcılar ve şehir kayıtlarını tek yerden yönetin.',
-            style: TextStyle(color: AppColors.mutedInk, fontSize: 14),
+            style: TextStyle(color: AppColors.mutedInk, fontSize: 13.5),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           Wrap(
-            spacing: 16,
-            runSpacing: 16,
+            spacing: isMobile ? 12 : 16,
+            runSpacing: isMobile ? 12 : 16,
             children: [
               _StatCard(
+                width: statCardWidth,
                 title: 'Onaylı Mekanlar',
                 value: '$approvedCount',
                 icon: Icons.check_circle_rounded,
@@ -365,6 +389,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 onTap: () => _openPlacesWithStatus('Approved'),
               ),
               _StatCard(
+                width: statCardWidth,
                 title: 'Onay Bekleyenler',
                 value: '$pendingCount',
                 icon: Icons.hourglass_top_rounded,
@@ -372,6 +397,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 onTap: () => _openPlacesWithStatus('Pending'),
               ),
               _StatCard(
+                width: statCardWidth,
                 title: 'Reddedilenler',
                 value: '$rejectedCount',
                 icon: Icons.cancel_rounded,
@@ -379,6 +405,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 onTap: () => _openPlacesWithStatus('Rejected'),
               ),
               _StatCard(
+                width: statCardWidth,
                 title: 'Kayıtlı Kullanıcılar',
                 value: '${_users.length}',
                 icon: Icons.people_rounded,
@@ -386,6 +413,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 onTap: () => setState(() => _selectedIndex = 3),
               ),
               _StatCard(
+                width: statCardWidth,
                 title: 'Mekanlı İller / Toplam',
                 value: '$activeCitiesCount / ${_cities.length}',
                 icon: Icons.location_city_rounded,
@@ -467,6 +495,7 @@ class _StatCard extends StatelessWidget {
     required this.value,
     required this.icon,
     required this.color,
+    this.width = 220,
     this.onTap,
   });
 
@@ -474,12 +503,13 @@ class _StatCard extends StatelessWidget {
   final String value;
   final IconData icon;
   final Color color;
+  final double width;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 220,
+      width: width,
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: InkWell(

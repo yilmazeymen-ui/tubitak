@@ -8,6 +8,7 @@ import '../../models/admin_models.dart';
 import '../../models/historical_place.dart';
 import '../../services/admin_api_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/responsive_layout.dart';
 import '../../widgets/place_symbol.dart';
 
 class AdminPlaceEditorDialog extends StatefulWidget {
@@ -492,15 +493,26 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     final eraItems = HistoricalEra.values.map((e) => e.name).toList();
     if (!eraItems.contains(_era)) eraItems.add(_era);
 
+    final isMobile = isMobileViewport(context);
+
     return Dialog(
       backgroundColor: AppColors.white,
+      insetPadding: isMobile
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: AppColors.border),
+        borderRadius: BorderRadius.circular(isMobile ? 0 : 22),
+        side: isMobile
+            ? BorderSide.none
+            : const BorderSide(color: AppColors.border),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880, maxHeight: 820),
-        child: Column(
+        constraints: BoxConstraints(
+          maxWidth: isMobile ? double.infinity : 880,
+          maxHeight: isMobile ? double.infinity : 820,
+        ),
+        child: SafeArea(
+          child: Column(
           children: [
             // Başlık
             Padding(
@@ -894,6 +906,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

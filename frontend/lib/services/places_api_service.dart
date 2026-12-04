@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
-import '../data/curated_place_supplements.dart';
 import '../models/historical_place.dart';
 
 class PlacesApiException implements Exception {
@@ -21,20 +20,14 @@ class PlacesApiService {
     String? baseUrl,
     http.Client? client,
     this.timeout = const Duration(seconds: 10),
-    bool? includeCuratedPlaces,
   })  : baseUrl = baseUrl ?? ApiConfig.baseUrl,
         _client = client ?? http.Client(),
-        _ownsClient = client == null,
-        includeCuratedPlaces = includeCuratedPlaces ?? (client == null);
+        _ownsClient = client == null;
 
   final String baseUrl;
   final http.Client _client;
   final bool _ownsClient;
   final Duration timeout;
-
-  /// Gerçek sunucu akışında (`client == null`) konumu kesin ek tarihî durakları
-  /// sunucu listesiyle tekilleştirerek birleştirir.
-  final bool includeCuratedPlaces;
 
   Future<List<HistoricalPlace>> fetchPlaces() async {
     final uri = Uri.parse('$baseUrl/api/places');
@@ -58,12 +51,10 @@ class PlacesApiService {
           .map(
             (item) => HistoricalPlace.fromJson(item as Map<String, dynamic>),
           )
-          .toList();
+          .toList()
+        ..sort((a, b) => a.stopNumber.compareTo(b.stopNumber));
 
-      return CuratedPlaceSupplements.mergeWithServerPlaces(
-        serverPlaces,
-        includeAdditionalPlaces: includeCuratedPlaces,
-      );
+      return serverPlaces;
     } on PlacesApiException {
       rethrow;
     } on TimeoutException {

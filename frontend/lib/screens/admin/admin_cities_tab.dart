@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import '../../models/admin_models.dart';
 import '../../services/admin_api_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/responsive_layout.dart';
 
 class AdminCitiesTab extends StatefulWidget {
   const AdminCitiesTab({
@@ -71,34 +72,37 @@ class _AdminCitiesTabState extends State<AdminCitiesTab> {
   @override
   Widget build(BuildContext context) {
     final filtered = _filteredCities;
+    final isMobile = isMobileViewport(context);
 
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(isMobile ? 12 : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
+              Text(
                 'Şehirler (81 İl)',
                 style: TextStyle(
-                  fontSize: 22,
+                  fontSize: isMobile ? 19 : 22,
                   fontWeight: FontWeight.w800,
                   color: AppColors.navy,
                 ),
               ),
-              const SizedBox(width: 10),
               Chip(label: Text('${filtered.length} il')),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 12,
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               SizedBox(
-                width: 280,
+                width: isMobile ? double.infinity : 280,
                 child: TextField(
                   decoration: const InputDecoration(
                     hintText: 'İl adı, plaka veya slug ara...',

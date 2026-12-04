@@ -349,39 +349,70 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
 
           // 3. Alt "Adım Adım Gezi" navigasyon çubuğu
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: EdgeInsets.symmetric(
+              horizontal: widget.isBottomSheet ? 12 : 16,
+              vertical: widget.isBottomSheet ? 10 : 12,
+            ),
             decoration: const BoxDecoration(
               color: AppColors.iceSurface,
               border: Border(top: BorderSide(color: AppColors.border)),
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: widget.totalCount > 1 ? widget.onPrevious : null,
-                    icon: const Icon(Icons.arrow_back_rounded, size: 17),
-                    label: const Text('Önceki Durak'),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Text(
-                    '${widget.currentIndex + 1}/${widget.totalCount}',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.mutedInk,
+            child: SafeArea(
+              top: false,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed:
+                          widget.totalCount > 1 ? widget.onPrevious : null,
+                      style: widget.isBottomSheet
+                          ? OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 11,
+                              ),
+                            )
+                          : null,
+                      icon: const Icon(Icons.arrow_back_rounded, size: 17),
+                      label: Text(
+                        widget.isBottomSheet ? 'Önceki' : 'Önceki Durak',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: widget.totalCount > 1 ? widget.onNext : null,
-                    icon: const Icon(Icons.arrow_forward_rounded, size: 17),
-                    label: const Text('Sonraki Durak'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      '${widget.currentIndex + 1}/${widget.totalCount}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.mutedInk,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: widget.totalCount > 1 ? widget.onNext : null,
+                      style: widget.isBottomSheet
+                          ? FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 11,
+                              ),
+                            )
+                          : null,
+                      icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+                      label: Text(
+                        widget.isBottomSheet ? 'Sonraki' : 'Sonraki Durak',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -456,7 +487,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
     final captionText = currentPhoto?.displayCaption ?? '';
 
     return SizedBox(
-      height: 235,
+      height: widget.isBottomSheet ? 200 : 235,
       child: Stack(
         fit: StackFit.expand,
         children: [
