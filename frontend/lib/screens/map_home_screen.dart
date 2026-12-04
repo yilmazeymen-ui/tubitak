@@ -10,6 +10,7 @@ import '../models/historical_place.dart';
 import '../services/auth_controller.dart';
 import '../services/local_places_storage.dart';
 import '../services/places_api_service.dart';
+import '../services/theme_controller.dart';
 import '../services/walking_route_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/place_clustering.dart';
@@ -532,138 +533,145 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     final displayStopNumbers = _displayStopNumbers;
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: AppColors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: AppColors.border),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 500),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 10, 12),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryBlue.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.layers_rounded,
-                        color: AppColors.primaryBlue,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Bu Bölgedeki Duraklar',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.navy,
-                            ),
-                          ),
-                          Text(
-                            '${cluster.places.length} tarihî konum — incelemek için seçin',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.mutedInk,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1, color: AppColors.border),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  itemCount: cluster.places.length,
-                  separatorBuilder: (_, _) => const Divider(
-                    height: 1,
-                    indent: 68,
-                    color: AppColors.border,
-                  ),
-                  itemBuilder: (_, index) {
-                    final place = cluster.places[index];
-                    return ListTile(
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: place.category.color,
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: PlaceSymbol(
-                          type: place.symbolType,
-                          size: 20,
-                          color: Colors.white,
-                        ),
-                      ),
-                      title: Text(
-                        '${displayStopNumbers[place.id] ?? place.stopNumber}. ${place.name}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.navy,
-                        ),
-                      ),
-                      subtitle: Text(
-                        place.subtitle.isNotEmpty
-                            ? place.subtitle
-                            : place.category.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.mutedInk,
-                        ),
-                      ),
-                      trailing: const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppColors.mutedInk,
-                      ),
-                      onTap: () {
-                        Navigator.of(dialogContext).pop();
-                        _selectPlace(place);
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
+      builder: (dialogContext) {
+        final palette = dialogContext.palette;
+        return Dialog(
+          backgroundColor: palette.cardSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: palette.border),
           ),
-        ),
-      ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420, maxHeight: 500),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 10, 12),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: palette.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.layers_rounded,
+                          color: palette.primary,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Bu Bölgedeki Duraklar',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: palette.heading,
+                              ),
+                            ),
+                            Text(
+                              '${cluster.places.length} tarihî konum — incelemek için seçin',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.mutedInk,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: palette.border),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    itemCount: cluster.places.length,
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      indent: 68,
+                      color: palette.border,
+                    ),
+                    itemBuilder: (_, index) {
+                      final place = cluster.places[index];
+                      return ListTile(
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: place.category.color,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: PlaceSymbol(
+                            type: place.symbolType,
+                            size: 20,
+                            color: Colors.white,
+                          ),
+                        ),
+                        title: Text(
+                          '${displayStopNumbers[place.id] ?? place.stopNumber}. ${place.name}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: palette.heading,
+                          ),
+                        ),
+                        subtitle: Text(
+                          place.subtitle.isNotEmpty
+                              ? place.subtitle
+                              : place.category.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.mutedInk,
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: palette.mutedInk,
+                        ),
+                        onTap: () {
+                          Navigator.of(dialogContext).pop();
+                          _selectPlace(place);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
-  String get _tileUrl => _layerMode == MapLayerMode.satellite
-      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  String _tileUrl({required bool isDark}) => resolveMapTileUrl(
+        isSatellite: _layerMode == MapLayerMode.satellite,
+        isDarkMode: isDark,
+      );
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final themeController = ThemeScope.maybeOf(context);
+    final isDark = palette.isDark;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 860;
     final visiblePlaces = _filteredPlaces;
@@ -739,6 +747,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                 initialZoom: _initialZoom,
                 minZoom: _minZoom,
                 maxZoom: _maxZoom,
+                backgroundColor: palette.mapPlaceholderBg,
                 cameraConstraint: CameraConstraint.contain(
                   bounds: LatLngBounds(
                     canakkaleSouthWestBound,
@@ -775,13 +784,13 @@ class _MapHomeScreenState extends State<MapHomeScreen>
               children: [
                 if (widget.enableNetworkTiles)
                   TileLayer(
-                    key: ValueKey(_layerMode),
-                    urlTemplate: _tileUrl,
+                    key: ValueKey('${_layerMode.name}_${isDark ? 'dark' : 'light'}'),
+                    urlTemplate: _tileUrl(isDark: isDark),
                     userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
                     maxNativeZoom: 19,
                   )
                 else
-                  const ColoredBox(color: Color(0xFFDCE6EE)),
+                  ColoredBox(color: palette.mapPlaceholderBg),
 
                 // Adım Adım Yürüyüş Rotası çizgisi (gerçek sokak & yaya yollarından)
                 if (activeRoutePoints != null && activeRoutePoints.length >= 2)
@@ -1034,16 +1043,31 @@ class _MapHomeScreenState extends State<MapHomeScreen>
             ),
           ),
 
-          // 2b. Sağ Üst: Sade yuvarlatılmış kare ev ikonu ("Ana Menüye Dön")
-          if (widget.onBackToMenu != null)
+          // 2b. Sağ Üst: Tema değiştirme ve "Ana Menüye Dön" ikon butonları
+          if (widget.onBackToMenu != null || themeController != null)
             AnimatedPositioned(
               duration: const Duration(milliseconds: 240),
               curve: Curves.easeOutCubic,
               top: 16,
               right: isWide && selected != null ? 436 : 16,
               child: SafeArea(
-                child: _MapHomeIconButton(
-                  onTap: widget.onBackToMenu!,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (themeController != null) ...[
+                      _MapThemeIconButton(
+                        key: const ValueKey('desktop_map_theme_toggle'),
+                        isDark: isDark,
+                        onTap: themeController.toggleTheme,
+                      ),
+                      if (widget.onBackToMenu != null)
+                        const SizedBox(width: 10),
+                    ],
+                    if (widget.onBackToMenu != null)
+                      _MapHomeIconButton(
+                        onTap: widget.onBackToMenu!,
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -1201,38 +1225,38 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                   child: Card(
                     margin: const EdgeInsets.all(20),
                     elevation: 10,
-                    color: AppColors.cardSurface,
+                    color: palette.cardSurface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(color: palette.border),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.cloud_off_rounded,
                             size: 38,
-                            color: AppColors.errorRed,
+                            color: palette.errorColor,
                           ),
                           const SizedBox(height: 10),
-                          const Text(
+                          Text(
                             'Durak Verileri Alınamadı',
                             style: TextStyle(
                               fontSize: 16.5,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.ink,
+                              color: palette.heading,
                             ),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 8),
                           Text(
                             _errorMessage!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               height: 1.45,
-                              color: AppColors.mutedInk,
+                              color: palette.mutedInk,
                             ),
                             textAlign: TextAlign.center,
                           ),
@@ -1255,6 +1279,92 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   }
 }
 
+/// Harita sağ üst köşesindeki gündüz / karanlık tema geçiş butonu.
+class _MapThemeIconButton extends StatefulWidget {
+  const _MapThemeIconButton({
+    super.key,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  final bool isDark;
+  final VoidCallback onTap;
+
+  @override
+  State<_MapThemeIconButton> createState() => _MapThemeIconButtonState();
+}
+
+class _MapThemeIconButtonState extends State<_MapThemeIconButton> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: Tooltip(
+        message: widget.isDark ? 'Gündüz Moduna Geç' : 'Karanlık Moda Geç',
+        decoration: BoxDecoration(
+          color: AppColors.navy,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        textStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: _isHovered
+                ? palette.primary
+                : palette.cardSurface.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: _isHovered ? palette.primary : palette.border,
+              width: 1.2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: (_isHovered ? palette.primary : Colors.black)
+                    .withValues(alpha: _isHovered ? 0.34 : 0.24),
+                blurRadius: _isHovered ? 14 : 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: widget.onTap,
+              child: Center(
+                child: Icon(
+                  widget.isDark
+                      ? Icons.light_mode_rounded
+                      : Icons.dark_mode_rounded,
+                  size: 22,
+                  color: _isHovered
+                      ? Colors.white
+                      : (widget.isDark
+                          ? const Color(0xFFFFCA28)
+                          : palette.heading),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Harita sağ üst köşesindeki yuvarlatılmış kare, sade ev ikonlu Ana Menü butonu.
 class _MapHomeIconButton extends StatefulWidget {
   const _MapHomeIconButton({required this.onTap});
@@ -1270,6 +1380,7 @@ class _MapHomeIconButtonState extends State<_MapHomeIconButton> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _isHovered = true),
@@ -1292,17 +1403,17 @@ class _MapHomeIconButtonState extends State<_MapHomeIconButton> {
           height: 48,
           decoration: BoxDecoration(
             color: _isHovered
-                ? AppColors.primaryBlue
-                : AppColors.cardSurface.withValues(alpha: 0.96),
+                ? palette.primary
+                : palette.cardSurface.withValues(alpha: 0.96),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: _isHovered ? AppColors.primaryBlue : AppColors.border,
+              color: _isHovered ? palette.primary : palette.border,
               width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: (_isHovered ? AppColors.primaryBlue : Colors.black)
-                    .withValues(alpha: _isHovered ? 0.34 : 0.2),
+                color: (_isHovered ? palette.primary : Colors.black)
+                    .withValues(alpha: _isHovered ? 0.34 : 0.24),
                 blurRadius: _isHovered ? 14 : 10,
                 offset: const Offset(0, 4),
               ),
@@ -1318,7 +1429,7 @@ class _MapHomeIconButtonState extends State<_MapHomeIconButton> {
                 child: AppVectorIcon(
                   type: AppVectorIconType.homeOutlined,
                   size: 25,
-                  color: _isHovered ? Colors.white : AppColors.navy,
+                  color: _isHovered ? Colors.white : palette.heading,
                 ),
               ),
             ),

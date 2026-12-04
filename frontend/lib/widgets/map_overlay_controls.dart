@@ -41,14 +41,15 @@ class TopMapBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isWide = MediaQuery.sizeOf(context).width >= 820;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: isWide ? 372 : double.infinity),
       child: Material(
-        color: AppColors.cardSurface.withValues(alpha: 0.96),
+        color: palette.cardSurface.withValues(alpha: 0.96),
         elevation: 6,
-        shadowColor: Colors.black.withValues(alpha: 0.2),
+        shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.42 : 0.2),
         borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -62,18 +63,18 @@ class TopMapBar extends StatelessWidget {
                     Tooltip(
                       message: 'Ana Menüye Dön',
                       child: Material(
-                        color: AppColors.softSky,
+                        color: palette.elevatedSurface,
                         borderRadius: BorderRadius.circular(10),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(10),
                           onTap: onBackToMenu,
-                          child: const SizedBox(
+                          child: SizedBox(
                             width: 36,
                             height: 36,
                             child: Icon(
                               Icons.arrow_back_rounded,
                               size: 20,
-                              color: AppColors.navy,
+                              color: palette.heading,
                             ),
                           ),
                         ),
@@ -85,7 +86,7 @@ class TopMapBar extends StatelessWidget {
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: AppColors.navy,
+                      color: palette.chipSelectedBg,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     alignment: Alignment.center,
@@ -96,7 +97,7 @@ class TopMapBar extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -105,17 +106,17 @@ class TopMapBar extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 16.5,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.navy,
+                            color: palette.heading,
                             height: 1.1,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
                           'TÜBİTAK 2204 • Tarih ve Sosyal Kültür Haritası',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ),
                       ],
@@ -130,9 +131,9 @@ class TopMapBar extends StatelessWidget {
                 decoration: InputDecoration(
                   hintText: 'Truva Atı, Saat Kulesi, Yalı Camii ara...',
                   isDense: true,
-                  prefixIcon: const Icon(
+                  prefixIcon: Icon(
                     Icons.search_rounded,
-                    color: AppColors.navy,
+                    color: palette.heading,
                     size: 20,
                   ),
                   suffixIcon: searchQuery.isNotEmpty
@@ -149,8 +150,8 @@ class TopMapBar extends StatelessWidget {
               if (searchQuery.trim().isNotEmpty) ...[
                 const SizedBox(height: 8),
                 if (matchingPlaces.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
                       horizontal: 6,
                       vertical: 4,
                     ),
@@ -158,7 +159,7 @@ class TopMapBar extends StatelessWidget {
                       'Aramanızla eşleşen tarihi nokta bulunamadı.',
                       style: TextStyle(
                         fontSize: 12.5,
-                        color: AppColors.mutedInk,
+                        color: palette.mutedInk,
                       ),
                     ),
                   )
@@ -169,7 +170,7 @@ class TopMapBar extends StatelessWidget {
                       shrinkWrap: true,
                       itemCount: matchingPlaces.length,
                       separatorBuilder: (_, _) =>
-                          const Divider(height: 1, color: AppColors.border),
+                          Divider(height: 1, color: palette.border),
                       itemBuilder: (context, index) {
                         final place = matchingPlaces[index];
                         final stopNo =
@@ -190,14 +191,18 @@ class TopMapBar extends StatelessWidget {
                           ),
                           title: Text(
                             '$stopNo. ${place.name}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
+                              color: palette.heading,
                             ),
                           ),
                           subtitle: Text(
                             '${place.category.label} • ${place.yearLabel}',
-                            style: const TextStyle(fontSize: 11.5),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: palette.mutedInk,
+                            ),
                           ),
                           onTap: () => onPlacePicked(place),
                         );
@@ -234,16 +239,20 @@ class MapCategorySidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     if (!isExpanded) {
       final active = selectedCategory;
-      final activeColor = active?.color ?? AppColors.navy;
+      final activeColor = active?.color ?? palette.chipSelectedBg;
+      final readableActive = active != null
+          ? palette.readableAccent(active.color)
+          : palette.heading;
       final activeCount =
           active == null ? totalCount : (categoryCounts[active] ?? 0);
 
       return Material(
-        color: AppColors.cardSurface.withValues(alpha: 0.96),
+        color: palette.cardSurface.withValues(alpha: 0.96),
         elevation: 6,
-        shadowColor: Colors.black.withValues(alpha: 0.2),
+        shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.42 : 0.2),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           key: const ValueKey('category_sidebar_toggle'),
@@ -255,8 +264,8 @@ class MapCategorySidebar extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: active != null
-                    ? activeColor.withValues(alpha: 0.45)
-                    : AppColors.border,
+                    ? readableActive.withValues(alpha: 0.45)
+                    : palette.border,
               ),
             ),
             child: Row(
@@ -266,23 +275,23 @@ class MapCategorySidebar extends StatelessWidget {
                   width: 26,
                   height: 26,
                   decoration: BoxDecoration(
-                    color: activeColor.withValues(alpha: 0.14),
+                    color: readableActive.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   alignment: Alignment.center,
                   child: CategoryVectorIcon(
                     category: active,
                     size: 15,
-                    color: activeColor,
+                    color: readableActive,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Text(
                   active?.label ?? 'Kategoriler',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
+                    color: palette.heading,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -305,10 +314,10 @@ class MapCategorySidebar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                const AppVectorIcon(
+                AppVectorIcon(
                   type: AppVectorIconType.chevronDown,
                   size: 15,
-                  color: AppColors.navy,
+                  color: palette.heading,
                 ),
               ],
             ),
@@ -329,9 +338,9 @@ class MapCategorySidebar extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 256),
       child: Material(
-        color: AppColors.cardSurface.withValues(alpha: 0.96),
+        color: palette.cardSurface.withValues(alpha: 0.96),
         elevation: 6,
-        shadowColor: Colors.black.withValues(alpha: 0.2),
+        shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.42 : 0.2),
         borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -352,14 +361,14 @@ class MapCategorySidebar extends StatelessWidget {
                         width: 26,
                         height: 26,
                         decoration: BoxDecoration(
-                          color: AppColors.softSky,
+                          color: palette.elevatedSurface,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         alignment: Alignment.center,
-                        child: const AppVectorIcon(
+                        child: AppVectorIcon(
                           type: AppVectorIconType.allCategories,
                           size: 14,
-                          color: AppColors.deepBlue,
+                          color: palette.accentText,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -368,12 +377,12 @@ class MapCategorySidebar extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text(
+                            Text(
                               'Kategoriler',
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
+                                color: palette.heading,
                                 height: 1.1,
                               ),
                             ),
@@ -385,7 +394,9 @@ class MapCategorySidebar extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w600,
-                                  color: selectedCategory!.color,
+                                  color: palette.readableAccent(
+                                    selectedCategory!.color,
+                                  ),
                                 ),
                               ),
                           ],
@@ -395,15 +406,15 @@ class MapCategorySidebar extends StatelessWidget {
                         width: 26,
                         height: 26,
                         decoration: BoxDecoration(
-                          color: AppColors.iceSurface,
+                          color: palette.pageBg,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(color: palette.border),
                         ),
                         alignment: Alignment.center,
-                        child: const AppVectorIcon(
+                        child: AppVectorIcon(
                           type: AppVectorIconType.chevronUp,
                           size: 14,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                     ],
@@ -411,7 +422,7 @@ class MapCategorySidebar extends StatelessWidget {
                 ),
               ),
             ),
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: palette.border),
 
             // Dikey kategori butonları listesi
             Flexible(
@@ -427,7 +438,7 @@ class MapCategorySidebar extends StatelessWidget {
                       label: 'Tümü',
                       count: totalCount,
                       selected: selectedCategory == null,
-                      accentColor: AppColors.navy,
+                      accentColor: palette.chipSelectedBg,
                       onTap: () => onCategorySelected(null),
                     ),
                     for (final category in visibleCategories) ...[
@@ -476,7 +487,9 @@ class _CategorySidebarItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isEmpty = count == 0 && !selected;
+    final readable = palette.readableAccent(accentColor);
 
     return Material(
       color: selected ? accentColor : Colors.transparent,
@@ -486,7 +499,7 @@ class _CategorySidebarItem extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         hoverColor: selected
             ? accentColor.withValues(alpha: 0.92)
-            : accentColor.withValues(alpha: 0.08),
+            : readable.withValues(alpha: 0.10),
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
@@ -494,9 +507,7 @@ class _CategorySidebarItem extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected
-                  ? accentColor
-                  : Colors.transparent,
+              color: selected ? accentColor : Colors.transparent,
             ),
           ),
           child: Row(
@@ -507,7 +518,7 @@ class _CategorySidebarItem extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: selected
                       ? Colors.white.withValues(alpha: 0.22)
-                      : accentColor.withValues(alpha: isEmpty ? 0.07 : 0.13),
+                      : readable.withValues(alpha: isEmpty ? 0.08 : 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 alignment: Alignment.center,
@@ -517,8 +528,8 @@ class _CategorySidebarItem extends StatelessWidget {
                   color: selected
                       ? Colors.white
                       : (isEmpty
-                          ? AppColors.mutedInk.withValues(alpha: 0.55)
-                          : accentColor),
+                          ? palette.mutedInk.withValues(alpha: 0.55)
+                          : readable),
                 ),
               ),
               const SizedBox(width: 9),
@@ -533,8 +544,8 @@ class _CategorySidebarItem extends StatelessWidget {
                     color: selected
                         ? Colors.white
                         : (isEmpty
-                            ? AppColors.mutedInk.withValues(alpha: 0.72)
-                            : AppColors.ink),
+                            ? palette.mutedInk.withValues(alpha: 0.72)
+                            : palette.ink),
                   ),
                 ),
               ),
@@ -545,12 +556,12 @@ class _CategorySidebarItem extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: selected
                       ? Colors.white.withValues(alpha: 0.24)
-                      : AppColors.iceSurface,
+                      : palette.pageBg,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
                     color: selected
                         ? Colors.white.withValues(alpha: 0.35)
-                        : AppColors.border,
+                        : palette.border,
                   ),
                 ),
                 alignment: Alignment.center,
@@ -562,8 +573,8 @@ class _CategorySidebarItem extends StatelessWidget {
                     color: selected
                         ? Colors.white
                         : (isEmpty
-                            ? AppColors.mutedInk.withValues(alpha: 0.6)
-                            : AppColors.navy),
+                            ? palette.mutedInk.withValues(alpha: 0.6)
+                            : palette.heading),
                   ),
                 ),
               ),
@@ -669,6 +680,7 @@ class MapActionButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final nextLayer = layerMode == MapLayerMode.satellite
         ? MapLayerMode.street
         : MapLayerMode.satellite;
@@ -679,9 +691,9 @@ class MapActionButtons extends StatelessWidget {
       children: [
         // Zoom ve Merkez grubu
         Material(
-          color: AppColors.cardSurface.withValues(alpha: 0.96),
+          color: palette.cardSurface.withValues(alpha: 0.96),
           elevation: 5,
-          shadowColor: Colors.black.withValues(alpha: 0.2),
+          shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.42 : 0.2),
           borderRadius: BorderRadius.circular(14),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -692,13 +704,13 @@ class MapActionButtons extends StatelessWidget {
                 tooltip: 'Yakınlaştır',
                 onTap: onZoomIn,
               ),
-              const Divider(height: 1, thickness: 1, color: AppColors.border),
+              Divider(height: 1, thickness: 1, color: palette.border),
               _SquareIconButton(
                 icon: Icons.remove_rounded,
                 tooltip: 'Uzaklaştır',
                 onTap: onZoomOut,
               ),
-              const Divider(height: 1, thickness: 1, color: AppColors.border),
+              Divider(height: 1, thickness: 1, color: palette.border),
               _SquareIconButton(
                 icon: Icons.center_focus_strong_rounded,
                 tooltip: 'Çanakkale merkezine dön',
@@ -719,7 +731,7 @@ class MapActionButtons extends StatelessWidget {
             isActive: true,
             activeColor: isPickingLocation
                 ? AppColors.errorRed
-                : AppColors.primaryBlue,
+                : palette.primary,
             onTap: onToggleAddLocation,
           ),
           const SizedBox(height: 8),
@@ -754,23 +766,25 @@ class _FloatingMapPillButton extends StatelessWidget {
     required this.label,
     required this.isActive,
     required this.onTap,
-    this.activeColor = AppColors.navy,
+    this.activeColor,
   });
 
   final IconData icon;
   final String label;
   final bool isActive;
   final VoidCallback onTap;
-  final Color activeColor;
+  final Color? activeColor;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final resolvedActive = activeColor ?? palette.chipSelectedBg;
     return Material(
       color: isActive
-          ? activeColor
-          : AppColors.cardSurface.withValues(alpha: 0.96),
+          ? resolvedActive
+          : palette.cardSurface.withValues(alpha: 0.96),
       elevation: 5,
-      shadowColor: Colors.black.withValues(alpha: 0.22),
+      shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.44 : 0.22),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -783,7 +797,7 @@ class _FloatingMapPillButton extends StatelessWidget {
               Icon(
                 icon,
                 size: 18,
-                color: isActive ? Colors.white : AppColors.navy,
+                color: isActive ? Colors.white : palette.heading,
               ),
               const SizedBox(width: 8),
               Text(
@@ -791,7 +805,7 @@ class _FloatingMapPillButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: isActive ? Colors.white : AppColors.ink,
+                  color: isActive ? Colors.white : palette.ink,
                 ),
               ),
             ],
@@ -815,6 +829,7 @@ class _SquareIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Tooltip(
       message: tooltip,
       child: InkWell(
@@ -822,7 +837,7 @@ class _SquareIconButton extends StatelessWidget {
         child: SizedBox(
           width: 44,
           height: 44,
-          child: Icon(icon, color: AppColors.navy, size: 22),
+          child: Icon(icon, color: palette.heading, size: 22),
         ),
       ),
     );

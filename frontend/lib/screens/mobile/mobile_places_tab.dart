@@ -155,22 +155,23 @@ class _MobilePlacesTabState extends State<MobilePlacesTab> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final availableCategories = PlaceCategory.values
         .where((c) => widget.places.any((p) => p.category == c))
         .toList(growable: false);
 
     return Scaffold(
-      backgroundColor: AppColors.iceSurface,
+      backgroundColor: palette.pageBg,
       appBar: AppBar(
-        backgroundColor: AppColors.white,
+        backgroundColor: palette.cardSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'Tarihî Duraklar',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
-            color: AppColors.navy,
+            color: palette.heading,
           ),
         ),
         actions: [
@@ -178,9 +179,9 @@ class _MobilePlacesTabState extends State<MobilePlacesTab> {
             IconButton(
               tooltip: 'Konumu Yenile',
               onPressed: _isLoadingNearby ? null : () => _discoverNearby(),
-              icon: const Icon(
+              icon: Icon(
                 Icons.my_location_rounded,
-                color: AppColors.primaryBlue,
+                color: palette.primary,
               ),
             ),
         ],
@@ -203,19 +204,23 @@ class _MobilePlacesTabState extends State<MobilePlacesTab> {
         ),
       ),
       body: widget.mode == MobilePlacesMode.all
-          ? _buildAllPlacesView(availableCategories)
-          : _buildNearbyView(),
+          ? _buildAllPlacesView(context, availableCategories)
+          : _buildNearbyView(context),
     );
   }
 
-  Widget _buildAllPlacesView(List<PlaceCategory> availableCategories) {
+  Widget _buildAllPlacesView(
+    BuildContext context,
+    List<PlaceCategory> availableCategories,
+  ) {
+    final palette = context.palette;
     final filtered = _filteredAllPlaces;
 
     return Column(
       children: [
         // Arama + Kategori Çipleri
         Container(
-          color: AppColors.white,
+          color: palette.cardSurface,
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
           child: Column(
             children: [
@@ -225,10 +230,10 @@ class _MobilePlacesTabState extends State<MobilePlacesTab> {
                 decoration: InputDecoration(
                   hintText: 'Durak veya kategori ara...',
                   isDense: true,
-                  prefixIcon: const Icon(
+                  prefixIcon: Icon(
                     Icons.search_rounded,
                     size: 20,
-                    color: AppColors.navy,
+                    color: palette.heading,
                   ),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
@@ -251,7 +256,7 @@ class _MobilePlacesTabState extends State<MobilePlacesTab> {
                       _FilterPill(
                         label: 'Tümü (${widget.places.length})',
                         selected: _selectedCategory == null,
-                        color: AppColors.navy,
+                        color: palette.chipSelectedBg,
                         onTap: () => setState(() => _selectedCategory = null),
                       ),
                       for (final cat in availableCategories) ...[
@@ -274,7 +279,7 @@ class _MobilePlacesTabState extends State<MobilePlacesTab> {
             ],
           ),
         ),
-        const Divider(height: 1, color: AppColors.border),
+        Divider(height: 1, color: palette.border),
         Expanded(
           child: widget.isLoading && widget.places.isEmpty
               ? const Center(child: CircularProgressIndicator())
@@ -286,9 +291,9 @@ class _MobilePlacesTabState extends State<MobilePlacesTab> {
                           widget.errorMessage ??
                               'Aramanızla eşleşen tarihî durak bulunamadı.',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13.5,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ),
                       ),
@@ -313,20 +318,21 @@ class _MobilePlacesTabState extends State<MobilePlacesTab> {
     );
   }
 
-  Widget _buildNearbyView() {
+  Widget _buildNearbyView(BuildContext context) {
+    final palette = context.palette;
     if (_isLoadingNearby) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(color: AppColors.primaryBlue),
-            SizedBox(height: 12),
+            CircularProgressIndicator(color: palette.primary),
+            const SizedBox(height: 12),
             Text(
               'Konumunuz belirleniyor...',
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
-                color: AppColors.mutedInk,
+                color: palette.mutedInk,
               ),
             ),
           ],
@@ -344,19 +350,19 @@ class _MobilePlacesTabState extends State<MobilePlacesTab> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.location_off_rounded,
                     size: 38,
-                    color: AppColors.errorRed,
+                    color: palette.errorColor,
                   ),
                   const SizedBox(height: 10),
                   Text(
                     _nearbyError!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.5,
                       height: 1.45,
-                      color: AppColors.mutedInk,
+                      color: palette.mutedInk,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -391,14 +397,14 @@ class _MobilePlacesTabState extends State<MobilePlacesTab> {
         if (_isFallbackOrigin)
           Container(
             width: double.infinity,
-            color: AppColors.softSky,
+            color: palette.elevatedSurface,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: const Text(
+            child: Text(
               'Çanakkale Merkez baz alınarak mesafeler hesaplandı.',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: AppColors.deepBlue,
+                color: palette.accentText,
               ),
             ),
           ),
@@ -437,12 +443,13 @@ class _ModeSegmentedBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: AppColors.iceSurface,
+        color: palette.pageBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Row(
         children: [
@@ -487,8 +494,9 @@ class _SegmentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Material(
-      color: selected ? AppColors.navy : Colors.transparent,
+      color: selected ? palette.chipSelectedBg : Colors.transparent,
       borderRadius: BorderRadius.circular(9),
       child: InkWell(
         borderRadius: BorderRadius.circular(9),
@@ -501,7 +509,7 @@ class _SegmentButton extends StatelessWidget {
               Icon(
                 icon,
                 size: 16,
-                color: selected ? Colors.white : AppColors.mutedInk,
+                color: selected ? Colors.white : palette.mutedInk,
               ),
               const SizedBox(width: 6),
               Flexible(
@@ -512,7 +520,7 @@ class _SegmentButton extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : AppColors.navy,
+                    color: selected ? Colors.white : palette.heading,
                   ),
                 ),
               ),
@@ -541,8 +549,10 @@ class _FilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final iconColor = selected ? Colors.white : palette.readableAccent(color);
     return Material(
-      color: selected ? color : AppColors.iceSurface,
+      color: selected ? color : palette.pageBg,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
@@ -552,7 +562,7 @@ class _FilterPill extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: selected ? color : AppColors.border,
+              color: selected ? color : palette.border,
             ),
           ),
           child: Row(
@@ -562,7 +572,7 @@ class _FilterPill extends StatelessWidget {
                 CategoryVectorIcon(
                   category: category,
                   size: 14,
-                  color: selected ? Colors.white : color,
+                  color: iconColor,
                 ),
                 const SizedBox(width: 5),
               ],
@@ -571,7 +581,7 @@ class _FilterPill extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : AppColors.navy,
+                  color: selected ? Colors.white : palette.heading,
                 ),
               ),
             ],
@@ -597,9 +607,10 @@ class _MobilePlaceListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = place.category.color;
+    final palette = context.palette;
+    final accent = palette.readableAccent(place.category.color);
     return Material(
-      color: AppColors.white,
+      color: palette.cardSurface,
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -607,7 +618,7 @@ class _MobilePlaceListCard extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: palette.border),
           ),
           child: Padding(
             padding: const EdgeInsets.all(10),
@@ -634,7 +645,7 @@ class _MobilePlaceListCard extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.navy,
+                              color: palette.chipSelectedBg,
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
@@ -666,10 +677,10 @@ class _MobilePlaceListCard extends StatelessWidget {
                         place.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -680,10 +691,10 @@ class _MobilePlaceListCard extends StatelessWidget {
                               : distanceLabel!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.primaryBlue,
+                            color: palette.accentText,
                           ),
                         )
                       else
@@ -693,17 +704,17 @@ class _MobilePlaceListCard extends StatelessWidget {
                               : place.yearLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ),
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: AppColors.mutedInk,
+                  color: palette.mutedInk,
                 ),
               ],
             ),

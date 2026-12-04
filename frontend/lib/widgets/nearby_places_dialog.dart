@@ -99,11 +99,12 @@ class _NearbyPlacesDialogState extends State<NearbyPlacesDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Dialog(
-      backgroundColor: AppColors.white,
+      backgroundColor: palette.cardSurface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: palette.border),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
@@ -137,22 +138,22 @@ class _NearbyPlacesDialogState extends State<NearbyPlacesDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Çevreyi Keşfet',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.navy,
+                            color: palette.heading,
                           ),
                         ),
                         Text(
                           _isFallbackOrigin
                               ? 'Çanakkale Merkez baz alınarak en yakın duraklar'
                               : 'Konumunuza en yakın tarihî yerler',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ),
                       ],
@@ -166,7 +167,7 @@ class _NearbyPlacesDialogState extends State<NearbyPlacesDialog> {
                 ],
               ),
             ),
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: palette.border),
 
             // İçerik
             Flexible(
@@ -177,7 +178,7 @@ class _NearbyPlacesDialogState extends State<NearbyPlacesDialog> {
             ),
 
             // Alt aksiyon satırı
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: palette.border),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
@@ -205,29 +206,30 @@ class _NearbyPlacesDialogState extends State<NearbyPlacesDialog> {
   }
 
   Widget _buildBody(BuildContext context) {
+    final palette = context.palette;
     if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 34),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 34),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(color: AppColors.primaryBlue),
-            SizedBox(height: 16),
+            CircularProgressIndicator(color: palette.primary),
+            const SizedBox(height: 16),
             Text(
               'Konumunuz belirleniyor...',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: AppColors.navy,
+                color: palette.heading,
               ),
             ),
-            SizedBox(height: 6),
+            const SizedBox(height: 6),
             Text(
               'Çevrenizdeki en yakın tarihî duraklar hesaplanıyor.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
-                color: AppColors.mutedInk,
+                color: palette.mutedInk,
               ),
             ),
           ],
@@ -245,23 +247,23 @@ class _NearbyPlacesDialogState extends State<NearbyPlacesDialog> {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: AppColors.softSky,
+                color: palette.elevatedSurface,
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: const Icon(
+              child: Icon(
                 Icons.location_off_rounded,
                 size: 28,
-                color: AppColors.deepBlue,
+                color: palette.accentText,
               ),
             ),
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'Konum Bilgisine Ulaşılamadı',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
-                color: AppColors.navy,
+                color: palette.heading,
               ),
               textAlign: TextAlign.center,
             ),
@@ -269,10 +271,10 @@ class _NearbyPlacesDialogState extends State<NearbyPlacesDialog> {
             Text(
               _errorMessage!,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.5,
-                color: AppColors.mutedInk,
+                color: palette.mutedInk,
               ),
             ),
             const SizedBox(height: 18),
@@ -301,12 +303,12 @@ class _NearbyPlacesDialogState extends State<NearbyPlacesDialog> {
     }
 
     if (_nearest.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
         child: Text(
           'Gösterilecek tarihî konum bulunamadı.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.mutedInk),
+          style: TextStyle(color: palette.mutedInk),
         ),
       );
     }
@@ -326,12 +328,12 @@ class _NearbyPlacesDialogState extends State<NearbyPlacesDialog> {
 
         if (others.isNotEmpty) ...[
           const SizedBox(height: 18),
-          const Text(
+          Text(
             'Yakındaki Diğer Tarihî Duraklar',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w800,
-              color: AppColors.navy,
+              color: palette.heading,
             ),
           ),
           const SizedBox(height: 8),
@@ -360,8 +362,10 @@ class _ClosestPlaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final place = entry.place;
     final accent = place.category.color;
+    final readableAccent = palette.readableAccent(accent);
     final walkLabel = entry.walkingTimeLabel;
 
     return Container(
@@ -371,13 +375,13 @@ class _ClosestPlaceCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            AppColors.softSky.withValues(alpha: 0.72),
-            AppColors.white,
+            palette.elevatedSurface.withValues(alpha: palette.isDark ? 0.85 : 0.72),
+            palette.cardSurface,
           ],
         ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: accent.withValues(alpha: 0.35),
+          color: readableAccent.withValues(alpha: 0.35),
           width: 1.4,
         ),
       ),
@@ -392,7 +396,7 @@ class _ClosestPlaceCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.navy,
+                  color: palette.chipSelectedBg,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: const Text(
@@ -408,7 +412,9 @@ class _ClosestPlaceCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
+                  color: readableAccent.withValues(
+                    alpha: palette.isDark ? 0.20 : 0.14,
+                  ),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -416,17 +422,17 @@ class _ClosestPlaceCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: accent,
+                    color: readableAccent,
                   ),
                 ),
               ),
               if (walkLabel != null)
                 Text(
                   walkLabel,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedInk,
+                    color: palette.mutedInk,
                   ),
                 ),
             ],
@@ -456,10 +462,10 @@ class _ClosestPlaceCard extends StatelessWidget {
                   children: [
                     Text(
                       place.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17.5,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: palette.heading,
                         height: 1.2,
                       ),
                     ),
@@ -469,7 +475,7 @@ class _ClosestPlaceCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: accent,
+                        color: readableAccent,
                       ),
                     ),
                   ],
@@ -483,10 +489,10 @@ class _ClosestPlaceCard extends StatelessWidget {
               place.summary,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.45,
-                color: AppColors.mutedInk,
+                color: palette.mutedInk,
               ),
             ),
           ],
@@ -519,12 +525,13 @@ class _SecondaryNearbyTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final place = entry.place;
     final accent = place.category.color;
     final walkLabel = entry.walkingTimeLabel;
 
     return Material(
-      color: AppColors.iceSurface,
+      color: palette.pageBg,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -533,7 +540,7 @@ class _SecondaryNearbyTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: palette.border),
           ),
           child: Row(
             children: [
@@ -541,7 +548,7 @@ class _SecondaryNearbyTile extends StatelessWidget {
                 width: 26,
                 height: 26,
                 decoration: BoxDecoration(
-                  color: AppColors.navy,
+                  color: palette.chipSelectedBg,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
@@ -578,10 +585,10 @@ class _SecondaryNearbyTile extends StatelessWidget {
                       place.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.navy,
+                        color: palette.heading,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -589,18 +596,18 @@ class _SecondaryNearbyTile extends StatelessWidget {
                       '${place.category.label} • ${entry.formattedDistance}${walkLabel != null ? ' ($walkLabel)' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.mutedInk,
+                        color: palette.mutedInk,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
-                color: AppColors.mutedInk,
+                color: palette.mutedInk,
               ),
             ],
           ),

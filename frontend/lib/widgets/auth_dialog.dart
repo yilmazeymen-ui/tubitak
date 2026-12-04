@@ -17,10 +17,11 @@ Future<bool?> showAuthDialog(
   AuthDialogMode initialMode = AuthDialogMode.login,
 }) {
   if (isMobileViewport(context)) {
+    final palette = context.palette;
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.white,
+      backgroundColor: palette.cardSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -144,35 +145,37 @@ class _AuthDialogState extends State<AuthDialog> {
   }
 
   InputDecoration _buildFieldDecoration({
+    required BuildContext context,
     required String label,
     required AppVectorIconType icon,
     Widget? suffixIcon,
   }) {
+    final palette = context.palette;
     final borderRadius = BorderRadius.circular(14);
     return InputDecoration(
       labelText: label,
       filled: true,
-      fillColor: AppColors.iceSurface,
+      fillColor: palette.isDark ? palette.elevatedSurface : palette.pageBg,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: borderRadius,
-        borderSide: const BorderSide(color: AppColors.border),
+        borderSide: BorderSide(color: palette.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: borderRadius,
-        borderSide: const BorderSide(color: AppColors.border),
+        borderSide: BorderSide(color: palette.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: borderRadius,
-        borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.6),
+        borderSide: BorderSide(color: palette.primary, width: 1.6),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: borderRadius,
-        borderSide: const BorderSide(color: AppColors.errorRed),
+        borderSide: BorderSide(color: palette.errorColor),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: borderRadius,
-        borderSide: const BorderSide(color: AppColors.errorRed, width: 1.6),
+        borderSide: BorderSide(color: palette.errorColor, width: 1.6),
       ),
       prefixIcon: SizedBox(
         width: 44,
@@ -181,7 +184,7 @@ class _AuthDialogState extends State<AuthDialog> {
           child: AppVectorIcon(
             type: icon,
             size: 19,
-            color: AppColors.mutedInk,
+            color: palette.mutedInk,
           ),
         ),
       ),
@@ -276,6 +279,7 @@ class _AuthDialogState extends State<AuthDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isRegister = _mode == AuthDialogMode.register;
 
     final content = SingleChildScrollView(
@@ -318,18 +322,18 @@ class _AuthDialogState extends State<AuthDialog> {
                         children: [
                           Text(
                             isRegister ? 'Hesap Oluştur' : 'Giriş Yap',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.navy,
+                              color: palette.heading,
                             ),
                           ),
-                          const Text(
+                          Text(
                             'Adım Adım Çanakkale',
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.mutedInk,
+                              color: palette.mutedInk,
                             ),
                           ),
                         ],
@@ -340,10 +344,10 @@ class _AuthDialogState extends State<AuthDialog> {
                           ? null
                           : () => Navigator.of(context).pop(false),
                       tooltip: 'Kapat',
-                      icon: const AppVectorIcon(
+                      icon: AppVectorIcon(
                         type: AppVectorIconType.close,
                         size: 18,
-                        color: AppColors.mutedInk,
+                        color: palette.mutedInk,
                       ),
                     ),
                   ],
@@ -352,9 +356,9 @@ class _AuthDialogState extends State<AuthDialog> {
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: AppColors.iceSurface,
+                    color: palette.pageBg,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: palette.border),
                   ),
                   child: Row(
                     children: [
@@ -380,10 +384,12 @@ class _AuthDialogState extends State<AuthDialog> {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.primaryBlue.withValues(alpha: 0.07),
+                      color: palette.primary.withValues(
+                        alpha: palette.isDark ? 0.14 : 0.07,
+                      ),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: AppColors.primaryBlue.withValues(alpha: 0.22),
+                        color: palette.primary.withValues(alpha: 0.28),
                       ),
                     ),
                     child: Column(
@@ -391,19 +397,19 @@ class _AuthDialogState extends State<AuthDialog> {
                       children: [
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.mark_email_read_outlined,
-                              color: AppColors.primaryBlue,
+                              color: palette.primary,
                               size: 20,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 _emailController.text.trim(),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.navy,
+                                  color: palette.heading,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -431,10 +437,10 @@ class _AuthDialogState extends State<AuthDialog> {
                         Text(
                           _infoMessage ??
                               'E-posta adresinize gönderilen 6 haneli tek kullanımlık doğrulama kodunu girin.',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             height: 1.4,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ),
                       ],
@@ -452,6 +458,7 @@ class _AuthDialogState extends State<AuthDialog> {
                     ],
                     onFieldSubmitted: (_) => _submit(),
                     decoration: _buildFieldDecoration(
+                      context: context,
                       label: 'Doğrulama Kodu (6 Hane)',
                       icon: AppVectorIconType.lock,
                     ).copyWith(counterText: ''),
@@ -489,6 +496,7 @@ class _AuthDialogState extends State<AuthDialog> {
                       controller: _displayNameController,
                       textInputAction: TextInputAction.next,
                       decoration: _buildFieldDecoration(
+                        context: context,
                         label: 'Görünen Ad',
                         icon: AppVectorIconType.badge,
                       ),
@@ -508,6 +516,7 @@ class _AuthDialogState extends State<AuthDialog> {
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
                     decoration: _buildFieldDecoration(
+                      context: context,
                       label: 'E-posta Adresi',
                       icon: AppVectorIconType.email,
                     ),
@@ -531,6 +540,7 @@ class _AuthDialogState extends State<AuthDialog> {
                         : TextInputAction.done,
                     onFieldSubmitted: isRegister ? null : (_) => _submit(),
                     decoration: _buildFieldDecoration(
+                      context: context,
                       label: 'Parola',
                       icon: AppVectorIconType.lock,
                       suffixIcon: IconButton(
@@ -542,7 +552,7 @@ class _AuthDialogState extends State<AuthDialog> {
                               ? AppVectorIconType.visibility
                               : AppVectorIconType.visibilityOff,
                           size: 19,
-                          color: AppColors.mutedInk,
+                          color: palette.mutedInk,
                         ),
                       ),
                     ),
@@ -565,6 +575,7 @@ class _AuthDialogState extends State<AuthDialog> {
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: _buildFieldDecoration(
+                        context: context,
                         label: 'Parola (Tekrar)',
                         icon: AppVectorIconType.lock,
                         suffixIcon: IconButton(
@@ -577,7 +588,7 @@ class _AuthDialogState extends State<AuthDialog> {
                                 ? AppVectorIconType.visibility
                                 : AppVectorIconType.visibilityOff,
                             size: 19,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ),
                       ),
@@ -595,25 +606,25 @@ class _AuthDialogState extends State<AuthDialog> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.errorRed.withValues(alpha: 0.08),
+                      color: palette.errorColor.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: AppColors.errorRed.withValues(alpha: 0.3),
+                        color: palette.errorColor.withValues(alpha: 0.35),
                       ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.error_outline_rounded,
-                          color: AppColors.errorRed,
+                          color: palette.errorColor,
                           size: 20,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _errorMessage!,
-                            style: const TextStyle(
-                              color: AppColors.errorRed,
+                            style: TextStyle(
+                              color: palette.errorColor,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                             ),
@@ -656,13 +667,13 @@ class _AuthDialogState extends State<AuthDialog> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Hesap oluşturmak isteğe bağlıdır; misafir olarak da haritayı özgürce keşfedebilirsiniz.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,
-                    color: AppColors.mutedInk,
+                    color: palette.mutedInk,
                   ),
                 ),
               ],
@@ -681,7 +692,7 @@ class _AuthDialogState extends State<AuthDialog> {
               width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.border,
+                color: palette.border,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -692,10 +703,10 @@ class _AuthDialogState extends State<AuthDialog> {
     }
 
     return Dialog(
-      backgroundColor: AppColors.white,
+      backgroundColor: palette.cardSurface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: palette.border),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
@@ -718,13 +729,14 @@ class _ModeTabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryBlue : Colors.transparent,
+          color: isSelected ? palette.primary : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
         ),
         alignment: Alignment.center,
@@ -733,7 +745,7 @@ class _ModeTabButton extends StatelessWidget {
           style: TextStyle(
             fontSize: 13.5,
             fontWeight: FontWeight.w700,
-            color: isSelected ? Colors.white : AppColors.mutedInk,
+            color: isSelected ? Colors.white : palette.mutedInk,
           ),
         ),
       ),

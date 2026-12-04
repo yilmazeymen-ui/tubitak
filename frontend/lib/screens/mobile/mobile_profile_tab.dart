@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../services/auth_controller.dart';
+import '../../services/theme_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_dialog.dart';
 import '../../widgets/auth_dialog.dart';
 
-/// Telefon ekranları için Hesap ve Proje Hakkında sekmesi.
+/// Telefon ekranları için Hesap, Tema Tercihi ve Proje Hakkında sekmesi.
 class MobileProfileTab extends StatelessWidget {
   const MobileProfileTab({
     super.key,
@@ -44,25 +45,27 @@ class MobileProfileTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final controller = authController;
+    final themeController = ThemeScope.maybeOf(context);
 
     return Scaffold(
-      backgroundColor: AppColors.iceSurface,
+      backgroundColor: palette.pageBg,
       appBar: AppBar(
-        backgroundColor: AppColors.white,
+        backgroundColor: palette.cardSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'Profil ve Bilgi',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
-            color: AppColors.navy,
+            color: palette.heading,
           ),
         ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.border),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: palette.border),
         ),
       ),
       body: ListView(
@@ -109,6 +112,12 @@ class MobileProfileTab extends StatelessWidget {
 
           if (controller != null) const SizedBox(height: 16),
 
+          // Görünüm / Tema Kartı
+          if (themeController != null) ...[
+            _ThemeModeCard(themeController: themeController),
+            const SizedBox(height: 16),
+          ],
+
           // Proje Hakkında Kartı
           Card(
             margin: EdgeInsets.zero,
@@ -124,9 +133,9 @@ class MobileProfileTab extends StatelessWidget {
                         height: 42,
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: AppColors.iceSurface,
+                          color: palette.pageBg,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(color: palette.border),
                         ),
                         alignment: Alignment.center,
                         child: Image.asset(
@@ -136,7 +145,7 @@ class MobileProfileTab extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -145,7 +154,7 @@ class MobileProfileTab extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 16.5,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
+                                color: palette.heading,
                               ),
                             ),
                             Text(
@@ -153,7 +162,7 @@ class MobileProfileTab extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.primaryBlue,
+                                color: palette.accentText,
                               ),
                             ),
                           ],
@@ -162,43 +171,43 @@ class MobileProfileTab extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'Projenin Amacı',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.navy,
+                      color: palette.heading,
                     ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'Çanakkale\'nin tarihî ve kültürel mirasını kuş bakışı etkileşimli harita '
                     'üzerinde görseller, tarihçe metinleri ve adım adım yürüyüş rotalarıyla '
                     'herkes için erişilebilir ve akılda kalıcı biçimde sunmak.',
                     style: TextStyle(
                       fontSize: 13.5,
                       height: 1.5,
-                      color: AppColors.ink,
+                      color: palette.ink,
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'Nasıl Kullanılır?',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.navy,
+                      color: palette.heading,
                     ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     '• Harita sekmesinde uydu ve sokak görünümü arasında geçiş yapabilirsiniz.\n'
                     '• Sembollere dokunarak eski ve güncel fotoğraflarla tarihçeyi açabilirsiniz.\n'
                     '• Duraklar sekmesinden tüm noktaları arayabilir veya konumunuza en yakın yerleri görebilirsiniz.',
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.5,
-                      color: AppColors.mutedInk,
+                      color: palette.mutedInk,
                     ),
                   ),
                 ],
@@ -206,6 +215,156 @@ class MobileProfileTab extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ThemeModeCard extends StatelessWidget {
+  const _ThemeModeCard({required this.themeController});
+
+  final ThemeController themeController;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isDark = themeController.isDark;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: palette.elevatedSurface,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    isDark
+                        ? Icons.dark_mode_rounded
+                        : Icons.light_mode_rounded,
+                    size: 20,
+                    color: isDark ? const Color(0xFFFFCA28) : palette.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Görünüm Modu',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: palette.heading,
+                        ),
+                      ),
+                      Text(
+                        'Karanlık modda sokak haritası da koyu stile geçer.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: palette.mutedInk,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: palette.pageBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: palette.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _ThemeOptionButton(
+                      key: const ValueKey('mobile_profile_theme_light'),
+                      icon: Icons.light_mode_rounded,
+                      label: 'Gündüz',
+                      selected: !isDark,
+                      onTap: () =>
+                          themeController.setThemeMode(ThemeMode.light),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: _ThemeOptionButton(
+                      key: const ValueKey('mobile_profile_theme_dark'),
+                      icon: Icons.dark_mode_rounded,
+                      label: 'Karanlık',
+                      selected: isDark,
+                      onTap: () => themeController.setThemeMode(ThemeMode.dark),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemeOptionButton extends StatelessWidget {
+  const _ThemeOptionButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Material(
+      color: selected ? palette.chipSelectedBg : Colors.transparent,
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: selected ? Colors.white : palette.mutedInk,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : palette.heading,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -222,6 +381,7 @@ class _GuestAccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -229,21 +389,21 @@ class _GuestAccountCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Hesabınız',
               style: TextStyle(
                 fontSize: 16.5,
                 fontWeight: FontWeight.w800,
-                color: AppColors.navy,
+                color: palette.heading,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Giriş yaparak hesap ayarlarınızı yönetebilir ve yetkiniz varsa yönetim paneline erişebilirsiniz.',
               style: TextStyle(
                 fontSize: 13,
                 height: 1.45,
-                color: AppColors.mutedInk,
+                color: palette.mutedInk,
               ),
             ),
             const SizedBox(height: 14),
@@ -292,6 +452,7 @@ class _SignedInAccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Card(
       margin: EdgeInsets.zero,
       child: Column(
@@ -302,7 +463,7 @@ class _SignedInAccountCard extends StatelessWidget {
               children: [
                 CircleAvatar(
                   radius: 24,
-                  backgroundColor: AppColors.primaryBlue,
+                  backgroundColor: palette.primary,
                   child: Text(
                     displayName.isNotEmpty ? displayName[0].toUpperCase() : 'K',
                     style: const TextStyle(
@@ -321,19 +482,19 @@ class _SignedInAccountCard extends StatelessWidget {
                         displayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                       Text(
                         email,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: AppColors.mutedInk,
+                          color: palette.mutedInk,
                         ),
                       ),
                     ],
@@ -345,26 +506,26 @@ class _SignedInAccountCard extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.softSky,
+                    color: palette.elevatedSurface,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     role,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.deepBlue,
+                      color: palette.accentText,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1, color: AppColors.border),
+          Divider(height: 1, color: palette.border),
           ListTile(
-            leading: const Icon(
+            leading: Icon(
               Icons.manage_accounts_rounded,
-              color: AppColors.navy,
+              color: palette.heading,
             ),
             title: const Text(
               'Hesap Bilgileri',
@@ -374,11 +535,11 @@ class _SignedInAccountCard extends StatelessWidget {
             onTap: onOpenAccount,
           ),
           if (isAdminOrMod) ...[
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: palette.border),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.admin_panel_settings_rounded,
-                color: AppColors.primaryBlue,
+                color: palette.primary,
               ),
               title: const Text(
                 'Yönetim Paneli',
@@ -388,16 +549,16 @@ class _SignedInAccountCard extends StatelessWidget {
               onTap: onOpenAdmin,
             ),
           ],
-          const Divider(height: 1, color: AppColors.border),
+          Divider(height: 1, color: palette.border),
           ListTile(
-            leading: const Icon(
+            leading: Icon(
               Icons.logout_rounded,
-              color: AppColors.errorRed,
+              color: palette.errorColor,
             ),
-            title: const Text(
+            title: Text(
               'Çıkış Yap',
               style: TextStyle(
-                color: AppColors.errorRed,
+                color: palette.errorColor,
                 fontWeight: FontWeight.w700,
               ),
             ),

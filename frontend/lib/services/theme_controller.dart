@@ -1,0 +1,70 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Uygulamanın gündüz / karanlık tema tercihini yönetir ve cihazda/tarayıcıda saklar.
+class ThemeController extends ChangeNotifier {
+  ThemeController({
+    ThemeMode initialMode = ThemeMode.light,
+  }) : _themeMode = initialMode;
+
+  static const String _storageKey = 'adim_adim_theme_mode_v1';
+
+  ThemeMode _themeMode;
+
+  ThemeMode get themeMode => _themeMode;
+  bool get isDark => _themeMode == ThemeMode.dark;
+
+  Future<void> loadSavedTheme() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_storageKey);
+      if (saved == 'dark' && _themeMode != ThemeMode.dark) {
+        _themeMode = ThemeMode.dark;
+        notifyListeners();
+      } else if (saved == 'light' && _themeMode != ThemeMode.light) {
+        _themeMode = ThemeMode.light;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Test veya kısıtlı depolama ortamında varsayılan tema korunur.
+    }
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _storageKey,
+        mode == ThemeMode.dark ? 'dark' : 'light',
+      );
+    } catch (_) {
+      // Depolama hatası tema geçişini engellemez.
+    }
+  }
+
+  Future<void> toggleTheme() {
+    return setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark);
+  }
+}
+
+/// Uygulama ağacındaki herhangi bir bileşenin [ThemeController]'a erişmesini sağlar.
+class ThemeScope extends InheritedNotifier<ThemeController> {
+  const ThemeScope({
+    super.key,
+    required ThemeController controller,
+    required super.child,
+  }) : super(notifier: controller);
+
+  static ThemeController? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<ThemeScope>()?.notifier;
+  }
+
+  static ThemeController of(BuildContext context) {
+    final controller = maybeOf(context);
+    assert(controller != null, 'ThemeScope bulunamadı.');
+    return controller!;
+  }
+}

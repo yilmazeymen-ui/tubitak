@@ -61,6 +61,7 @@ class HomeStatsStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isWide = MediaQuery.sizeOf(context).width >= 760;
 
     final items = [
@@ -88,12 +89,14 @@ class HomeStatsStrip extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.white.withValues(alpha: 0.94),
+        color: palette.cardSurface.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.border, width: 1.1),
+        border: Border.all(color: palette.border, width: 1.1),
         boxShadow: [
           BoxShadow(
-            color: AppColors.deepBlue.withValues(alpha: 0.06),
+            color: palette.shadowColor.withValues(
+              alpha: palette.isDark ? 0.30 : 0.06,
+            ),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
@@ -117,7 +120,7 @@ class HomeStatsStrip extends StatelessWidget {
                         thickness: 1,
                         indent: 6,
                         endIndent: 6,
-                        color: AppColors.border,
+                        color: palette.border,
                       ),
                   ],
                 ],
@@ -129,27 +132,27 @@ class HomeStatsStrip extends StatelessWidget {
                   child: Row(
                     children: [
                       Expanded(child: _StatColumn(item: items[0], isWide: false)),
-                      const VerticalDivider(
+                      VerticalDivider(
                         width: 1,
                         thickness: 1,
-                        color: AppColors.border,
+                        color: palette.border,
                       ),
                       Expanded(child: _StatColumn(item: items[1], isWide: false)),
                     ],
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 14),
-                  child: Divider(height: 1, thickness: 1, color: AppColors.border),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Divider(height: 1, thickness: 1, color: palette.border),
                 ),
                 IntrinsicHeight(
                   child: Row(
                     children: [
                       Expanded(child: _StatColumn(item: items[2], isWide: false)),
-                      const VerticalDivider(
+                      VerticalDivider(
                         width: 1,
                         thickness: 1,
-                        color: AppColors.border,
+                        color: palette.border,
                       ),
                       Expanded(child: _StatColumn(item: items[3], isWide: false)),
                     ],
@@ -182,6 +185,7 @@ class _StatColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Column(
@@ -194,7 +198,7 @@ class _StatColumn extends StatelessWidget {
               fontFamily: 'PlayfairDisplay',
               fontSize: isWide ? 44 : 34,
               fontWeight: FontWeight.w500,
-              color: AppColors.navy,
+              color: palette.heading,
               height: 1.05,
               letterSpacing: -0.5,
             ),
@@ -206,7 +210,7 @@ class _StatColumn extends StatelessWidget {
             style: TextStyle(
               fontSize: isWide ? 13 : 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.mutedInk,
+              color: palette.mutedInk,
             ),
           ),
         ],
@@ -255,6 +259,7 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final places = widget.places;
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 760;
@@ -272,13 +277,13 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'TARİHÎ MİRAS VİTRİNİ',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.6,
-                    color: AppColors.primaryBlue,
+                    color: palette.primary,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -288,7 +293,7 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
                     fontFamily: 'PlayfairDisplay',
                     fontSize: isWide ? 30 : 24,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.navy,
+                    color: palette.heading,
                     height: 1.15,
                   ),
                 ),
@@ -297,9 +302,9 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
             OutlinedButton.icon(
               onPressed: widget.onOpenAllOnMap,
               style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.white,
-                foregroundColor: AppColors.deepBlue,
-                side: const BorderSide(color: AppColors.border, width: 1.3),
+                backgroundColor: palette.cardSurface,
+                foregroundColor: palette.accentText,
+                side: BorderSide(color: palette.border, width: 1.3),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 10,
@@ -309,10 +314,10 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              icon: const AppVectorIcon(
+              icon: AppVectorIcon(
                 type: AppVectorIconType.foldedMap,
                 size: 17,
-                color: AppColors.deepBlue,
+                color: palette.accentText,
               ),
               label: const Text('Tümünü Haritada Gör'),
             ),
@@ -324,22 +329,22 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
           Container(
             padding: const EdgeInsets.symmetric(vertical: 36),
             decoration: BoxDecoration(
-              color: AppColors.white,
+              color: palette.cardSurface,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: palette.border),
             ),
-            child: const Column(
+            child: Column(
               children: [
                 CircularProgressIndicator(
                   strokeWidth: 2.6,
-                  color: AppColors.primaryBlue,
+                  color: palette.primary,
                 ),
-                SizedBox(height: 12),
+                const SizedBox(height: 12),
                 Text(
                   'Tarihî yerler yükleniyor...',
                   style: TextStyle(
                     fontSize: 13.5,
-                    color: AppColors.mutedInk,
+                    color: palette.mutedInk,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -350,24 +355,24 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: AppColors.white,
+              color: palette.cardSurface,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: palette.border),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.cloud_off_rounded,
-                  color: AppColors.errorRed,
+                  color: palette.errorColor,
                   size: 26,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     widget.errorMessage!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
-                      color: AppColors.mutedInk,
+                      color: palette.mutedInk,
                     ),
                   ),
                 ),
@@ -496,8 +501,8 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
                                     height: 7,
                                     decoration: BoxDecoration(
                                       color: active
-                                          ? AppColors.primaryBlue
-                                          : AppColors.border,
+                                          ? palette.primary
+                                          : palette.border,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                   ),
@@ -509,10 +514,10 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
                         const SizedBox(width: 12),
                         Text(
                           rangeLabel,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ),
                       ],
@@ -552,6 +557,7 @@ class _ShowcaseNavArrowButtonState extends State<_ShowcaseNavArrowButton> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final size = widget.compact ? 36.0 : 44.0;
     final activeHover = widget.enabled && _isHovered;
 
@@ -569,26 +575,26 @@ class _ShowcaseNavArrowButtonState extends State<_ShowcaseNavArrowButton> {
           height: size,
           decoration: BoxDecoration(
             color: !widget.enabled
-                ? AppColors.white.withValues(alpha: 0.65)
+                ? palette.cardSurface.withValues(alpha: 0.65)
                 : activeHover
-                    ? AppColors.primaryBlue
-                    : AppColors.white,
+                    ? palette.primary
+                    : palette.cardSurface,
             shape: BoxShape.circle,
             border: Border.all(
               color: !widget.enabled
-                  ? AppColors.border.withValues(alpha: 0.7)
+                  ? palette.border.withValues(alpha: 0.7)
                   : activeHover
-                      ? AppColors.primaryBlue
-                      : AppColors.border,
+                      ? palette.primary
+                      : palette.border,
               width: 1.3,
             ),
             boxShadow: widget.enabled
                 ? [
                     BoxShadow(
                       color: (activeHover
-                              ? AppColors.primaryBlue
-                              : AppColors.deepBlue)
-                          .withValues(alpha: activeHover ? 0.28 : 0.09),
+                              ? palette.primary
+                              : palette.shadowColor)
+                          .withValues(alpha: activeHover ? 0.28 : 0.12),
                       blurRadius: activeHover ? 14 : 10,
                       offset: const Offset(0, 4),
                     ),
@@ -606,10 +612,10 @@ class _ShowcaseNavArrowButtonState extends State<_ShowcaseNavArrowButton> {
                   widget.icon,
                   size: widget.compact ? 22 : 26,
                   color: !widget.enabled
-                      ? AppColors.mutedInk.withValues(alpha: 0.35)
+                      ? palette.mutedInk.withValues(alpha: 0.35)
                       : activeHover
                           ? Colors.white
-                          : AppColors.navy,
+                          : palette.heading,
                 ),
               ),
             ),
@@ -638,8 +644,10 @@ class _ShowcasePlaceCardState extends State<_ShowcasePlaceCard> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final place = widget.place;
     final accent = place.category.color;
+    final readableAccent = palette.readableAccent(accent);
     final primaryPhoto = place.photos.isNotEmpty ? place.photos.first : null;
 
     return MouseRegion(
@@ -653,18 +661,20 @@ class _ShowcasePlaceCardState extends State<_ShowcasePlaceCard> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: palette.cardSurface,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: _isHovered
-                  ? AppColors.primaryBlue.withValues(alpha: 0.75)
-                  : AppColors.border,
+                  ? palette.primary.withValues(alpha: 0.75)
+                  : palette.border,
               width: _isHovered ? 1.5 : 1.1,
             ),
             boxShadow: [
               BoxShadow(
-                color: AppColors.deepBlue.withValues(
-                  alpha: _isHovered ? 0.14 : 0.06,
+                color: palette.shadowColor.withValues(
+                  alpha: _isHovered
+                      ? (palette.isDark ? 0.42 : 0.14)
+                      : (palette.isDark ? 0.28 : 0.06),
                 ),
                 blurRadius: _isHovered ? 22 : 12,
                 offset: Offset(0, _isHovered ? 8 : 4),
@@ -724,13 +734,13 @@ class _ShowcasePlaceCardState extends State<_ShowcasePlaceCard> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.92),
+                                color: palette.cardSurface.withValues(alpha: 0.92),
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(
                                 place.yearLabel,
-                                style: const TextStyle(
-                                  color: AppColors.navy,
+                                style: TextStyle(
+                                  color: palette.heading,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -753,7 +763,7 @@ class _ShowcasePlaceCardState extends State<_ShowcasePlaceCard> {
                               width: 8,
                               height: 8,
                               decoration: BoxDecoration(
-                                color: accent,
+                                color: readableAccent,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -766,7 +776,7 @@ class _ShowcasePlaceCardState extends State<_ShowcasePlaceCard> {
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
-                                  color: accent,
+                                  color: readableAccent,
                                 ),
                               ),
                             ),
@@ -777,10 +787,10 @@ class _ShowcasePlaceCardState extends State<_ShowcasePlaceCard> {
                           place.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16.5,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.navy,
+                            color: palette.heading,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -788,10 +798,10 @@ class _ShowcasePlaceCardState extends State<_ShowcasePlaceCard> {
                           place.summary,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.8,
                             height: 1.48,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -803,8 +813,8 @@ class _ShowcasePlaceCardState extends State<_ShowcasePlaceCard> {
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
                                 color: _isHovered
-                                    ? AppColors.primaryBlue
-                                    : AppColors.deepBlue,
+                                    ? palette.primary
+                                    : palette.accentText,
                               ),
                             ),
                             const SizedBox(width: 4),
@@ -812,8 +822,8 @@ class _ShowcasePlaceCardState extends State<_ShowcasePlaceCard> {
                               Icons.arrow_forward_rounded,
                               size: 15,
                               color: _isHovered
-                                  ? AppColors.primaryBlue
-                                  : AppColors.deepBlue,
+                                  ? palette.primary
+                                  : palette.accentText,
                             ),
                           ],
                         ),
