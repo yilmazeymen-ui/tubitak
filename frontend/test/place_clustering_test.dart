@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/models/historical_place.dart';
 import 'package:frontend/screens/mobile/mobile_map_tab.dart';
+import 'package:frontend/screens/mobile/mobile_place_bottom_sheet.dart';
 import 'package:frontend/utils/place_clustering.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -202,6 +203,145 @@ void main() {
       expect(
         identical(tester.element(searchFieldFinder).widget, initialSearchWidget),
         isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'MobileMapTab detay sheet yüksekliği kısa ve uzun telefon ekranlarında tutarlı piksel boyutu korur',
+    (WidgetTester tester) async {
+      final places = [
+        _makePlace(0, 40.1520, 26.4054),
+        _makePlace(1, 40.1489, 26.4015),
+      ];
+
+      Future<double> measureInitialHeight(double height) async {
+        tester.view.physicalSize = Size(390, height);
+        tester.view.devicePixelRatio = 1.0;
+
+        final mapKey = GlobalKey<MobileMapTabState>();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MobileMapTab(
+              key: mapKey,
+              places: places,
+              isLoading: false,
+              errorMessage: null,
+              onRetry: () {},
+              enableNetworkTiles: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        mapKey.currentState!.focusPlace(places.first);
+        await tester.pumpAndSettle();
+
+        final sheetState = tester.state<MobilePlaceBottomSheetState>(
+          find.byType(MobilePlaceBottomSheet),
+        );
+        return sheetState.currentHeight;
+      }
+
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final shortInitial = await measureInitialHeight(560);
+      final tallInitial = await measureInitialHeight(780);
+
+      expect(shortInitial, closeTo(300.0, 2.0));
+      expect(tallInitial, closeTo(300.0, 2.0));
+    },
+  );
+
+  testWidgets(
+    'MobilePlaceBottomSheet tek parmakla 105px sınırını kopmadan geçer ve 3 bölge kuralına uyar',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final places = [
+        _makePlace(0, 40.1520, 26.4054),
+        _makePlace(1, 40.1489, 26.4015),
+      ];
+
+      final mapKey = GlobalKey<MobileMapTabState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MobileMapTab(
+            key: mapKey,
+            places: places,
+            isLoading: false,
+            errorMessage: null,
+            onRetry: () {},
+            enableNetworkTiles: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      mapKey.currentState!.focusPlace(places.first);
+      await tester.pumpAndSettle();
+
+      final sheetFinder = find.byType(MobilePlaceBottomSheet);
+      final handleFinder =
+          find.byKey(const ValueKey('mobile_sheet_drag_handle'));
+      expect(sheetFinder, findsOneWidget);
+      expect(find.byKey(const ValueKey('mobile_map_layer_toggle')), findsNothing);
+
+      final sheetState = tester.state<MobilePlaceBottomSheetState>(sheetFinder);
+      expect(sheetState.currentHeight, closeTo(300.0, 2.0));
+
+      // 1) Ortadan (~300px) 200px'e indirip bırak → arada kalmaz, en alt durak (156px) snap'lenir
+      await tester.drag(handleFinder, const Offset(0, 100));
+      await tester.pumpAndSettle();
+      expect(sheetFinder, findsOneWidget);
+      expect(sheetState.currentHeight, closeTo(156.0, 2.0));
+
+      // 2) En alt duraktan (156px) 130px'e indirip kapatmadan bırak → yine 156px'e snap'lenir
+      await tester.drag(handleFinder, const Offset(0, 26));
+      await tester.pumpAndSettle();
+      expect(sheetFinder, findsOneWidget);
+      expect(sheetState.currentHeight, closeTo(156.0, 2.0));
+
+      // 3) Tek parmakla kesintisiz sürükleme: 156px -> 80px (105px sınırını geç!)
+      //    -> parmağı kaldırmadan 260px'e çıkar → jest kopmamalı, bırakınca orta durak (300px) snap'lenmeli
+      final startPos = tester.getCenter(handleFinder);
+      final gesture = await tester.startGesture(startPos);
+      await gesture.moveBy(const Offset(0, 38)); // ~118px
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 38)); // ~80px (105px altı!)
+      await tester.pump();
+      expect(sheetState.currentHeight, lessThan(100.0));
+
+      await gesture.moveBy(const Offset(0, -180)); // ~260px
+      await tester.pump();
+      expect(sheetState.currentHeight, greaterThan(230.0));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(sheetFinder, findsOneWidget);
+      expect(sheetState.currentHeight, closeTo(300.0, 2.0));
+
+      // 3b) Ortadan (300px) 80px yukarı çekince en üste (%92),
+      //     en üstten sadece 80px aşağı çekince doğrudan ortaya (300px) inmeli
+      await tester.drag(handleFinder, const Offset(0, -80));
+      await tester.pumpAndSettle();
+      expect(sheetState.currentHeight, closeTo(844 * 0.92, 2.0));
+
+      await tester.drag(handleFinder, const Offset(0, 80));
+      await tester.pumpAndSettle();
+      expect(sheetState.currentHeight, closeTo(300.0, 2.0));
+
+      // 4) Eşik altına (< 114px) çekip bırak → kapanmalı ve seçim kalkmalı
+      await tester.drag(handleFinder, const Offset(0, 220));
+      await tester.pumpAndSettle();
+
+      expect(sheetFinder, findsNothing);
+      expect(
+        find.byKey(const ValueKey('mobile_map_layer_toggle')),
+        findsOneWidget,
       );
     },
   );

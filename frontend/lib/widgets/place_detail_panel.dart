@@ -20,7 +20,9 @@ class PlaceDetailPanel extends StatefulWidget {
     this.displayStopNumber,
     this.onDeleteCustomPlace,
     this.scrollController,
+    this.scrollPhysics,
     this.isBottomSheet = false,
+    this.showDragHandle = true,
   });
 
   final HistoricalPlace place;
@@ -33,7 +35,9 @@ class PlaceDetailPanel extends StatefulWidget {
   final int? displayStopNumber;
   final VoidCallback? onDeleteCustomPlace;
   final ScrollController? scrollController;
+  final ScrollPhysics? scrollPhysics;
   final bool isBottomSheet;
+  final bool showDragHandle;
 
   @override
   State<PlaceDetailPanel> createState() => _PlaceDetailPanelState();
@@ -130,23 +134,26 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          if (widget.isBottomSheet)
-            Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 4),
-              child: Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
           Expanded(
             child: ListView(
               controller: widget.scrollController,
+              physics: widget.scrollPhysics,
               padding: EdgeInsets.zero,
               children: [
+                if (widget.isBottomSheet && widget.showDragHandle)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 10, bottom: 6),
+                      child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  ),
                 // 1. Çoklu fotoğraf galerisi (Eski / Yeni dönem filtreli)
                 _buildPhotoCarousel(
                   context,

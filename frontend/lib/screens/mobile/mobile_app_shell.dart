@@ -211,50 +211,66 @@ class _MobileAppShellState extends State<MobileAppShell> {
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: AppColors.border)),
+          color: AppColors.navy,
+          border: Border(top: BorderSide(color: AppColors.deepSea)),
         ),
-        child: NavigationBar(
-          key: const ValueKey('mobile_bottom_nav'),
-          selectedIndex: _selectedIndex,
-          backgroundColor: AppColors.white,
-          surfaceTintColor: Colors.transparent,
-          indicatorColor: AppColors.softSky,
-          height: 66,
-          onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.explore_outlined),
-              selectedIcon: Icon(
-                Icons.explore_rounded,
-                color: AppColors.primaryBlue,
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            backgroundColor: AppColors.navy,
+            surfaceTintColor: Colors.transparent,
+            indicatorColor: Colors.white.withValues(alpha: 0.14),
+            iconTheme: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return const IconThemeData(color: AppColors.skyBlue);
+              }
+              return IconThemeData(
+                color: AppColors.softSky.withValues(alpha: 0.78),
+              );
+            }),
+            labelTextStyle: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.white,
+                );
+              }
+              return TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: AppColors.softSky.withValues(alpha: 0.78),
+              );
+            }),
+          ),
+          child: NavigationBar(
+            key: const ValueKey('mobile_bottom_nav'),
+            selectedIndex: _selectedIndex,
+            height: 66,
+            onDestinationSelected: (idx) =>
+                setState(() => _selectedIndex = idx),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.explore_outlined),
+                selectedIcon: Icon(Icons.explore_rounded),
+                label: 'Keşfet',
               ),
-              label: 'Keşfet',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.map_outlined),
-              selectedIcon: Icon(
-                Icons.map_rounded,
-                color: AppColors.primaryBlue,
+              NavigationDestination(
+                icon: Icon(Icons.map_outlined),
+                selectedIcon: Icon(Icons.map_rounded),
+                label: 'Harita',
               ),
-              label: 'Harita',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.location_city_outlined),
-              selectedIcon: Icon(
-                Icons.location_city_rounded,
-                color: AppColors.primaryBlue,
+              NavigationDestination(
+                icon: Icon(Icons.location_city_outlined),
+                selectedIcon: Icon(Icons.location_city_rounded),
+                label: 'Duraklar',
               ),
-              label: 'Duraklar',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(
-                Icons.person_rounded,
-                color: AppColors.primaryBlue,
+              NavigationDestination(
+                icon: Icon(Icons.person_outline_rounded),
+                selectedIcon: Icon(Icons.person_rounded),
+                label: 'Profil',
               ),
-              label: 'Profil',
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

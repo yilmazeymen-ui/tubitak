@@ -15,6 +15,7 @@ import '../../widgets/place_cluster_marker.dart';
 import '../../widgets/place_detail_panel.dart';
 import '../../widgets/place_marker.dart';
 import '../../widgets/place_symbol.dart';
+import 'mobile_place_bottom_sheet.dart';
 
 /// Telefon ekranları için tam ekran, sadeleştirilmiş ve tek elle kullanılabilir Harita sekmesi.
 class MobileMapTab extends StatefulWidget {
@@ -891,14 +892,18 @@ class MobileMapTabState extends State<MobileMapTab>
               ),
             ),
 
-          // 4. Seçili durak için alttan sürüklenebilir detay sheet'i
+          // 4. Seçili durak için takılmasız, serbest sürüklenebilir detay sheet'i
           if (selected != null)
-            DraggableScrollableSheet(
+            MobilePlaceBottomSheet(
               key: ValueKey('mobile_sheet_${selected.id}'),
-              initialChildSize: 0.42,
-              minChildSize: 0.24,
-              maxChildSize: 0.92,
-              builder: (context, scrollController) {
+              onDismiss: () {
+                if (_selectedPlace == null) return;
+                setState(() {
+                  _selectedPlace = null;
+                  _markerCache.clear();
+                });
+              },
+              builder: (context, scrollController, scrollPhysics) {
                 return PlaceDetailPanel(
                   place: selected,
                   displayStopNumber:
@@ -906,7 +911,9 @@ class MobileMapTabState extends State<MobileMapTab>
                   currentIndex: effectiveIndex,
                   totalCount: navList.length,
                   scrollController: scrollController,
+                  scrollPhysics: scrollPhysics,
                   isBottomSheet: true,
+                  showDragHandle: false,
                   onClose: () => setState(() {
                     _selectedPlace = null;
                     _markerCache.clear();
@@ -914,10 +921,10 @@ class MobileMapTabState extends State<MobileMapTab>
                   onPrevious: () => _stepToAdjacentPlace(-1),
                   onNext: () => _stepToAdjacentPlace(1),
                   onFocusMap: () => _animatedMapMove(selected.coordinates, 17.2),
-                  onDeleteCustomPlace:
-                      selected.isLocalCustom && widget.onDeleteCustomPlace != null
-                          ? () => widget.onDeleteCustomPlace!(selected)
-                          : null,
+                  onDeleteCustomPlace: selected.isLocalCustom &&
+                          widget.onDeleteCustomPlace != null
+                      ? () => widget.onDeleteCustomPlace!(selected)
+                      : null,
                 );
               },
             ),
