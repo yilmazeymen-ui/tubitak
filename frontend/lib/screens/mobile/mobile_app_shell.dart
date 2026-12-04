@@ -270,8 +270,8 @@ class _MobileAppShellState extends State<MobileAppShell> {
                 label: 'Duraklar',
               ),
               NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded),
-                selectedIcon: Icon(Icons.person_rounded),
+                icon: Icon(Icons.person_outline),
+                selectedIcon: Icon(Icons.person),
                 label: 'Profil',
               ),
             ],

@@ -149,7 +149,7 @@ class MobileDiscoverTab extends StatelessWidget {
                                         ),
                                       )
                                     : const Icon(
-                                        Icons.person_outline_rounded,
+                                        Icons.person_outline,
                                         size: 19,
                                         color: AppColors.navy,
                                       ),

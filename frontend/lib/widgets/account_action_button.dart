@@ -329,7 +329,7 @@ class _GuestCompactButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.person_outline_rounded,
+                  Icons.person_outline,
                   size: 18,
                   color:
                       onDarkSurface ? AppColors.skyBlue : AppColors.primaryBlue,
