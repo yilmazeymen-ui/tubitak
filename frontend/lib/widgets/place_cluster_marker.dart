@@ -53,6 +53,7 @@ class _PlaceClusterMarkerWidgetState extends State<PlaceClusterMarkerWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final reps = widget.cluster.representativePlaces(maxIcons: 3);
     final count = widget.cluster.places.length;
     final active = _isHovered || widget.containsSelected;
@@ -84,18 +85,24 @@ class _PlaceClusterMarkerWidgetState extends State<PlaceClusterMarkerWidget> {
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(5, 5, 8, 5),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.96),
+                    color: palette.cardSurface.withValues(alpha: 0.96),
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
                       color: active
-                          ? AppColors.primaryBlue
-                          : AppColors.navy.withValues(alpha: 0.22),
+                          ? palette.primary
+                          : palette.isDark
+                              ? palette.border
+                              : AppColors.navy.withValues(alpha: 0.22),
                       width: active ? 2.0 : 1.4,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: (active ? AppColors.primaryBlue : Colors.black)
-                            .withValues(alpha: active ? 0.34 : 0.28),
+                        color: (active ? palette.primary : Colors.black)
+                            .withValues(
+                              alpha: active
+                                  ? 0.34
+                                  : (palette.isDark ? 0.45 : 0.28),
+                            ),
                         blurRadius: active ? 14 : 9,
                         offset: const Offset(0, 4),
                       ),
@@ -122,7 +129,7 @@ class _PlaceClusterMarkerWidgetState extends State<PlaceClusterMarkerWidget> {
                                     color: reps[i].category.color,
                                     shape: BoxShape.circle,
                                     border: Border.all(
-                                      color: Colors.white,
+                                      color: palette.cardSurface,
                                       width: 2.2,
                                     ),
                                   ),
@@ -146,8 +153,14 @@ class _PlaceClusterMarkerWidgetState extends State<PlaceClusterMarkerWidget> {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color:
-                              active ? AppColors.primaryBlue : AppColors.navy,
+                          color: active
+                              ? palette.primary
+                              : palette.isDark
+                                  ? palette.elevatedSurface
+                                  : AppColors.navy,
+                          border: palette.isDark && !active
+                              ? Border.all(color: palette.border, width: 1)
+                              : null,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
