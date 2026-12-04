@@ -8,6 +8,7 @@ import '../services/auth_controller.dart';
 import '../services/local_places_storage.dart';
 import '../services/location_service.dart';
 import '../services/places_api_service.dart';
+import '../services/theme_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/account_action_button.dart';
 import '../widgets/home_stats_and_showcase.dart';
@@ -184,134 +185,138 @@ class _MainMenuScreenState extends State<MainMenuScreen>
   void _openAboutDialog(BuildContext context) {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: AppColors.border),
-        ),
-        title: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.skyBlue, AppColors.primaryBlue],
-                ),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: const PlaceSymbol(
-                type: PlaceSymbolType.trojanHorse,
-                size: 24,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Adım Adım Çanakkale',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.navy,
-                    ),
-                  ),
-                  Text(
-                    'TÜBİTAK 2204 • Tarih ve Sosyal Kültür',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primaryBlue,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        content: const SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+      builder: (dialogContext) {
+        final palette = dialogContext.palette;
+        return AlertDialog(
+          backgroundColor: palette.cardSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: palette.border),
+          ),
+          title: Row(
             children: [
-              Text(
-                'Projenin Amacı',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppColors.skyBlue, AppColors.primaryBlue],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
+                child: const PlaceSymbol(
+                  type: PlaceSymbolType.trojanHorse,
+                  size: 24,
+                  color: Colors.white,
                 ),
               ),
-              SizedBox(height: 6),
-              Text(
-                'Çanakkale\'nin tarihî ve kültürel mirasını kuş bakışı etkileşimli harita '
-                'üzerinde görseller, tarihçe metinleri ve adım adım yürüyüş rotalarıyla '
-                'herkes için erişilebilir ve akılda kalıcı biçimde sunmak.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.55,
-                  color: AppColors.ink,
-                ),
-              ),
-              SizedBox(height: 14),
-              Text(
-                'Nasıl Kullanılır?',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
-                ),
-              ),
-              SizedBox(height: 6),
-              Text(
-                '• Haritada kuş bakışı (uydu) veya sokak görünümü arasında geçiş yapabilirsiniz.\n'
-                '• Her tarihî yapının kendine özgü sembolüne tıklayarak fotoğraf galerisi ve tarihçesini açabilirsiniz.\n'
-                '• Kategori filtreleri ve "Önceki / Sonraki Durak" butonlarıyla Çanakkale\'yi adım adım gezebilirsiniz.',
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.55,
-                  color: AppColors.mutedInk,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Adım Adım Çanakkale',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: palette.heading,
+                      ),
+                    ),
+                    Text(
+                      'TÜBİTAK 2204 • Tarih ve Sosyal Kültür',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: palette.accentText,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Kapat'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Projenin Amacı',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: palette.heading,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Çanakkale\'nin tarihî ve kültürel mirasını kuş bakışı etkileşimli harita '
+                  'üzerinde görseller, tarihçe metinleri ve adım adım yürüyüş rotalarıyla '
+                  'herkes için erişilebilir ve akılda kalıcı biçimde sunmak.',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.55,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Nasıl Kullanılır?',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: palette.heading,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '• Haritada kuş bakışı (uydu) veya sokak görünümü arasında geçiş yapabilirsiniz.\n'
+                  '• Her tarihî yapının kendine özgü sembolüne tıklayarak fotoğraf galerisi ve tarihçesini açabilirsiniz.\n'
+                  '• Kategori filtreleri ve "Önceki / Sonraki Durak" butonlarıyla Çanakkale\'yi adım adım gezebilirsiniz.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.55,
+                    color: palette.mutedInk,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Kapat'),
+            ),
+          ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 760;
 
     return Scaffold(
-      backgroundColor: AppColors.white,
+      backgroundColor: palette.scaffoldBg,
       body: Stack(
         children: [
-          // Ferah flutter.dev tarzı beyaz -> açık gök mavisi arka plan
+          // Ferah flutter.dev tarzı gündüz / karanlık arka plan gradyanı
           Positioned.fill(
             child: DecoratedBox(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  stops: [0.0, 0.48, 1.0],
+                  stops: const [0.0, 0.48, 1.0],
                   colors: [
-                    AppColors.white,
-                    AppColors.iceSurface,
-                    AppColors.softSky,
+                    palette.menuBgTop,
+                    palette.menuBgMid,
+                    palette.menuBgBottom,
                   ],
                 ),
               ),
@@ -330,7 +335,9 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      AppColors.skyBlue.withValues(alpha: 0.22),
+                      AppColors.skyBlue.withValues(
+                        alpha: palette.isDark ? 0.14 : 0.22,
+                      ),
                       AppColors.skyBlue.withValues(alpha: 0.0),
                     ],
                   ),
@@ -349,7 +356,9 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      AppColors.primaryBlue.withValues(alpha: 0.16),
+                      AppColors.primaryBlue.withValues(
+                        alpha: palette.isDark ? 0.14 : 0.16,
+                      ),
                       AppColors.primaryBlue.withValues(alpha: 0.0),
                     ],
                   ),
@@ -637,6 +646,8 @@ class _TopNavbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final themeController = ThemeScope.maybeOf(context);
     final graphicHeight = isWide ? 70.0 : 50.0;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final showExpandedAuth = screenWidth >= 960;
@@ -682,6 +693,61 @@ class _TopNavbar extends StatelessWidget {
       ),
     );
 
+    final themeToggleButton = themeController == null
+        ? null
+        : Tooltip(
+            message: palette.isDark
+                ? 'Gündüz Moduna Geç'
+                : 'Karanlık Moda Geç',
+            child: Material(
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(999),
+              child: InkWell(
+                key: const ValueKey('desktop_theme_toggle'),
+                borderRadius: BorderRadius.circular(999),
+                hoverColor: Colors.white.withValues(alpha: 0.14),
+                onTap: themeController.toggleTheme,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isWide ? 11 : 9,
+                    vertical: isWide ? 7 : 6,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.18),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        palette.isDark
+                            ? Icons.light_mode_rounded
+                            : Icons.dark_mode_rounded,
+                        size: isWide ? 16 : 15,
+                        color: palette.isDark
+                            ? const Color(0xFFFFCA28)
+                            : AppColors.skyBlue,
+                      ),
+                      if (showExpandedAuth) ...[
+                        const SizedBox(width: 5),
+                        Text(
+                          palette.isDark ? 'Gündüz' : 'Karanlık',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.softSky,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
     final centeredBrand = Semantics(
       label: 'Adım Adım Çanakkale',
       child: Image.asset(
@@ -704,10 +770,10 @@ class _TopNavbar extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        color: AppColors.navy,
+      decoration: BoxDecoration(
+        color: palette.navBarBg,
         border: Border(
-          bottom: BorderSide(color: AppColors.deepSea, width: 1),
+          bottom: BorderSide(color: palette.navBarBorder, width: 1),
         ),
       ),
       child: SafeArea(
@@ -723,7 +789,16 @@ class _TopNavbar extends StatelessWidget {
                   children: [
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: aboutButton,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          aboutButton,
+                          if (themeToggleButton != null) ...[
+                            const SizedBox(width: 8),
+                            themeToggleButton,
+                          ],
+                        ],
+                      ),
                     ),
                     centeredBrand,
                     if (authController != null)
@@ -743,6 +818,10 @@ class _TopNavbar extends StatelessWidget {
                     Row(
                       children: [
                         aboutButton,
+                        if (themeToggleButton != null) ...[
+                          const SizedBox(width: 8),
+                          themeToggleButton,
+                        ],
                         const Spacer(),
                         if (authController != null)
                           AccountActionButton(
@@ -809,6 +888,7 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isWide = widget.isWide;
 
     return MouseRegion(
@@ -825,25 +905,27 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
               Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: AppColors.white,
+                  color: palette.cardSurface,
                   borderRadius: BorderRadius.circular(28),
                   border: Border.all(
                     color: Color.lerp(
-                          AppColors.border,
-                          AppColors.primaryBlue.withValues(alpha: 0.72),
+                          palette.border,
+                          palette.primary.withValues(alpha: 0.72),
                           t,
                         ) ??
-                        AppColors.border,
+                        palette.border,
                     width: 1.2 + (0.6 * t),
                   ),
                   boxShadow: [
                     BoxShadow(
                       color: Color.lerp(
-                            AppColors.deepBlue.withValues(alpha: 0.08),
-                            AppColors.primaryBlue.withValues(alpha: 0.22),
+                            palette.shadowColor.withValues(
+                              alpha: palette.isDark ? 0.36 : 0.08,
+                            ),
+                            palette.primary.withValues(alpha: 0.24),
                             t,
                           ) ??
-                          AppColors.deepBlue.withValues(alpha: 0.08),
+                          palette.shadowColor.withValues(alpha: 0.08),
                       blurRadius: 24 + (14 * t),
                       spreadRadius: 1.5 * t,
                       offset: const Offset(0, 10),
@@ -915,17 +997,17 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.softSky,
+                    color: palette.elevatedSurface,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: AppColors.primaryBlue.withValues(alpha: 0.25),
+                      color: palette.primary.withValues(alpha: 0.28),
                     ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'TÜBİTAK 2204 · TARİH VE SOSYAL KÜLTÜR PROJESİ',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: AppColors.deepBlue,
+                      color: palette.accentText,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.5,
@@ -939,7 +1021,7 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
                   TextSpan(
                     style: TextStyle(
                       fontFamily: 'PlayfairDisplay',
-                      color: AppColors.navy,
+                      color: palette.heading,
                       fontSize: isWide ? 46 : 31,
                       fontWeight: FontWeight.w500,
                       height: 1.15,
@@ -954,7 +1036,9 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
                           fontFamily: 'PlayfairDisplay',
                           fontStyle: FontStyle.italic,
                           fontWeight: FontWeight.w500,
-                          color: AppColors.primaryBlue,
+                          color: palette.isDark
+                              ? palette.skyAccent
+                              : AppColors.primaryBlue,
                           fontSize: isWide ? 47 : 32,
                         ),
                       ),
@@ -972,7 +1056,7 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
                     'metinleri ve etkileşimli harita ile adım adım geleceğe taşıyoruz.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: AppColors.mutedInk,
+                      color: palette.mutedInk,
                       fontSize: isWide ? 15.5 : 13.5,
                       height: 1.65,
                     ),
@@ -990,15 +1074,17 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: AppColors.iceSurface,
+                        color: palette.elevatedSurface,
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: palette.border),
                       ),
                       alignment: Alignment.center,
                       child: PlaceSymbol(
                         type: symbol,
                         size: 20,
-                        color: AppColors.primaryBlue,
+                        color: palette.isDark
+                            ? palette.skyAccent
+                            : AppColors.primaryBlue,
                       ),
                     );
                   }).toList(),
@@ -1019,7 +1105,7 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
                       child: FilledButton.icon(
                         onPressed: widget.onStartExploring,
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primaryBlue,
+                          backgroundColor: palette.primary,
                           foregroundColor: AppColors.white,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 26,
@@ -1043,8 +1129,13 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
                         key: const ValueKey('menu_explore_nearby_button'),
                         onPressed: widget.onExploreNearby,
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.navy,
+                          backgroundColor: palette.isDark
+                              ? palette.elevatedSurface
+                              : AppColors.navy,
                           foregroundColor: AppColors.white,
+                          side: palette.isDark
+                              ? BorderSide(color: palette.border)
+                              : null,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 24,
                             vertical: 16,
@@ -1066,10 +1157,10 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
                       child: OutlinedButton.icon(
                         onPressed: widget.onOpenDirectory,
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.deepBlue,
-                          backgroundColor: AppColors.white,
-                          side: const BorderSide(
-                            color: AppColors.primaryBlue,
+                          foregroundColor: palette.accentText,
+                          backgroundColor: palette.cardSurface,
+                          side: BorderSide(
+                            color: palette.primary,
                             width: 1.5,
                           ),
                           padding: const EdgeInsets.symmetric(
@@ -1277,6 +1368,8 @@ class _MenuActionCardState extends State<_MenuActionCard> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final readableAccent = palette.readableAccent(widget.accentColor);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _isHovered = true),
@@ -1286,20 +1379,22 @@ class _MenuActionCardState extends State<_MenuActionCard> {
         curve: Curves.easeOutCubic,
         transform: Matrix4.translationValues(0, _isHovered ? -4.0 : 0.0, 0),
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: palette.cardSurface,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
             color: _isHovered || widget.isPrimary
-                ? widget.accentColor.withValues(
+                ? readableAccent.withValues(
                     alpha: _isHovered ? 0.9 : 0.45,
                   )
-                : AppColors.border,
+                : palette.border,
             width: _isHovered || widget.isPrimary ? 1.6 : 1.1,
           ),
           boxShadow: [
             BoxShadow(
-              color: AppColors.deepBlue.withValues(
-                alpha: _isHovered ? 0.16 : 0.07,
+              color: palette.shadowColor.withValues(
+                alpha: _isHovered
+                    ? (palette.isDark ? 0.42 : 0.16)
+                    : (palette.isDark ? 0.28 : 0.07),
               ),
               blurRadius: _isHovered ? 24 : 12,
               offset: Offset(0, _isHovered ? 10 : 4),
@@ -1330,7 +1425,7 @@ class _MenuActionCardState extends State<_MenuActionCard> {
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
                               color: widget.accentColor.withValues(
-                                alpha: _isHovered ? 0.16 : 0.09,
+                                alpha: _isHovered ? 0.22 : 0.14,
                               ),
                               borderRadius: BorderRadius.circular(18),
                             ),
@@ -1375,18 +1470,18 @@ class _MenuActionCardState extends State<_MenuActionCard> {
                               width: 22,
                               height: 22,
                               decoration: BoxDecoration(
-                                color: AppColors.white,
+                                color: palette.cardSurface,
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: widget.accentColor.withValues(
-                                    alpha: 0.25,
+                                  color: readableAccent.withValues(
+                                    alpha: 0.35,
                                   ),
                                   width: 1.2,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(
-                                      alpha: 0.10,
+                                      alpha: 0.14,
                                     ),
                                     blurRadius: 4,
                                     offset: const Offset(0, 1),
@@ -1397,7 +1492,7 @@ class _MenuActionCardState extends State<_MenuActionCard> {
                               child: AppVectorIcon(
                                 type: widget.secondaryIcon,
                                 size: 12.5,
-                                color: widget.accentColor,
+                                color: readableAccent,
                               ),
                             ),
                           ),
@@ -1410,13 +1505,13 @@ class _MenuActionCardState extends State<_MenuActionCard> {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.softSky,
+                            color: palette.elevatedSurface,
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
                             widget.badgeText,
                             style: TextStyle(
-                              color: widget.accentColor,
+                              color: readableAccent,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                             ),
@@ -1427,19 +1522,19 @@ class _MenuActionCardState extends State<_MenuActionCard> {
                     const SizedBox(height: 16),
                     Text(
                       widget.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: palette.heading,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       widget.description,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         height: 1.5,
-                        color: AppColors.mutedInk,
+                        color: palette.mutedInk,
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -1451,7 +1546,7 @@ class _MenuActionCardState extends State<_MenuActionCard> {
                       decoration: BoxDecoration(
                         color: _isHovered
                             ? widget.accentColor
-                            : AppColors.softSky,
+                            : palette.elevatedSurface,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Row(
@@ -1464,7 +1559,7 @@ class _MenuActionCardState extends State<_MenuActionCard> {
                               fontWeight: FontWeight.w800,
                               color: _isHovered
                                   ? AppColors.white
-                                  : widget.accentColor,
+                                  : readableAccent,
                             ),
                           ),
                           const SizedBox(width: 5),
@@ -1473,7 +1568,7 @@ class _MenuActionCardState extends State<_MenuActionCard> {
                             size: 15,
                             color: _isHovered
                                 ? AppColors.white
-                                : widget.accentColor,
+                                : readableAccent,
                           ),
                         ],
                       ),
@@ -1555,11 +1650,12 @@ class _PlacesDirectoryDialogState extends State<_PlacesDirectoryDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Dialog(
-      backgroundColor: AppColors.white,
+      backgroundColor: palette.cardSurface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: palette.border),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520, maxHeight: 560),
@@ -1570,18 +1666,18 @@ class _PlacesDirectoryDialogState extends State<_PlacesDirectoryDialog> {
               padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.location_city_rounded,
-                    color: AppColors.primaryBlue,
+                    color: palette.primary,
                   ),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Tarihî Duraklar',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: palette.heading,
                       ),
                     ),
                   ),
@@ -1593,21 +1689,21 @@ class _PlacesDirectoryDialogState extends State<_PlacesDirectoryDialog> {
                 ],
               ),
             ),
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: palette.border),
             Flexible(
               child: _isLoading
-                  ? const Padding(
-                      padding: EdgeInsets.all(36),
+                  ? Padding(
+                      padding: const EdgeInsets.all(36),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           CircularProgressIndicator(
-                            color: AppColors.primaryBlue,
+                            color: palette.primary,
                           ),
-                          SizedBox(height: 14),
+                          const SizedBox(height: 14),
                           Text(
                             'Duraklar sunucudan yükleniyor...',
-                            style: TextStyle(color: AppColors.mutedInk),
+                            style: TextStyle(color: palette.mutedInk),
                           ),
                         ],
                       ),
@@ -1618,18 +1714,18 @@ class _PlacesDirectoryDialogState extends State<_PlacesDirectoryDialog> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.cloud_off_rounded,
                                 size: 36,
-                                color: AppColors.errorRed,
+                                color: palette.errorColor,
                               ),
                               const SizedBox(height: 10),
                               Text(
                                 _error!,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13.5,
-                                  color: AppColors.mutedInk,
+                                  color: palette.mutedInk,
                                 ),
                               ),
                               const SizedBox(height: 14),
@@ -1648,10 +1744,10 @@ class _PlacesDirectoryDialogState extends State<_PlacesDirectoryDialog> {
                           shrinkWrap: true,
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           itemCount: _places.length,
-                          separatorBuilder: (_, _) => const Divider(
+                          separatorBuilder: (_, _) => Divider(
                             height: 1,
                             indent: 72,
-                            color: AppColors.border,
+                            color: palette.border,
                           ),
                           itemBuilder: (context, index) {
                             final place = _places[index];
@@ -1671,21 +1767,21 @@ class _PlacesDirectoryDialogState extends State<_PlacesDirectoryDialog> {
                               ),
                               title: Text(
                                 '${place.stopNumber}. ${place.name}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.ink,
+                                  color: palette.ink,
                                 ),
                               ),
                               subtitle: Text(
                                 '${place.category.label} • ${place.yearLabel}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
-                                  color: AppColors.mutedInk,
+                                  color: palette.mutedInk,
                                 ),
                               ),
-                              trailing: const Icon(
+                              trailing: Icon(
                                 Icons.chevron_right_rounded,
-                                color: AppColors.primaryBlue,
+                                color: palette.primary,
                               ),
                               onTap: () => widget.onSelectPlace(place),
                             );

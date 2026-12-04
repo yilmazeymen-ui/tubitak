@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../config/map_config.dart';
 import '../../models/historical_place.dart';
+import '../../services/theme_controller.dart';
 import '../../services/walking_route_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/place_clustering.dart';
@@ -263,9 +264,10 @@ class MobileMapTabState extends State<MobileMapTab>
     }
   }
 
-  String get _tileUrl => _layerMode == MapLayerMode.satellite
-      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  String _tileUrl({required bool isDark}) => resolveMapTileUrl(
+        isSatellite: _layerMode == MapLayerMode.satellite,
+        isDarkMode: isDark,
+      );
 
   void _startWalkingRouteFetch(List<LatLng> waypoints, String routeKey) {
     _pendingRouteKey = routeKey;
@@ -413,95 +415,105 @@ class MobileMapTabState extends State<MobileMapTab>
 
   void _showClusterBottomSheet(PlaceCluster cluster) {
     final displayStopNumbers = _displayStopNumbers;
+    final palette = context.palette;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.white,
+      backgroundColor: palette.cardSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
+      builder: (sheetContext) {
+        final sheetPalette = sheetContext.palette;
+        return SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: sheetPalette.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.layers_rounded,
-                    color: AppColors.primaryBlue,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Bu Bölgedeki Duraklar (${cluster.places.length})',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.layers_rounded,
+                      color: sheetPalette.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Bu Bölgedeki Duraklar (${cluster.places.length})',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: sheetPalette.heading,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
+                    IconButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const Divider(height: 1, color: AppColors.border),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: cluster.places.length,
-                separatorBuilder: (_, _) =>
-                    const Divider(height: 1, color: AppColors.border),
-                itemBuilder: (_, index) {
-                  final place = cluster.places[index];
-                  return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: place.category.color,
-                      child: PlaceSymbol(
-                        type: place.symbolType,
-                        size: 18,
-                        color: Colors.white,
+              Divider(height: 1, color: sheetPalette.border),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: cluster.places.length,
+                  separatorBuilder: (_, _) =>
+                      Divider(height: 1, color: sheetPalette.border),
+                  itemBuilder: (_, index) {
+                    final place = cluster.places[index];
+                    return ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: place.category.color,
+                        child: PlaceSymbol(
+                          type: place.symbolType,
+                          size: 18,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                    title: Text(
-                      '${displayStopNumbers[place.id] ?? place.stopNumber}. ${place.name}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.navy,
+                      title: Text(
+                        '${displayStopNumbers[place.id] ?? place.stopNumber}. ${place.name}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: sheetPalette.heading,
+                        ),
                       ),
-                    ),
-                    subtitle: Text(
-                      place.category.label,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () {
-                      Navigator.of(sheetContext).pop();
-                      _selectPlace(place);
-                    },
-                  );
-                },
+                      subtitle: Text(
+                        place.category.label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: sheetPalette.mutedInk,
+                        ),
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: sheetPalette.mutedInk,
+                      ),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _selectPlace(place);
+                      },
+                    );
+                  },
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -597,6 +609,9 @@ class MobileMapTabState extends State<MobileMapTab>
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final themeController = ThemeScope.maybeOf(context);
+    final isDark = palette.isDark;
     final visiblePlaces = _visiblePlaces;
     final displayStopNumbers = _displayStopNumbers;
     final categoryCounts = _categoryCounts;
@@ -621,6 +636,7 @@ class MobileMapTabState extends State<MobileMapTab>
               initialZoom: _initialZoom,
               minZoom: _minZoom,
               maxZoom: _maxZoom,
+              backgroundColor: palette.mapPlaceholderBg,
               cameraConstraint: CameraConstraint.contain(
                 bounds: LatLngBounds(
                   canakkaleSouthWestBound,
@@ -656,8 +672,8 @@ class MobileMapTabState extends State<MobileMapTab>
             children: [
               if (widget.enableNetworkTiles)
                 TileLayer(
-                  key: ValueKey(_layerMode),
-                  urlTemplate: _tileUrl,
+                  key: ValueKey('${_layerMode.name}_${isDark ? 'dark' : 'light'}'),
+                  urlTemplate: _tileUrl(isDark: isDark),
                   userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
                   maxNativeZoom: 19,
                   panBuffer: 0,
@@ -667,7 +683,7 @@ class MobileMapTabState extends State<MobileMapTab>
                   ),
                 )
               else
-                const ColoredBox(color: Color(0xFFDCE6EE)),
+                ColoredBox(color: palette.mapPlaceholderBg),
               if (_cachedPolylines.isNotEmpty)
                 PolylineLayer(
                   simplificationTolerance: 0.8,
@@ -698,9 +714,11 @@ class MobileMapTabState extends State<MobileMapTab>
                   children: [
                     // İnce tek satırlı arama çubuğu
                     Material(
-                      color: AppColors.white.withValues(alpha: 0.96),
+                      color: palette.cardSurface.withValues(alpha: 0.96),
                       elevation: 5,
-                      shadowColor: Colors.black.withValues(alpha: 0.16),
+                      shadowColor: Colors.black.withValues(
+                        alpha: isDark ? 0.36 : 0.16,
+                      ),
                       borderRadius: BorderRadius.circular(16),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -723,9 +741,9 @@ class MobileMapTabState extends State<MobileMapTab>
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
                               focusedBorder: InputBorder.none,
-                              prefixIcon: const Icon(
+                              prefixIcon: Icon(
                                 Icons.search_rounded,
-                                color: AppColors.navy,
+                                color: palette.heading,
                                 size: 20,
                               ),
                               suffixIcon: _searchQuery.isNotEmpty
@@ -746,15 +764,15 @@ class MobileMapTabState extends State<MobileMapTab>
                             ),
                           ),
                           if (_searchQuery.trim().isNotEmpty) ...[
-                            const Divider(height: 1, color: AppColors.border),
+                            Divider(height: 1, color: palette.border),
                             if (visiblePlaces.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.all(12),
+                              Padding(
+                                padding: const EdgeInsets.all(12),
                                 child: Text(
                                   'Eşleşen durak bulunamadı.',
                                   style: TextStyle(
                                     fontSize: 12.5,
-                                    color: AppColors.mutedInk,
+                                    color: palette.mutedInk,
                                   ),
                                 ),
                               )
@@ -765,9 +783,9 @@ class MobileMapTabState extends State<MobileMapTab>
                                 child: ListView.separated(
                                   shrinkWrap: true,
                                   itemCount: visiblePlaces.length,
-                                  separatorBuilder: (_, _) => const Divider(
+                                  separatorBuilder: (_, _) => Divider(
                                     height: 1,
-                                    color: AppColors.border,
+                                    color: palette.border,
                                   ),
                                   itemBuilder: (context, index) {
                                     final place = visiblePlaces[index];
@@ -786,14 +804,18 @@ class MobileMapTabState extends State<MobileMapTab>
                                         '${displayStopNumbers[place.id] ?? place.stopNumber}. ${place.name}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 13.5,
                                           fontWeight: FontWeight.w700,
+                                          color: palette.heading,
                                         ),
                                       ),
                                       subtitle: Text(
                                         place.category.label,
-                                        style: const TextStyle(fontSize: 11.5),
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: palette.mutedInk,
+                                        ),
                                       ),
                                       onTap: () => _selectPlace(
                                         place,
@@ -821,7 +843,7 @@ class MobileMapTabState extends State<MobileMapTab>
                               key: const ValueKey('mobile_map_cat_all'),
                               label: 'Tümü (${widget.places.length})',
                               selected: _selectedCategory == null,
-                              color: AppColors.navy,
+                              color: palette.chipSelectedBg,
                               onTap: () => _selectCategory(null),
                             ),
                             for (final cat in availableCategories) ...[
@@ -859,6 +881,22 @@ class MobileMapTabState extends State<MobileMapTab>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    if (themeController != null) ...[
+                      _MobileMapCircleButton(
+                        key: const ValueKey('mobile_map_theme_toggle'),
+                        icon: isDark
+                            ? Icons.light_mode_rounded
+                            : Icons.dark_mode_rounded,
+                        tooltip: isDark
+                            ? 'Gündüz Moduna Geç'
+                            : 'Karanlık Moda Geç',
+                        active: false,
+                        iconColorOverride:
+                            isDark ? const Color(0xFFFFCA28) : null,
+                        onTap: themeController.toggleTheme,
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     _MobileMapCircleButton(
                       key: const ValueKey('mobile_map_layer_toggle'),
                       icon: _layerMode == MapLayerMode.satellite
@@ -977,18 +1015,18 @@ class MobileMapTabState extends State<MobileMapTab>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.cloud_off_rounded,
                           size: 34,
-                          color: AppColors.errorRed,
+                          color: palette.errorColor,
                         ),
                         const SizedBox(height: 8),
                         Text(
                           widget.errorMessage!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -1027,10 +1065,12 @@ class _MapCategoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final iconColor = selected ? Colors.white : palette.readableAccent(color);
     return Material(
-      color: selected ? color : AppColors.white.withValues(alpha: 0.95),
+      color: selected ? color : palette.cardSurface.withValues(alpha: 0.95),
       elevation: 3,
-      shadowColor: Colors.black.withValues(alpha: 0.14),
+      shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.36 : 0.14),
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
@@ -1044,7 +1084,7 @@ class _MapCategoryChip extends StatelessWidget {
                 CategoryVectorIcon(
                   category: category,
                   size: 14,
-                  color: selected ? Colors.white : color,
+                  color: iconColor,
                 ),
                 const SizedBox(width: 5),
               ],
@@ -1053,7 +1093,7 @@ class _MapCategoryChip extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : AppColors.navy,
+                  color: selected ? Colors.white : palette.heading,
                 ),
               ),
             ],
@@ -1071,21 +1111,26 @@ class _MobileMapCircleButton extends StatelessWidget {
     required this.tooltip,
     required this.active,
     required this.onTap,
+    this.iconColorOverride,
   });
 
   final IconData icon;
   final String tooltip;
   final bool active;
   final VoidCallback onTap;
+  final Color? iconColorOverride;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: active ? AppColors.navy : AppColors.white.withValues(alpha: 0.96),
+        color: active
+            ? palette.chipSelectedBg
+            : palette.cardSurface.withValues(alpha: 0.96),
         elevation: 5,
-        shadowColor: Colors.black.withValues(alpha: 0.22),
+        shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.42 : 0.22),
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -1096,7 +1141,8 @@ class _MobileMapCircleButton extends StatelessWidget {
             child: Icon(
               icon,
               size: 21,
-              color: active ? Colors.white : AppColors.navy,
+              color: iconColorOverride ??
+                  (active ? Colors.white : palette.heading),
             ),
           ),
         ),
@@ -1112,29 +1158,30 @@ class _MobileMapHomeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Tooltip(
       message: 'Ana Menü',
       child: Material(
         key: const ValueKey('mobile_map_home_button'),
-        color: AppColors.navy,
+        color: palette.navBarBg,
         elevation: 6,
-        shadowColor: Colors.black.withValues(alpha: 0.28),
+        shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.45 : 0.28),
         borderRadius: BorderRadius.circular(999),
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
           onTap: onTap,
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.home_rounded,
                   size: 18,
-                  color: AppColors.skyBlue,
+                  color: palette.skyAccent,
                 ),
-                SizedBox(width: 6),
-                Text(
+                const SizedBox(width: 6),
+                const Text(
                   'Ana Menü',
                   style: TextStyle(
                     fontSize: 12,

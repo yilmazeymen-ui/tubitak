@@ -255,10 +255,11 @@ class MobilePlaceBottomSheetState extends State<MobilePlaceBottomSheet>
             ? const ClampingScrollPhysics()
             : const NeverScrollableScrollPhysics();
 
+        final palette = context.palette;
         final sheetContent = Material(
-          color: AppColors.cardSurface,
+          color: palette.cardSurface,
           elevation: 8,
-          shadowColor: Colors.black.withValues(alpha: 0.22),
+          shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.45 : 0.22),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -285,7 +286,7 @@ class MobilePlaceBottomSheetState extends State<MobilePlaceBottomSheet>
                       width: 42,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: AppColors.border,
+                        color: palette.border,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),

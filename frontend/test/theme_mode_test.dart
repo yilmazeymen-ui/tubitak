@@ -1,0 +1,200 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/config/map_config.dart';
+import 'package:frontend/main.dart';
+import 'package:frontend/screens/mobile/mobile_app_shell.dart';
+import 'package:frontend/services/location_service.dart';
+import 'package:frontend/services/places_api_service.dart';
+import 'package:frontend/services/theme_controller.dart';
+import 'package:frontend/theme/app_theme.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const String _themeTestPlacesJson = '''
+[
+  {
+    "id": "truva_ati",
+    "stopNumber": 1,
+    "name": "Truva Atı",
+    "subtitle": "Kordon Boyu • Antik Miras Simgesi",
+    "category": "monument",
+    "era": "antiquity",
+    "yearLabel": "2004",
+    "latitude": 40.1534,
+    "longitude": 26.4087,
+    "symbolType": "trojanHorse",
+    "imageFolder": "assets/images/truva_ati/",
+    "photos": [],
+    "summary": "Dev tahta at heykeli.",
+    "history": "2004 yılında çekilen Troy filmi için hazırlandı.",
+    "culturalNote": "Kordon yürüyüşünün buluşma noktasıdır.",
+    "address": "Cevat Paşa Mah., Merkez / Çanakkale",
+    "sources": ["Çanakkale İl Kültür ve Turizm Müdürlüğü"]
+  }
+]
+''';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  PlacesApiService createMockPlacesApi() {
+    final mockClient = MockClient((request) async {
+      return http.Response.bytes(
+        utf8.encode(_themeTestPlacesJson),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    return PlacesApiService(
+      baseUrl: 'http://localhost:5240',
+      client: mockClient,
+    );
+  }
+
+  test('resolveMapTileUrl karanlık modda koyu sokak haritasını, uyduda uyduyu döndürür', () {
+    expect(
+      resolveMapTileUrl(isSatellite: false, isDarkMode: false),
+      lightStreetMapTileUrl,
+    );
+    expect(
+      resolveMapTileUrl(isSatellite: false, isDarkMode: true),
+      darkStreetMapTileUrl,
+    );
+    expect(
+      resolveMapTileUrl(isSatellite: true, isDarkMode: false),
+      satelliteMapTileUrl,
+    );
+    expect(
+      resolveMapTileUrl(isSatellite: true, isDarkMode: true),
+      satelliteMapTileUrl,
+    );
+  });
+
+  test('ThemeController tercih değişikliği SharedPreferences üzerine kaydedilir ve geri yüklenir', () async {
+    final controller = ThemeController();
+    expect(controller.isDark, isFalse);
+
+    await controller.toggleTheme();
+    expect(controller.isDark, isTrue);
+    expect(controller.themeMode, ThemeMode.dark);
+
+    final restored = ThemeController();
+    await restored.loadSavedTheme();
+    expect(restored.isDark, isTrue);
+    expect(restored.themeMode, ThemeMode.dark);
+
+    await restored.setThemeMode(ThemeMode.light);
+    final restoredLight = ThemeController();
+    await restoredLight.loadSavedTheme();
+    expect(restoredLight.isDark, isFalse);
+  });
+
+  testWidgets(
+    'Mobil UI (390x844) Keşfet, Harita ve Profil sekmelerinden karanlık/gündüz moduna geçebilir',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final apiService = createMockPlacesApi();
+      final locationService = LocationService(
+        positionProvider: () async => const LatLng(40.1530, 26.4080),
+      );
+
+      await tester.pumpWidget(
+        AdimAdimCanakkaleApp(
+          enableNetworkTiles: false,
+          placesApiService: apiService,
+          locationService: locationService,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MobileAppShell), findsOneWidget);
+
+      BuildContext shellContext() => tester.element(find.byType(MobileAppShell));
+      expect(Theme.of(shellContext()).brightness, Brightness.light);
+      expect(shellContext().isDarkMode, isFalse);
+
+      // 1. Keşfet üst barındaki tema butonuyla karanlık moda geç
+      await tester.tap(find.byKey(const ValueKey('mobile_theme_toggle')));
+      await tester.pumpAndSettle();
+      expect(Theme.of(shellContext()).brightness, Brightness.dark);
+      expect(shellContext().isDarkMode, isTrue);
+
+      // 2. Harita sekmesine geç ve haritadaki tema butonuyla gündüz moduna dön
+      await tester.tap(find.text('Harita'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('mobile_map_theme_toggle')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('mobile_map_theme_toggle')));
+      await tester.pumpAndSettle();
+      expect(Theme.of(shellContext()).brightness, Brightness.light);
+
+      // 3. Haritadan Ana Menü'ye dönüp Profil sekmesindeki Görünüm Modu kartından tekrar karanlık moda geç
+      await tester.tap(find.byKey(const ValueKey('mobile_map_home_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Profil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Görünüm Modu'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('mobile_profile_theme_dark')));
+      await tester.pumpAndSettle();
+      expect(Theme.of(shellContext()).brightness, Brightness.dark);
+
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Masaüstü UI (1280x800) üst çubuk ve harita ekranından karanlık/gündüz moduna geçebilir',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final apiService = createMockPlacesApi();
+
+      await tester.pumpWidget(
+        AdimAdimCanakkaleApp(
+          enableNetworkTiles: false,
+          placesApiService: apiService,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      BuildContext menuContext() => tester.element(find.text('Haritayı Şimdi Aç'));
+      expect(Theme.of(menuContext()).brightness, Brightness.light);
+
+      // Ana menü üst çubuğundan karanlık moda geç
+      await tester.tap(find.byKey(const ValueKey('desktop_theme_toggle')));
+      await tester.pumpAndSettle();
+      expect(Theme.of(menuContext()).brightness, Brightness.dark);
+
+      // Haritaya geç ve harita sağ üstteki butondan gündüz moduna dön
+      await tester.tap(find.text('Haritayı Şimdi Aç'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('desktop_map_theme_toggle')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('desktop_map_theme_toggle')));
+      await tester.pumpAndSettle();
+
+      final mapContext = tester.element(
+        find.byKey(const ValueKey('desktop_map_theme_toggle')),
+      );
+      expect(Theme.of(mapContext).brightness, Brightness.light);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

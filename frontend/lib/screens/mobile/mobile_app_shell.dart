@@ -161,6 +161,8 @@ class _MobileAppShellState extends State<MobileAppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,
@@ -215,18 +217,18 @@ class _MobileAppShellState extends State<MobileAppShell> {
       bottomNavigationBar: _selectedIndex == 1
           ? null
           : Container(
-        decoration: const BoxDecoration(
-          color: AppColors.navy,
-          border: Border(top: BorderSide(color: AppColors.deepSea)),
+        decoration: BoxDecoration(
+          color: palette.navBarBg,
+          border: Border(top: BorderSide(color: palette.navBarBorder)),
         ),
         child: NavigationBarTheme(
           data: NavigationBarThemeData(
-            backgroundColor: AppColors.navy,
+            backgroundColor: palette.navBarBg,
             surfaceTintColor: Colors.transparent,
             indicatorColor: Colors.white.withValues(alpha: 0.14),
             iconTheme: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.selected)) {
-                return const IconThemeData(color: AppColors.skyBlue);
+                return IconThemeData(color: palette.skyAccent);
               }
               return IconThemeData(
                 color: AppColors.softSky.withValues(alpha: 0.78),

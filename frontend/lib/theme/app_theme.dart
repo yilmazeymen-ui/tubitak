@@ -25,23 +25,268 @@ class AppColors {
   static const Color errorRed = Color(0xFFD93025);
 }
 
+/// Gündüz ve karanlık mod arasında tutarlı, yüksek kontrastlı yüzey/metin paleti.
+@immutable
+class AppPalette extends ThemeExtension<AppPalette> {
+  const AppPalette({
+    required this.isDark,
+    required this.scaffoldBg,
+    required this.pageBg,
+    required this.cardSurface,
+    required this.elevatedSurface,
+    required this.heading,
+    required this.ink,
+    required this.mutedInk,
+    required this.border,
+    required this.accentText,
+    required this.primary,
+    required this.skyAccent,
+    required this.chipSelectedBg,
+    required this.navBarBg,
+    required this.navBarBorder,
+    required this.heroGradientStart,
+    required this.heroGradientEnd,
+    required this.menuBgTop,
+    required this.menuBgMid,
+    required this.menuBgBottom,
+    required this.mapPlaceholderBg,
+    required this.shadowColor,
+    required this.errorColor,
+    required this.successColor,
+  });
+
+  final bool isDark;
+  final Color scaffoldBg;
+  final Color pageBg;
+  final Color cardSurface;
+  final Color elevatedSurface;
+  final Color heading;
+  final Color ink;
+  final Color mutedInk;
+  final Color border;
+  final Color accentText;
+  final Color primary;
+  final Color skyAccent;
+  final Color chipSelectedBg;
+  final Color navBarBg;
+  final Color navBarBorder;
+  final Color heroGradientStart;
+  final Color heroGradientEnd;
+  final Color menuBgTop;
+  final Color menuBgMid;
+  final Color menuBgBottom;
+  final Color mapPlaceholderBg;
+  final Color shadowColor;
+  final Color errorColor;
+  final Color successColor;
+
+  static const AppPalette light = AppPalette(
+    isDark: false,
+    scaffoldBg: AppColors.white,
+    pageBg: AppColors.iceSurface,
+    cardSurface: AppColors.cardSurface,
+    elevatedSurface: AppColors.softSky,
+    heading: AppColors.navy,
+    ink: AppColors.ink,
+    mutedInk: AppColors.mutedInk,
+    border: AppColors.border,
+    accentText: AppColors.deepBlue,
+    primary: AppColors.primaryBlue,
+    skyAccent: AppColors.skyBlue,
+    chipSelectedBg: AppColors.navy,
+    navBarBg: AppColors.navy,
+    navBarBorder: AppColors.deepSea,
+    heroGradientStart: AppColors.navy,
+    heroGradientEnd: AppColors.deepBlue,
+    menuBgTop: AppColors.white,
+    menuBgMid: AppColors.iceSurface,
+    menuBgBottom: AppColors.softSky,
+    mapPlaceholderBg: Color(0xFFDCE6EE),
+    shadowColor: AppColors.deepBlue,
+    errorColor: AppColors.errorRed,
+    successColor: Color(0xFF15803D),
+  );
+
+  static const AppPalette dark = AppPalette(
+    isDark: true,
+    scaffoldBg: Color(0xFF0A1424),
+    pageBg: Color(0xFF0B1526),
+    cardSurface: Color(0xFF122036),
+    elevatedSurface: Color(0xFF1B2E4B),
+    heading: Color(0xFFF0F6FF),
+    ink: Color(0xFFE1ECF9),
+    mutedInk: Color(0xFF96B0CE),
+    border: Color(0xFF233A5A),
+    accentText: Color(0xFF56C7FF),
+    primary: Color(0xFF2B95FF),
+    skyAccent: Color(0xFF38C6FF),
+    chipSelectedBg: Color(0xFF2B95FF),
+    navBarBg: Color(0xFF07101E),
+    navBarBorder: Color(0xFF1B2E4B),
+    heroGradientStart: Color(0xFF0E2547),
+    heroGradientEnd: Color(0xFF14427D),
+    menuBgTop: Color(0xFF08111F),
+    menuBgMid: Color(0xFF0D1A2E),
+    menuBgBottom: Color(0xFF11233D),
+    mapPlaceholderBg: Color(0xFF101C2E),
+    shadowColor: Color(0xFF000000),
+    errorColor: Color(0xFFFF6B63),
+    successColor: Color(0xFF4ADE80),
+  );
+
+  /// Kategori rengi karanlık yüzeylerde okunaksız derecede koyuysa parlaklaştırır.
+  Color readableAccent(Color color) {
+    if (!isDark) return color;
+    final lum = color.computeLuminance();
+    if (lum < 0.08) {
+      return Color.lerp(color, Colors.white, 0.56) ?? color;
+    }
+    if (lum < 0.18) {
+      return Color.lerp(color, Colors.white, 0.36) ?? color;
+    }
+    return Color.lerp(color, Colors.white, 0.16) ?? color;
+  }
+
+  static AppPalette of(BuildContext context) {
+    final ext = Theme.of(context).extension<AppPalette>();
+    if (ext != null) return ext;
+    return Theme.of(context).brightness == Brightness.dark ? dark : light;
+  }
+
+  @override
+  AppPalette copyWith({
+    bool? isDark,
+    Color? scaffoldBg,
+    Color? pageBg,
+    Color? cardSurface,
+    Color? elevatedSurface,
+    Color? heading,
+    Color? ink,
+    Color? mutedInk,
+    Color? border,
+    Color? accentText,
+    Color? primary,
+    Color? skyAccent,
+    Color? chipSelectedBg,
+    Color? navBarBg,
+    Color? navBarBorder,
+    Color? heroGradientStart,
+    Color? heroGradientEnd,
+    Color? menuBgTop,
+    Color? menuBgMid,
+    Color? menuBgBottom,
+    Color? mapPlaceholderBg,
+    Color? shadowColor,
+    Color? errorColor,
+    Color? successColor,
+  }) {
+    return AppPalette(
+      isDark: isDark ?? this.isDark,
+      scaffoldBg: scaffoldBg ?? this.scaffoldBg,
+      pageBg: pageBg ?? this.pageBg,
+      cardSurface: cardSurface ?? this.cardSurface,
+      elevatedSurface: elevatedSurface ?? this.elevatedSurface,
+      heading: heading ?? this.heading,
+      ink: ink ?? this.ink,
+      mutedInk: mutedInk ?? this.mutedInk,
+      border: border ?? this.border,
+      accentText: accentText ?? this.accentText,
+      primary: primary ?? this.primary,
+      skyAccent: skyAccent ?? this.skyAccent,
+      chipSelectedBg: chipSelectedBg ?? this.chipSelectedBg,
+      navBarBg: navBarBg ?? this.navBarBg,
+      navBarBorder: navBarBorder ?? this.navBarBorder,
+      heroGradientStart: heroGradientStart ?? this.heroGradientStart,
+      heroGradientEnd: heroGradientEnd ?? this.heroGradientEnd,
+      menuBgTop: menuBgTop ?? this.menuBgTop,
+      menuBgMid: menuBgMid ?? this.menuBgMid,
+      menuBgBottom: menuBgBottom ?? this.menuBgBottom,
+      mapPlaceholderBg: mapPlaceholderBg ?? this.mapPlaceholderBg,
+      shadowColor: shadowColor ?? this.shadowColor,
+      errorColor: errorColor ?? this.errorColor,
+      successColor: successColor ?? this.successColor,
+    );
+  }
+
+  @override
+  AppPalette lerp(ThemeExtension<AppPalette>? other, double t) {
+    if (other is! AppPalette) return this;
+    return AppPalette(
+      isDark: t < 0.5 ? isDark : other.isDark,
+      scaffoldBg: Color.lerp(scaffoldBg, other.scaffoldBg, t)!,
+      pageBg: Color.lerp(pageBg, other.pageBg, t)!,
+      cardSurface: Color.lerp(cardSurface, other.cardSurface, t)!,
+      elevatedSurface: Color.lerp(elevatedSurface, other.elevatedSurface, t)!,
+      heading: Color.lerp(heading, other.heading, t)!,
+      ink: Color.lerp(ink, other.ink, t)!,
+      mutedInk: Color.lerp(mutedInk, other.mutedInk, t)!,
+      border: Color.lerp(border, other.border, t)!,
+      accentText: Color.lerp(accentText, other.accentText, t)!,
+      primary: Color.lerp(primary, other.primary, t)!,
+      skyAccent: Color.lerp(skyAccent, other.skyAccent, t)!,
+      chipSelectedBg: Color.lerp(chipSelectedBg, other.chipSelectedBg, t)!,
+      navBarBg: Color.lerp(navBarBg, other.navBarBg, t)!,
+      navBarBorder: Color.lerp(navBarBorder, other.navBarBorder, t)!,
+      heroGradientStart:
+          Color.lerp(heroGradientStart, other.heroGradientStart, t)!,
+      heroGradientEnd: Color.lerp(heroGradientEnd, other.heroGradientEnd, t)!,
+      menuBgTop: Color.lerp(menuBgTop, other.menuBgTop, t)!,
+      menuBgMid: Color.lerp(menuBgMid, other.menuBgMid, t)!,
+      menuBgBottom: Color.lerp(menuBgBottom, other.menuBgBottom, t)!,
+      mapPlaceholderBg:
+          Color.lerp(mapPlaceholderBg, other.mapPlaceholderBg, t)!,
+      shadowColor: Color.lerp(shadowColor, other.shadowColor, t)!,
+      errorColor: Color.lerp(errorColor, other.errorColor, t)!,
+      successColor: Color.lerp(successColor, other.successColor, t)!,
+    );
+  }
+}
+
+extension AppPaletteContext on BuildContext {
+  AppPalette get palette => AppPalette.of(this);
+  bool get isDarkMode => palette.isDark;
+}
+
 class AppTheme {
-  static ThemeData get lightTheme {
+  static ThemeData get lightTheme => _buildTheme(AppPalette.light);
+  static ThemeData get darkTheme => _buildTheme(AppPalette.dark);
+
+  static ThemeData _buildTheme(AppPalette palette) {
+    final brightness = palette.isDark ? Brightness.dark : Brightness.light;
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primaryBlue,
-      primary: AppColors.primaryBlue,
-      secondary: AppColors.deepBlue,
-      tertiary: AppColors.skyBlue,
-      surface: AppColors.white,
+      seedColor: palette.primary,
+      brightness: brightness,
+      primary: palette.primary,
+      secondary: palette.accentText,
+      tertiary: palette.skyAccent,
+      surface: palette.cardSurface,
     );
 
     return ThemeData(
       useMaterial3: true,
+      brightness: brightness,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: AppColors.white,
+      scaffoldBackgroundColor: palette.scaffoldBg,
+      extensions: [palette],
+      appBarTheme: AppBarTheme(
+        backgroundColor: palette.cardSurface,
+        foregroundColor: palette.heading,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
+      iconTheme: IconThemeData(color: palette.heading),
+      dividerColor: palette.border,
+      dialogTheme: DialogThemeData(
+        backgroundColor: palette.cardSurface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: palette.cardSurface,
+        surfaceTintColor: Colors.transparent,
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primaryBlue,
+          backgroundColor: palette.primary,
           foregroundColor: AppColors.white,
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           textStyle: const TextStyle(
@@ -55,8 +300,8 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.deepBlue,
-          side: const BorderSide(color: AppColors.primaryBlue, width: 1.4),
+          foregroundColor: palette.accentText,
+          side: BorderSide(color: palette.primary, width: 1.4),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           textStyle: const TextStyle(
             fontSize: 14,
@@ -67,53 +312,68 @@ class AppTheme {
           ),
         ),
       ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: palette.accentText,
+        ),
+      ),
       cardTheme: CardThemeData(
-        color: AppColors.cardSurface,
-        elevation: 2,
-        shadowColor: AppColors.deepBlue.withValues(alpha: 0.10),
+        color: palette.cardSurface,
+        surfaceTintColor: Colors.transparent,
+        elevation: palette.isDark ? 3 : 2,
+        shadowColor: palette.shadowColor.withValues(
+          alpha: palette.isDark ? 0.35 : 0.10,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppColors.border, width: 1),
+          side: BorderSide(color: palette.border, width: 1),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.white,
-        selectedColor: AppColors.primaryBlue,
-        labelStyle: const TextStyle(
+        backgroundColor: palette.cardSurface,
+        selectedColor: palette.primary,
+        labelStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: AppColors.ink,
+          color: palette.ink,
         ),
         secondaryLabelStyle: const TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
           color: AppColors.white,
         ),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: palette.border),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(999),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.iceSurface,
-        hintStyle: const TextStyle(color: AppColors.mutedInk, fontSize: 14),
+        fillColor: palette.isDark ? palette.elevatedSurface : palette.pageBg,
+        hintStyle: TextStyle(color: palette.mutedInk, fontSize: 14),
+        labelStyle: TextStyle(color: palette.mutedInk, fontSize: 14),
+        prefixIconColor: palette.mutedInk,
+        suffixIconColor: palette.mutedInk,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 12,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(999),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: BorderSide(color: palette.border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(999),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: BorderSide(color: palette.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(999),
-          borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.6),
+          borderSide: BorderSide(color: palette.primary, width: 1.6),
         ),
+      ),
+      listTileTheme: ListTileThemeData(
+        textColor: palette.ink,
+        iconColor: palette.heading,
       ),
     );
   }

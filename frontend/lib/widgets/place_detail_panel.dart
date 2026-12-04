@@ -116,8 +116,10 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final place = widget.place;
     final accent = place.category.color;
+    final readableAccent = palette.readableAccent(accent);
     final allPhotos = place.photos;
     final oldCount =
         allPhotos.where((p) => p.period == PhotoPeriod.old).length;
@@ -126,7 +128,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
     final filteredPhotos = _filteredPhotos(allPhotos);
 
     return Material(
-      color: AppColors.cardSurface,
+      color: palette.cardSurface,
       elevation: widget.isBottomSheet ? 0 : 12,
       borderRadius: widget.isBottomSheet
           ? const BorderRadius.vertical(top: Radius.circular(24))
@@ -148,7 +150,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                         width: 42,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: AppColors.border,
+                          color: palette.border,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -165,6 +167,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
 
                 // 1b. Tümü / Eski / Yeni dönem seçim çubuğu
                 _buildPeriodFilterBar(
+                  context,
                   totalCount: allPhotos.length,
                   oldCount: oldCount,
                   currentCount: currentCount,
@@ -184,18 +187,20 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                           _BadgeChip(
                             label:
                                 'Durak ${widget.displayStopNumber ?? place.stopNumber}',
-                            backgroundColor: AppColors.navy,
+                            backgroundColor: palette.chipSelectedBg,
                             textColor: Colors.white,
                           ),
                           _BadgeChip(
                             label: place.category.label,
-                            backgroundColor: accent.withValues(alpha: 0.14),
-                            textColor: accent,
+                            backgroundColor: readableAccent.withValues(
+                              alpha: palette.isDark ? 0.20 : 0.14,
+                            ),
+                            textColor: readableAccent,
                           ),
                           _BadgeChip(
                             label: '${place.era.label} • ${place.yearLabel}',
-                            backgroundColor: AppColors.iceSurface,
-                            textColor: AppColors.mutedInk,
+                            backgroundColor: palette.elevatedSurface,
+                            textColor: palette.mutedInk,
                           ),
                         ],
                       ),
@@ -204,20 +209,20 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                       // Başlık ve alt başlık
                       Text(
                         place.name,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.ink,
+                          color: palette.heading,
                           height: 1.15,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         place.subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.mutedInk,
+                          color: palette.mutedInk,
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -227,17 +232,19 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppColors.iceSurface,
+                          color: palette.isDark
+                              ? palette.elevatedSurface.withValues(alpha: 0.65)
+                              : palette.pageBg,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(color: palette.border),
                         ),
                         child: Text(
                           place.summary,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             height: 1.5,
                             fontWeight: FontWeight.w500,
-                            color: AppColors.ink,
+                            color: palette.ink,
                           ),
                         ),
                       ),
@@ -251,20 +258,20 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                       const SizedBox(height: 8),
                       Text(
                         place.history,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           height: 1.6,
-                          color: AppColors.ink,
+                          color: palette.ink,
                         ),
                       ),
                       if (place.culturalNote.trim().isNotEmpty) ...[
                         const SizedBox(height: 12),
                         Text(
                           place.culturalNote,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             height: 1.6,
-                            color: AppColors.ink,
+                            color: palette.ink,
                           ),
                         ),
                       ],
@@ -285,20 +292,20 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                               children: [
                                 Text(
                                   place.address,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     height: 1.45,
-                                    color: AppColors.mutedInk,
+                                    color: palette.mutedInk,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   '${place.coordinates.latitude.toStringAsFixed(5)}° K, '
                                   '${place.coordinates.longitude.toStringAsFixed(5)}° D',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: AppColors.navy,
+                                    color: palette.heading,
                                   ),
                                 ),
                               ],
@@ -326,19 +333,19 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   '• ',
                                   style: TextStyle(
-                                    color: AppColors.mutedInk,
+                                    color: palette.mutedInk,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                                 Expanded(
                                   child: Text(
                                     source,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
-                                      color: AppColors.mutedInk,
+                                      color: palette.mutedInk,
                                     ),
                                   ),
                                 ),
@@ -360,9 +367,9 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
               horizontal: widget.isBottomSheet ? 12 : 16,
               vertical: widget.isBottomSheet ? 10 : 12,
             ),
-            decoration: const BoxDecoration(
-              color: AppColors.iceSurface,
-              border: Border(top: BorderSide(color: AppColors.border)),
+            decoration: BoxDecoration(
+              color: palette.pageBg,
+              border: Border(top: BorderSide(color: palette.border)),
             ),
             child: SafeArea(
               top: false,
@@ -392,10 +399,10 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Text(
                       '${widget.currentIndex + 1}/${widget.totalCount}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.mutedInk,
+                        color: palette.mutedInk,
                       ),
                     ),
                   ),
@@ -427,23 +434,25 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
     );
   }
 
-  Widget _buildPeriodFilterBar({
+  Widget _buildPeriodFilterBar(
+    BuildContext context, {
     required int totalCount,
     required int oldCount,
     required int currentCount,
   }) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      decoration: const BoxDecoration(
-        color: AppColors.iceSurface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: palette.pageBg,
+        border: Border(bottom: BorderSide(color: palette.border)),
       ),
       child: Container(
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: palette.cardSurface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: palette.border),
         ),
         child: Row(
           children: [
@@ -452,7 +461,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                 label: 'Tümü ($totalCount)',
                 icon: Icons.collections_outlined,
                 selected: _selectedPeriodFilter == PhotoPeriodFilter.all,
-                activeColor: AppColors.navy,
+                activeColor: palette.chipSelectedBg,
                 onTap: () => _selectPeriodFilter(PhotoPeriodFilter.all),
               ),
             ),
@@ -472,7 +481,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                 label: 'Yeni ($currentCount)',
                 icon: Icons.photo_camera_rounded,
                 selected: _selectedPeriodFilter == PhotoPeriodFilter.current,
-                activeColor: AppColors.primaryBlue,
+                activeColor: palette.primary,
                 onTap: () => _selectPeriodFilter(PhotoPeriodFilter.current),
               ),
             ),
@@ -680,6 +689,7 @@ class _PeriodFilterTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Material(
       color: selected ? activeColor : Colors.transparent,
       borderRadius: BorderRadius.circular(9),
@@ -695,7 +705,7 @@ class _PeriodFilterTab extends StatelessWidget {
               Icon(
                 icon,
                 size: 13.5,
-                color: selected ? Colors.white : AppColors.mutedInk,
+                color: selected ? Colors.white : palette.mutedInk,
               ),
               const SizedBox(width: 4),
               Flexible(
@@ -706,7 +716,7 @@ class _PeriodFilterTab extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11.8,
                     fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : AppColors.navy,
+                    color: selected ? Colors.white : palette.heading,
                   ),
                 ),
               ),
@@ -1325,17 +1335,18 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Row(
       children: [
-        Icon(icon, size: 18, color: AppColors.navy),
+        Icon(icon, size: 18, color: palette.heading),
         const SizedBox(width: 7),
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: AppColors.navy,
+              color: palette.heading,
             ),
           ),
         ),

@@ -163,41 +163,47 @@ class _PlaceMarkerWidgetState extends State<PlaceMarkerWidget> {
                       ),
                     );
                   },
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 168),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: widget.isSelected
-                          ? AppColors.navy
-                          : Colors.white.withValues(alpha: 0.96),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: widget.isSelected
-                            ? AppColors.skyBlue
-                            : AppColors.navy.withValues(alpha: 0.2),
-                        width: widget.isSelected ? 1.4 : 1.1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.24),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
+                  child: Builder(
+                    builder: (context) {
+                      final palette = context.palette;
+                      return Container(
+                        constraints: const BoxConstraints(maxWidth: 168),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
                         ),
-                      ],
-                    ),
-                    child: Text(
-                      widget.place.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: widget.isSelected ? Colors.white : AppColors.ink,
-                      ),
-                    ),
+                        decoration: BoxDecoration(
+                          color: widget.isSelected
+                              ? palette.chipSelectedBg
+                              : palette.cardSurface.withValues(alpha: 0.96),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: widget.isSelected
+                                ? AppColors.skyBlue
+                                : palette.border,
+                            width: widget.isSelected ? 1.4 : 1.1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.28),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          widget.place.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color:
+                                widget.isSelected ? Colors.white : palette.ink,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),

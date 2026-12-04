@@ -106,12 +106,14 @@ class AccountActionButton extends StatelessWidget {
           );
         }
 
+        final palette = context.palette;
         return PopupMenuButton<_AccountMenuAction>(
           tooltip: 'Hesap Menüsü',
+          color: palette.cardSurface,
           offset: const Offset(0, 46),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: AppColors.border),
+            side: BorderSide(color: palette.border),
           ),
           onSelected: (action) async {
             switch (action) {
@@ -138,83 +140,95 @@ class AccountActionButton extends StatelessWidget {
                 }
             }
           },
-          itemBuilder: (context) => [
-            PopupMenuItem<_AccountMenuAction>(
-              enabled: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    user.displayName,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.navy,
-                      fontSize: 14,
+          itemBuilder: (context) {
+            final menuPalette = context.palette;
+            return [
+              PopupMenuItem<_AccountMenuAction>(
+                enabled: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user.displayName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: menuPalette.heading,
+                        fontSize: 14,
+                      ),
                     ),
-                  ),
-                  Text(
-                    user.email,
-                    style: const TextStyle(
-                      color: AppColors.mutedInk,
-                      fontSize: 12,
+                    Text(
+                      user.email,
+                      style: TextStyle(
+                        color: menuPalette.mutedInk,
+                        fontSize: 12,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const PopupMenuDivider(),
-            const PopupMenuItem<_AccountMenuAction>(
-              value: _AccountMenuAction.account,
-              child: Row(
-                children: [
-                  Icon(Icons.manage_accounts_rounded,
-                      size: 19, color: AppColors.primaryBlue),
-                  SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      'Hesabım & Ayarlar',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (user.isAdmin)
-              const PopupMenuItem<_AccountMenuAction>(
-                value: _AccountMenuAction.adminPanel,
+              const PopupMenuDivider(),
+              PopupMenuItem<_AccountMenuAction>(
+                value: _AccountMenuAction.account,
                 child: Row(
                   children: [
-                    Icon(Icons.admin_panel_settings_rounded,
-                        size: 19, color: AppColors.deepBlue),
-                    SizedBox(width: 10),
-                    Flexible(
+                    Icon(
+                      Icons.manage_accounts_rounded,
+                      size: 19,
+                      color: menuPalette.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    const Flexible(
                       child: Text(
-                        'Yönetim Paneli',
+                        'Hesabım & Ayarlar',
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
                 ),
               ),
-            const PopupMenuDivider(),
-            const PopupMenuItem<_AccountMenuAction>(
-              value: _AccountMenuAction.logout,
-              child: Row(
-                children: [
-                  Icon(Icons.logout_rounded,
-                      size: 19, color: AppColors.errorRed),
-                  SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      'Çıkış Yap',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: AppColors.errorRed),
-                    ),
+              if (user.isAdmin)
+                PopupMenuItem<_AccountMenuAction>(
+                  value: _AccountMenuAction.adminPanel,
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.admin_panel_settings_rounded,
+                        size: 19,
+                        color: menuPalette.accentText,
+                      ),
+                      const SizedBox(width: 10),
+                      const Flexible(
+                        child: Text(
+                          'Yönetim Paneli',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
+              const PopupMenuDivider(),
+              PopupMenuItem<_AccountMenuAction>(
+                value: _AccountMenuAction.logout,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.logout_rounded,
+                      size: 19,
+                      color: menuPalette.errorColor,
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        'Çıkış Yap',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: menuPalette.errorColor),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ];
+          },
           child: Material(
             color: onDarkSurface
                 ? Colors.white.withValues(alpha: 0.08)

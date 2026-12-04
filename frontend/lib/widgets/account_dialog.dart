@@ -11,10 +11,11 @@ Future<void> showAccountDialog(
   VoidCallback? onOpenAdminPanel,
 }) {
   if (isMobileViewport(context)) {
+    final palette = context.palette;
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.white,
+      backgroundColor: palette.cardSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -201,26 +202,27 @@ class _AccountDialogState extends State<AccountDialog> {
       builder: (confirmContext) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final dialogPalette = context.palette;
             return AlertDialog(
-              backgroundColor: AppColors.white,
+              backgroundColor: dialogPalette.cardSurface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: AppColors.border),
+                side: BorderSide(color: dialogPalette.border),
               ),
-              title: const Row(
+              title: Row(
                 children: [
                   Icon(
                     Icons.warning_amber_rounded,
-                    color: AppColors.errorRed,
+                    color: dialogPalette.errorColor,
                   ),
-                  SizedBox(width: 10),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'Hesabı Kalıcı Olarak Sil',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: dialogPalette.heading,
                       ),
                     ),
                   ),
@@ -232,12 +234,12 @@ class _AccountDialogState extends State<AccountDialog> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
+                    Text(
                       'Hesabınız kalıcı olarak silinecek ve oturumunuz kapatılacaktır. Daha önce eklediğiniz kayıtlar sistemde korunmaya devam eder. Devam etmek için mevcut parolanızı girin.',
                       style: TextStyle(
                         fontSize: 13.5,
                         height: 1.45,
-                        color: AppColors.ink,
+                        color: dialogPalette.ink,
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -358,6 +360,7 @@ class _AccountDialogState extends State<AccountDialog> {
           return const SizedBox.shrink();
         }
 
+        final palette = context.palette;
         final memberSince = _formatDate(user.createdAtUtc);
 
         final content = Column(
@@ -366,12 +369,12 @@ class _AccountDialogState extends State<AccountDialog> {
                 // Üst Profil Başlığı
                 Container(
                   padding: const EdgeInsets.fromLTRB(22, 20, 14, 18),
-                  decoration: const BoxDecoration(
-                    color: AppColors.iceSurface,
+                  decoration: BoxDecoration(
+                    color: palette.pageBg,
                     borderRadius:
-                        BorderRadius.vertical(top: Radius.circular(24)),
+                        const BorderRadius.vertical(top: Radius.circular(24)),
                     border: Border(
-                      bottom: BorderSide(color: AppColors.border),
+                      bottom: BorderSide(color: palette.border),
                     ),
                   ),
                   child: Row(
@@ -379,8 +382,8 @@ class _AccountDialogState extends State<AccountDialog> {
                       Container(
                         width: 50,
                         height: 50,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
                             colors: [AppColors.skyBlue, AppColors.primaryBlue],
                           ),
                           shape: BoxShape.circle,
@@ -407,10 +410,10 @@ class _AccountDialogState extends State<AccountDialog> {
                               children: [
                                 Text(
                                   user.displayName,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w800,
-                                    color: AppColors.navy,
+                                    color: palette.heading,
                                   ),
                                 ),
                                 Container(
@@ -420,8 +423,8 @@ class _AccountDialogState extends State<AccountDialog> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: user.isAdmin
-                                        ? AppColors.primaryBlue
-                                        : AppColors.softSky,
+                                        ? palette.primary
+                                        : palette.elevatedSurface,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
@@ -431,7 +434,7 @@ class _AccountDialogState extends State<AccountDialog> {
                                       fontWeight: FontWeight.w700,
                                       color: user.isAdmin
                                           ? Colors.white
-                                          : AppColors.deepBlue,
+                                          : palette.accentText,
                                     ),
                                   ),
                                 ),
@@ -440,9 +443,9 @@ class _AccountDialogState extends State<AccountDialog> {
                             const SizedBox(height: 2),
                             Text(
                               user.email,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
-                                color: AppColors.mutedInk,
+                                color: palette.mutedInk,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -450,9 +453,9 @@ class _AccountDialogState extends State<AccountDialog> {
                               const SizedBox(height: 2),
                               Text(
                                 'Üyelik tarihi: $memberSince',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
-                                  color: AppColors.mutedInk,
+                                  color: palette.mutedInk,
                                 ),
                               ),
                             ],
@@ -479,28 +482,28 @@ class _AccountDialogState extends State<AccountDialog> {
                           Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: AppColors.softSky,
+                              color: palette.elevatedSurface,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
                                 color:
-                                    AppColors.primaryBlue.withValues(alpha: 0.35),
+                                    palette.primary.withValues(alpha: 0.35),
                               ),
                             ),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.admin_panel_settings_rounded,
-                                  color: AppColors.primaryBlue,
+                                  color: palette.primary,
                                   size: 24,
                                 ),
                                 const SizedBox(width: 12),
-                                const Expanded(
+                                Expanded(
                                   child: Text(
                                     'Yönetici hesabınızla paneli doğrudan açabilirsiniz.',
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.navy,
+                                      color: palette.heading,
                                     ),
                                   ),
                                 ),
@@ -702,15 +705,15 @@ class _AccountDialogState extends State<AccountDialog> {
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: AppColors.errorRed.withValues(alpha: 0.05),
+                            color: palette.errorColor.withValues(alpha: 0.07),
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(
-                              color: AppColors.errorRed.withValues(alpha: 0.25),
+                              color: palette.errorColor.withValues(alpha: 0.28),
                             ),
                           ),
                           child: Row(
                             children: [
-                              const Expanded(
+                              Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -719,15 +722,15 @@ class _AccountDialogState extends State<AccountDialog> {
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w800,
-                                        color: AppColors.errorRed,
+                                        color: palette.errorColor,
                                       ),
                                     ),
-                                    SizedBox(height: 4),
+                                    const SizedBox(height: 4),
                                     Text(
                                       'Hesabınız kalıcı olarak silinir. Daha önce eklediğiniz kayıtlar sistemde korunmaya devam eder.',
                                       style: TextStyle(
                                         fontSize: 12.5,
-                                        color: AppColors.mutedInk,
+                                        color: palette.mutedInk,
                                       ),
                                     ),
                                   ],
@@ -736,9 +739,9 @@ class _AccountDialogState extends State<AccountDialog> {
                               const SizedBox(width: 12),
                               OutlinedButton(
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.errorRed,
-                                  side: const BorderSide(
-                                    color: AppColors.errorRed,
+                                  foregroundColor: palette.errorColor,
+                                  side: BorderSide(
+                                    color: palette.errorColor,
                                   ),
                                 ),
                                 onPressed: _isDeleting
@@ -757,9 +760,9 @@ class _AccountDialogState extends State<AccountDialog> {
                 // Alt Çubuk: Çıkış Yap
                 Container(
                   padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     border: Border(
-                      top: BorderSide(color: AppColors.border),
+                      top: BorderSide(color: palette.border),
                     ),
                   ),
                   child: Row(
@@ -788,10 +791,10 @@ class _AccountDialogState extends State<AccountDialog> {
         }
 
         return Dialog(
-          backgroundColor: AppColors.white,
+          backgroundColor: palette.cardSurface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
-            side: const BorderSide(color: AppColors.border),
+            side: BorderSide(color: palette.border),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520, maxHeight: 720),
@@ -816,26 +819,27 @@ class _SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: palette.cardSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(icon, size: 19, color: AppColors.primaryBlue),
+              Icon(icon, size: 19, color: palette.primary),
               const SizedBox(width: 8),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.navy,
+                  color: palette.heading,
                 ),
               ),
             ],
@@ -859,7 +863,8 @@ class _StatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isError ? AppColors.errorRed : const Color(0xFF15803D);
+    final palette = context.palette;
+    final color = isError ? palette.errorColor : palette.successColor;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(

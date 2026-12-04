@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/historical_place.dart';
 import '../../services/auth_controller.dart';
+import '../../services/theme_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/map_overlay_controls.dart';
 import 'mobile_place_thumbnail.dart';
@@ -55,17 +56,19 @@ class MobileDiscoverTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final themeController = ThemeScope.maybeOf(context);
     final categoryCounts = _categoryCounts;
     final availableCategories = PlaceCategory.values
         .where((c) => (categoryCounts[c] ?? 0) > 0)
         .toList(growable: false);
 
     return Scaffold(
-      backgroundColor: AppColors.iceSurface,
+      backgroundColor: palette.pageBg,
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
-          color: AppColors.primaryBlue,
+          color: palette.primary,
           onRefresh: onRefresh,
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -81,9 +84,9 @@ class MobileDiscoverTab extends StatelessWidget {
                         height: 40,
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: AppColors.white,
+                          color: palette.cardSurface,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(color: palette.border),
                         ),
                         alignment: Alignment.center,
                         child: Image.asset(
@@ -93,7 +96,7 @@ class MobileDiscoverTab extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -104,11 +107,11 @@ class MobileDiscoverTab extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
+                                color: palette.heading,
                                 height: 1.1,
                               ),
                             ),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             Text(
                               'TÜBİTAK 2204 • Tarih ve Kültür Rehberi',
                               maxLines: 1,
@@ -116,12 +119,40 @@ class MobileDiscoverTab extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.mutedInk,
+                                color: palette.mutedInk,
                               ),
                             ),
                           ],
                         ),
                       ),
+                      if (themeController != null) ...[
+                        IconButton(
+                          key: const ValueKey('mobile_theme_toggle'),
+                          tooltip: palette.isDark
+                              ? 'Gündüz Moduna Geç'
+                              : 'Karanlık Moda Geç',
+                          onPressed: themeController.toggleTheme,
+                          icon: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: palette.cardSurface,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: palette.border),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              palette.isDark
+                                  ? Icons.light_mode_rounded
+                                  : Icons.dark_mode_rounded,
+                              size: 18,
+                              color: palette.isDark
+                                  ? const Color(0xFFFFCA28)
+                                  : palette.heading,
+                            ),
+                          ),
+                        ),
+                      ],
                       if (authController != null)
                         ListenableBuilder(
                           listenable: authController!,
@@ -135,8 +166,8 @@ class MobileDiscoverTab extends StatelessWidget {
                               icon: CircleAvatar(
                                 radius: 17,
                                 backgroundColor: user != null
-                                    ? AppColors.primaryBlue
-                                    : AppColors.softSky,
+                                    ? palette.primary
+                                    : palette.elevatedSurface,
                                 child: user != null
                                     ? Text(
                                         user.displayName.isNotEmpty
@@ -148,10 +179,10 @@ class MobileDiscoverTab extends StatelessWidget {
                                           fontSize: 13,
                                         ),
                                       )
-                                    : const Icon(
+                                    : Icon(
                                         Icons.person_outline,
                                         size: 19,
-                                        color: AppColors.navy,
+                                        color: palette.heading,
                                       ),
                               ),
                             );
@@ -169,15 +200,23 @@ class MobileDiscoverTab extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
+                      gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [AppColors.navy, AppColors.deepBlue],
+                        colors: [
+                          palette.heroGradientStart,
+                          palette.heroGradientEnd,
+                        ],
                       ),
                       borderRadius: BorderRadius.circular(22),
+                      border: palette.isDark
+                          ? Border.all(color: palette.border)
+                          : null,
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.navy.withValues(alpha: 0.22),
+                          color: palette.shadowColor.withValues(
+                            alpha: palette.isDark ? 0.38 : 0.22,
+                          ),
                           blurRadius: 18,
                           offset: const Offset(0, 8),
                         ),
@@ -298,15 +337,15 @@ class MobileDiscoverTab extends StatelessWidget {
 
               // 4. Hızlı Kategori Çipleri
               if (availableCategories.isNotEmpty) ...[
-                const SliverToBoxAdapter(
+                SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     child: Text(
                       'Kategoriler',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: palette.heading,
                       ),
                     ),
                   ),
@@ -322,8 +361,9 @@ class MobileDiscoverTab extends StatelessWidget {
                       itemBuilder: (context, index) {
                         final category = availableCategories[index];
                         final count = categoryCounts[category] ?? 0;
+                        final catColor = palette.readableAccent(category.color);
                         return Material(
-                          color: AppColors.white,
+                          color: palette.cardSurface,
                           borderRadius: BorderRadius.circular(999),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(999),
@@ -335,7 +375,7 @@ class MobileDiscoverTab extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: AppColors.border),
+                                border: Border.all(color: palette.border),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -343,15 +383,15 @@ class MobileDiscoverTab extends StatelessWidget {
                                   CategoryVectorIcon(
                                     category: category,
                                     size: 16,
-                                    color: category.color,
+                                    color: catColor,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
                                     category.label,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
-                                      color: AppColors.navy,
+                                      color: palette.heading,
                                     ),
                                   ),
                                   const SizedBox(width: 6),
@@ -361,8 +401,8 @@ class MobileDiscoverTab extends StatelessWidget {
                                       vertical: 1,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: category.color.withValues(
-                                        alpha: 0.14,
+                                      color: catColor.withValues(
+                                        alpha: palette.isDark ? 0.22 : 0.14,
                                       ),
                                       borderRadius: BorderRadius.circular(999),
                                     ),
@@ -371,7 +411,7 @@ class MobileDiscoverTab extends StatelessWidget {
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w800,
-                                        color: category.color,
+                                        color: catColor,
                                       ),
                                     ),
                                   ),
@@ -393,13 +433,13 @@ class MobileDiscoverTab extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 0, 12, 10),
                   child: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Öne Çıkan Duraklar',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.navy,
+                            color: palette.heading,
                           ),
                         ),
                       ),
@@ -413,12 +453,12 @@ class MobileDiscoverTab extends StatelessWidget {
               ),
 
               if (isLoading && places.isEmpty)
-                const SliverToBoxAdapter(
+                SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 36),
+                    padding: const EdgeInsets.symmetric(vertical: 36),
                     child: Center(
                       child: CircularProgressIndicator(
-                        color: AppColors.primaryBlue,
+                        color: palette.primary,
                       ),
                     ),
                   ),
@@ -432,18 +472,18 @@ class MobileDiscoverTab extends StatelessWidget {
                         padding: const EdgeInsets.all(16),
                         child: Column(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.cloud_off_rounded,
-                              color: AppColors.errorRed,
+                              color: palette.errorColor,
                               size: 32,
                             ),
                             const SizedBox(height: 8),
                             Text(
                               errorMessage!,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
-                                color: AppColors.mutedInk,
+                                color: palette.mutedInk,
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -547,12 +587,13 @@ class _CompactStatChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: palette.cardSurface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Row(
         children: [
@@ -560,11 +601,11 @@ class _CompactStatChip extends StatelessWidget {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-              color: AppColors.softSky,
+              color: palette.elevatedSurface,
               borderRadius: BorderRadius.circular(9),
             ),
             alignment: Alignment.center,
-            child: Icon(icon, size: 16, color: AppColors.primaryBlue),
+            child: Icon(icon, size: 16, color: palette.primary),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -576,10 +617,10 @@ class _CompactStatChip extends StatelessWidget {
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.navy,
+                    color: palette.heading,
                     height: 1.05,
                   ),
                 ),
@@ -587,10 +628,10 @@ class _CompactStatChip extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedInk,
+                    color: palette.mutedInk,
                   ),
                 ),
               ],
@@ -613,11 +654,12 @@ class _MobileFeaturedPlaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = place.category.color;
+    final palette = context.palette;
+    final accent = palette.readableAccent(place.category.color);
     return SizedBox(
       width: 224,
       child: Material(
-        color: AppColors.white,
+        color: palette.cardSurface,
         borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -625,7 +667,7 @@ class _MobileFeaturedPlaceCard extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: palette.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -683,10 +725,10 @@ class _MobileFeaturedPlaceCard extends StatelessWidget {
                           place.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.navy,
+                            color: palette.heading,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -695,10 +737,10 @@ class _MobileFeaturedPlaceCard extends StatelessWidget {
                             place.summary,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               height: 1.38,
-                              color: AppColors.mutedInk,
+                              color: palette.mutedInk,
                             ),
                           ),
                         ),
