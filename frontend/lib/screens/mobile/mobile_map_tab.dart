@@ -64,7 +64,24 @@ class MobileMapTabState extends State<MobileMapTab>
   static const double _initialZoom = 15.0;
   static const double _minZoom = 11.0;
   static const double _maxZoom = 18.5;
-  double _currentZoom = _initialZoom;
+
+  /// Zoom'u 0.25'lik adımlara kuantize ederek yalnızca MarkerLayer'ı günceller.
+  final ValueNotifier<int> _zoomLevel =
+      ValueNotifier<int>((_initialZoom * 4).round());
+
+  // Türetilmiş veriler (her build'de yeniden hesaplanmaz).
+  List<HistoricalPlace> _categoryPlaces = const [];
+  List<HistoricalPlace> _visiblePlaces = const [];
+  Map<String, int> _displayStopNumbers = const {};
+  Map<PlaceCategory, int> _categoryCounts = const {};
+  List<PlaceCategory> _availableCategories = const [];
+  List<LatLng> _routeWaypoints = const [];
+  String? _routeKey;
+  List<Polyline> _cachedPolylines = const [];
+  List<LatLng>? _lastPolylinePoints;
+
+  final Map<int, List<PlaceCluster>> _clusterCache = {};
+  final Map<int, List<Marker>> _markerCache = {};
 
   bool get _shouldUseStreetRouting =>
       widget.walkingRouteService != null || widget.enableNetworkTiles;
@@ -74,14 +91,25 @@ class MobileMapTabState extends State<MobileMapTab>
     super.initState();
     _ownsWalkingRouteService = widget.walkingRouteService == null;
     _walkingRouteService = widget.walkingRouteService ?? WalkingRouteService();
+    _recomputeDerived();
   }
 
   @override
   void didUpdateWidget(covariant MobileMapTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final placesChanged = !identical(oldWidget.places, widget.places);
+    final routingChanged =
+        oldWidget.enableNetworkTiles != widget.enableNetworkTiles ||
+            oldWidget.walkingRouteService != widget.walkingRouteService;
+
     if (_selectedPlace != null &&
         !widget.places.any((p) => p.id == _selectedPlace!.id)) {
       _selectedPlace = null;
+      _markerCache.clear();
+    }
+
+    if (placesChanged || routingChanged) {
+      _recomputeDerived();
     }
   }
 
@@ -90,6 +118,7 @@ class MobileMapTabState extends State<MobileMapTab>
     if (_ownsWalkingRouteService) {
       _walkingRouteService.dispose();
     }
+    _zoomLevel.dispose();
     _searchController.dispose();
     _mapController.dispose();
     super.dispose();
@@ -112,6 +141,7 @@ class MobileMapTabState extends State<MobileMapTab>
       _searchQuery = '';
       _searchController.clear();
       _selectedPlace = place;
+      _recomputeDerived();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -128,44 +158,106 @@ class MobileMapTabState extends State<MobileMapTab>
   /// Adım adım rehberli rotayı 1. duraktan başlatır.
   void startGuidedRoute() {
     if (widget.places.isEmpty) {
-      setState(() => _showRoute = true);
+      setState(() {
+        _showRoute = true;
+        _ensureWalkingRoute();
+      });
       return;
     }
     focusPlace(widget.places.first, showRoute: true);
   }
 
-  List<HistoricalPlace> get _categoryPlaces {
-    if (_selectedCategory == null) return widget.places;
-    return widget.places
-        .where((p) => p.category == _selectedCategory)
-        .toList(growable: false);
-  }
-
-  Map<String, int> get _displayStopNumbers {
-    if (_selectedCategory == null) {
-      return {for (final p in widget.places) p.id: p.stopNumber};
-    }
-    final scoped = _categoryPlaces;
-    return {for (var i = 0; i < scoped.length; i++) scoped[i].id: i + 1};
-  }
-
-  Map<PlaceCategory, int> get _categoryCounts {
+  void _recomputeDerived() {
     final counts = {for (final c in PlaceCategory.values) c: 0};
     for (final p in widget.places) {
       counts[p.category] = (counts[p.category] ?? 0) + 1;
     }
-    return counts;
+    _categoryCounts = counts;
+    _availableCategories = PlaceCategory.values
+        .where((c) => (counts[c] ?? 0) > 0 || _selectedCategory == c)
+        .toList(growable: false);
+
+    _categoryPlaces = _selectedCategory == null
+        ? widget.places
+        : widget.places
+            .where((p) => p.category == _selectedCategory)
+            .toList(growable: false);
+
+    _displayStopNumbers = _selectedCategory == null
+        ? {for (final p in widget.places) p.id: p.stopNumber}
+        : {
+            for (var i = 0; i < _categoryPlaces.length; i++)
+              _categoryPlaces[i].id: i + 1,
+          };
+
+    final q = _searchQuery.trim().toLowerCase();
+    _visiblePlaces = q.isEmpty
+        ? _categoryPlaces
+        : _categoryPlaces.where((p) {
+            return p.name.toLowerCase().contains(q) ||
+                p.subtitle.toLowerCase().contains(q) ||
+                p.category.label.toLowerCase().contains(q) ||
+                p.era.label.toLowerCase().contains(q);
+          }).toList(growable: false);
+
+    _clusterCache.clear();
+    _markerCache.clear();
+
+    if (_visiblePlaces.length >= 2) {
+      _routeWaypoints =
+          _visiblePlaces.map((p) => p.coordinates).toList(growable: false);
+      _routeKey = WalkingRouteService.buildCacheKey(_routeWaypoints);
+    } else {
+      _routeWaypoints = const [];
+      _routeKey = null;
+    }
+
+    _ensureWalkingRoute();
   }
 
-  List<HistoricalPlace> get _filteredPlaces {
-    final q = _searchQuery.trim().toLowerCase();
-    return _categoryPlaces.where((p) {
-      if (q.isEmpty) return true;
-      return p.name.toLowerCase().contains(q) ||
-          p.subtitle.toLowerCase().contains(q) ||
-          p.category.label.toLowerCase().contains(q) ||
-          p.era.label.toLowerCase().contains(q);
-    }).toList(growable: false);
+  void _updatePolylineCache(List<LatLng>? points) {
+    if (identical(points, _lastPolylinePoints)) return;
+    _lastPolylinePoints = points;
+    if (points == null || points.length < 2) {
+      _cachedPolylines = const [];
+      return;
+    }
+    _cachedPolylines = [
+      Polyline(
+        points: points,
+        strokeWidth: 4.0,
+        color: AppColors.skyBlue.withValues(alpha: 0.95),
+        borderStrokeWidth: 2,
+        borderColor: AppColors.navy.withValues(alpha: 0.72),
+        strokeCap: StrokeCap.round,
+        strokeJoin: StrokeJoin.round,
+        pattern: StrokePattern.dashed(segments: const [9, 6]),
+      ),
+    ];
+  }
+
+  void _ensureWalkingRoute() {
+    if (!_showRoute || _routeWaypoints.length < 2 || _routeKey == null) {
+      _updatePolylineCache(null);
+      return;
+    }
+    final cached = _walkingRouteService.getCached(_routeWaypoints);
+    if (cached != null) {
+      _updatePolylineCache(cached.points);
+      return;
+    }
+    if (_resolvedRouteKey == _routeKey && _resolvedRoutePoints.length >= 2) {
+      _updatePolylineCache(_resolvedRoutePoints);
+      return;
+    }
+    if (!_shouldUseStreetRouting) {
+      _updatePolylineCache(_routeWaypoints);
+      return;
+    }
+    _updatePolylineCache(null);
+    if (_pendingRouteKey != _routeKey) {
+      _startWalkingRouteFetch(_routeWaypoints, _routeKey!);
+    }
   }
 
   String get _tileUrl => _layerMode == MapLayerMode.satellite
@@ -181,6 +273,9 @@ class MobileMapTabState extends State<MobileMapTab>
         _pendingRouteKey = null;
         _resolvedRouteKey = routeKey;
         _resolvedRoutePoints = result.points;
+        if (_showRoute && _routeKey == routeKey) {
+          _updatePolylineCache(result.points);
+        }
       });
     });
   }
@@ -234,6 +329,7 @@ class MobileMapTabState extends State<MobileMapTab>
           _selectedPlace!.category != category) {
         _selectedPlace = null;
       }
+      _recomputeDerived();
     });
 
     if (category == null) {
@@ -271,6 +367,9 @@ class MobileMapTabState extends State<MobileMapTab>
         _searchQuery = '';
         _searchController.clear();
         FocusScope.of(context).unfocus();
+        _recomputeDerived();
+      } else {
+        _markerCache.clear();
       }
     });
     final targetZoom =
@@ -279,7 +378,7 @@ class MobileMapTabState extends State<MobileMapTab>
   }
 
   void _stepToAdjacentPlace(int delta) {
-    final list = _filteredPlaces.isNotEmpty ? _filteredPlaces : widget.places;
+    final list = _visiblePlaces.isNotEmpty ? _visiblePlaces : widget.places;
     if (list.isEmpty) return;
     final currentIdx = _selectedPlace == null
         ? 0
@@ -294,8 +393,9 @@ class MobileMapTabState extends State<MobileMapTab>
     final b = cluster.bounds;
     final latSpan = (b.maxLat - b.minLat).abs();
     final lngSpan = (b.maxLng - b.minLng).abs();
+    final currentZoom = _mapController.camera.zoom;
 
-    if (_currentZoom >= _maxZoom - 0.35 ||
+    if (currentZoom >= _maxZoom - 0.35 ||
         (latSpan < 0.00012 && lngSpan < 0.00012)) {
       _showClusterBottomSheet(cluster);
       return;
@@ -304,7 +404,7 @@ class MobileMapTabState extends State<MobileMapTab>
     final centerLat = (b.minLat + b.maxLat) / 2.0;
     final centerLng = (b.minLng + b.maxLng) / 2.0;
     final targetZoom =
-        math.min(_maxZoom, _currentZoom + 1.5).clamp(_minZoom, _maxZoom);
+        math.min(_maxZoom, currentZoom + 1.5).clamp(_minZoom, _maxZoom);
     _animatedMapMove(LatLng(centerLat, centerLng), targetZoom);
   }
 
@@ -402,39 +502,103 @@ class MobileMapTabState extends State<MobileMapTab>
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final visiblePlaces = _filteredPlaces;
-    final displayStopNumbers = _displayStopNumbers;
-    final categoryCounts = _categoryCounts;
-    final availableCategories = PlaceCategory.values
-        .where((c) => (categoryCounts[c] ?? 0) > 0 || _selectedCategory == c)
-        .toList(growable: false);
-    final selected = _selectedPlace;
+  List<Marker> _markersFor(int zoomLevel) {
+    final cached = _markerCache[zoomLevel];
+    if (cached != null) return cached;
 
-    // Yürüyüş rotası noktaları
-    List<LatLng>? activeRoutePoints;
-    if (_showRoute && visiblePlaces.length >= 2) {
-      final waypoints =
-          visiblePlaces.map((p) => p.coordinates).toList(growable: false);
-      final routeKey = WalkingRouteService.buildCacheKey(waypoints);
-      final cached = _walkingRouteService.getCached(waypoints);
-      if (cached != null) {
-        activeRoutePoints = cached.points;
-      } else if (_resolvedRouteKey == routeKey &&
-          _resolvedRoutePoints.length >= 2) {
-        activeRoutePoints = _resolvedRoutePoints;
-      } else if (!_shouldUseStreetRouting) {
-        activeRoutePoints = waypoints;
-      } else if (_pendingRouteKey != routeKey) {
-        _startWalkingRouteFetch(waypoints, routeKey);
+    final clusters = _clusterCache.putIfAbsent(
+      zoomLevel,
+      () => PlaceClusterer.cluster(
+        places: _visiblePlaces,
+        zoom: zoomLevel / 4.0,
+      ),
+    );
+
+    final selected = _selectedPlace;
+    final markers = <Marker>[];
+    Marker? selectedMarker;
+
+    for (final cluster in clusters) {
+      if (cluster.isCluster) {
+        final containsSelected =
+            selected != null && cluster.places.any((p) => p.id == selected.id);
+        final repCount =
+            cluster.representativePlaces(maxIcons: 3).length.clamp(1, 3);
+        final digitCount = cluster.places.length.toString().length;
+        // Sembol topları + dolgu + "+N" rozeti için taşmasız genişlik
+        final clusterWidth = 88.0 + (repCount - 1) * 22.0 + digitCount * 14.0;
+        final marker = Marker(
+          key: ValueKey('mobile_cluster_${cluster.key}'),
+          point: cluster.center,
+          width: clusterWidth,
+          height: 54,
+          alignment: Alignment.center,
+          child: PlaceClusterMarkerWidget(
+            cluster: cluster,
+            containsSelected: containsSelected,
+            onTap: () => _handleClusterTap(cluster),
+          ),
+        );
+        if (containsSelected) {
+          selectedMarker = marker;
+        } else {
+          markers.add(marker);
+        }
+        continue;
+      }
+
+      final place = cluster.singlePlace;
+      final isSelected = selected?.id == place.id;
+      final marker = Marker(
+        key: ValueKey('mobile_marker_${place.id}'),
+        point: place.coordinates,
+        width: isSelected ? 156 : 64,
+        height: isSelected ? 112 : 64,
+        alignment: Alignment.center,
+        child: PlaceMarkerWidget(
+          key: ValueKey('place_marker_${place.id}'),
+          place: place,
+          isSelected: isSelected,
+          displayStopNumber: _displayStopNumbers[place.id] ?? place.stopNumber,
+          onTap: () => _selectPlace(place),
+        ),
+      );
+      if (isSelected) {
+        selectedMarker = marker;
+      } else {
+        markers.add(marker);
       }
     }
 
-    final placeClusters = PlaceClusterer.cluster(
-      places: visiblePlaces,
-      zoom: _currentZoom,
-    );
+    if (selectedMarker != null) {
+      markers.add(selectedMarker);
+    }
+
+    if (_userLocation != null) {
+      markers.add(
+        Marker(
+          key: const ValueKey('mobile_user_location_marker'),
+          point: _userLocation!,
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          child: const _UserLocationDot(),
+        ),
+      );
+    }
+
+    final result = List<Marker>.unmodifiable(markers);
+    _markerCache[zoomLevel] = result;
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visiblePlaces = _visiblePlaces;
+    final displayStopNumbers = _displayStopNumbers;
+    final categoryCounts = _categoryCounts;
+    final availableCategories = _availableCategories;
+    final selected = _selectedPlace;
 
     final navList = visiblePlaces.isNotEmpty ? visiblePlaces : widget.places;
     final effectiveIndex = selected == null || navList.isEmpty
@@ -464,22 +628,25 @@ class MobileMapTabState extends State<MobileMapTab>
                 flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
               ),
               onPositionChanged: (camera, _) {
-                final nextZoom = camera.zoom;
-                if ((nextZoom - _currentZoom).abs() < 0.08) return;
+                final nextLevel = (camera.zoom * 4).round();
+                if (nextLevel == _zoomLevel.value) return;
                 if (SchedulerBinding.instance.schedulerPhase ==
                     SchedulerPhase.persistentCallbacks) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted && (nextZoom - _currentZoom).abs() >= 0.08) {
-                      setState(() => _currentZoom = nextZoom);
+                    if (mounted && nextLevel != _zoomLevel.value) {
+                      _zoomLevel.value = nextLevel;
                     }
                   });
                 } else if (mounted) {
-                  setState(() => _currentZoom = nextZoom);
+                  _zoomLevel.value = nextLevel;
                 }
               },
               onTap: (_, _) {
                 if (_selectedPlace != null) {
-                  setState(() => _selectedPlace = null);
+                  setState(() {
+                    _selectedPlace = null;
+                    _markerCache.clear();
+                  });
                 }
               },
             ),
@@ -490,89 +657,26 @@ class MobileMapTabState extends State<MobileMapTab>
                   urlTemplate: _tileUrl,
                   userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
                   maxNativeZoom: 19,
+                  panBuffer: 0,
+                  keepBuffer: 1,
+                  tileDisplay: const TileDisplay.fadeIn(
+                    duration: Duration(milliseconds: 80),
+                  ),
                 )
               else
                 const ColoredBox(color: Color(0xFFDCE6EE)),
-              if (activeRoutePoints != null && activeRoutePoints.length >= 2)
+              if (_cachedPolylines.isNotEmpty)
                 PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: activeRoutePoints,
-                      strokeWidth: 4.0,
-                      color: AppColors.skyBlue.withValues(alpha: 0.95),
-                      borderStrokeWidth: 2,
-                      borderColor: AppColors.navy.withValues(alpha: 0.72),
-                      strokeCap: StrokeCap.round,
-                      strokeJoin: StrokeJoin.round,
-                      pattern: StrokePattern.dashed(segments: const [9, 6]),
-                    ),
-                  ],
+                  simplificationTolerance: 0.8,
+                  polylines: _cachedPolylines,
                 ),
-              MarkerLayer(
-                markers: [
-                  ...placeClusters.map((cluster) {
-                    if (cluster.isCluster) {
-                      final containsSelected = selected != null &&
-                          cluster.places.any((p) => p.id == selected.id);
-                      return Marker(
-                        key: ValueKey(
-                          'mobile_cluster_${cluster.places.map((p) => p.id).join('_')}',
-                        ),
-                        point: cluster.center,
-                        width: 150,
-                        height: 54,
-                        alignment: Alignment.center,
-                        child: PlaceClusterMarkerWidget(
-                          cluster: cluster,
-                          containsSelected: containsSelected,
-                          onTap: () => _handleClusterTap(cluster),
-                        ),
-                      );
-                    }
-
-                    final place = cluster.singlePlace;
-                    final isSelected = selected?.id == place.id;
-                    return Marker(
-                      key: ValueKey('mobile_marker_${place.id}'),
-                      point: place.coordinates,
-                      width: 156,
-                      height: 100,
-                      alignment: Alignment.center,
-                      child: PlaceMarkerWidget(
-                        key: ValueKey('place_marker_${place.id}'),
-                        place: place,
-                        isSelected: isSelected,
-                        displayStopNumber:
-                            displayStopNumbers[place.id] ?? place.stopNumber,
-                        onTap: () => _selectPlace(place),
-                      ),
-                    );
-                  }),
-                  if (_userLocation != null)
-                    Marker(
-                      key: const ValueKey('mobile_user_location_marker'),
-                      point: _userLocation!,
-                      width: 40,
-                      height: 40,
-                      alignment: Alignment.center,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.primaryBlue.withValues(alpha: 0.22),
-                        ),
-                        alignment: Alignment.center,
-                        child: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.primaryBlue,
-                            border: Border.all(color: Colors.white, width: 2.5),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+              ValueListenableBuilder<int>(
+                valueListenable: _zoomLevel,
+                builder: (context, level, _) {
+                  return MarkerLayer(
+                    markers: _markersFor(level),
+                  );
+                },
               ),
             ],
           ),
@@ -601,7 +705,10 @@ class MobileMapTabState extends State<MobileMapTab>
                           TextField(
                             key: const ValueKey('mobile_map_search_field'),
                             controller: _searchController,
-                            onChanged: (v) => setState(() => _searchQuery = v),
+                            onChanged: (v) => setState(() {
+                              _searchQuery = v;
+                              _recomputeDerived();
+                            }),
                             decoration: InputDecoration(
                               hintText: 'Tarihî durak ara...',
                               filled: false,
@@ -622,7 +729,10 @@ class MobileMapTabState extends State<MobileMapTab>
                                   ? IconButton(
                                       onPressed: () {
                                         _searchController.clear();
-                                        setState(() => _searchQuery = '');
+                                        setState(() {
+                                          _searchQuery = '';
+                                          _recomputeDerived();
+                                        });
                                       },
                                       icon: const Icon(
                                         Icons.close_rounded,
@@ -764,7 +874,10 @@ class MobileMapTabState extends State<MobileMapTab>
                     icon: Icons.route_rounded,
                     tooltip: _showRoute ? 'Rotayı Gizle' : 'Adım Adım Rota',
                     active: _showRoute,
-                    onTap: () => setState(() => _showRoute = !_showRoute),
+                    onTap: () => setState(() {
+                      _showRoute = !_showRoute;
+                      _ensureWalkingRoute();
+                    }),
                   ),
                   const SizedBox(height: 10),
                   _MobileMapCircleButton(
@@ -794,7 +907,10 @@ class MobileMapTabState extends State<MobileMapTab>
                   totalCount: navList.length,
                   scrollController: scrollController,
                   isBottomSheet: true,
-                  onClose: () => setState(() => _selectedPlace = null),
+                  onClose: () => setState(() {
+                    _selectedPlace = null;
+                    _markerCache.clear();
+                  }),
                   onPrevious: () => _stepToAdjacentPlace(-1),
                   onNext: () => _stepToAdjacentPlace(1),
                   onFocusMap: () => _animatedMapMove(selected.coordinates, 17.2),
@@ -961,6 +1077,32 @@ class _MobileMapCircleButton extends StatelessWidget {
               size: 21,
               color: active ? Colors.white : AppColors.navy,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UserLocationDot extends StatelessWidget {
+  const _UserLocationDot();
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: Container(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: AppColors.primaryBlue.withValues(alpha: 0.22),
+        ),
+        alignment: Alignment.center,
+        child: Container(
+          width: 16,
+          height: 16,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.primaryBlue,
+            border: Border.all(color: Colors.white, width: 2.5),
           ),
         ),
       ),

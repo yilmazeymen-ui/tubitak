@@ -25,6 +25,21 @@ class PlaceClusterMarkerWidget extends StatefulWidget {
 
 class _PlaceClusterMarkerWidgetState extends State<PlaceClusterMarkerWidget> {
   bool _isHovered = false;
+  late String _tooltipMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _tooltipMessage = _buildTooltip();
+  }
+
+  @override
+  void didUpdateWidget(covariant PlaceClusterMarkerWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.cluster, widget.cluster)) {
+      _tooltipMessage = _buildTooltip();
+    }
+  }
 
   String _buildTooltip() {
     final places = widget.cluster.places;
@@ -47,114 +62,107 @@ class _PlaceClusterMarkerWidgetState extends State<PlaceClusterMarkerWidget> {
     final double stackWidth =
         reps.isEmpty ? ballSize : ballSize + (reps.length - 1) * step;
 
-    return Tooltip(
-      message: _buildTooltip(),
-      waitDuration: const Duration(milliseconds: 260),
-      child: Center(
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _isHovered = true),
-          onExit: (_) => setState(() => _isHovered = false),
-          child: GestureDetector(
-            onTap: widget.onTap,
-            child: AnimatedScale(
-              scale: _isHovered
-                  ? 1.08
-                  : widget.containsSelected
-                      ? 1.04
-                      : 1.0,
-              duration: const Duration(milliseconds: 170),
-              curve: Curves.easeOutCubic,
-              child: AnimatedContainer(
+    return RepaintBoundary(
+      child: Tooltip(
+        message: _tooltipMessage,
+        waitDuration: const Duration(milliseconds: 260),
+        child: Center(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _isHovered = true),
+            onExit: (_) => setState(() => _isHovered = false),
+            child: GestureDetector(
+              onTap: widget.onTap,
+              child: AnimatedScale(
+                scale: _isHovered
+                    ? 1.08
+                    : widget.containsSelected
+                        ? 1.04
+                        : 1.0,
                 duration: const Duration(milliseconds: 170),
-                padding: const EdgeInsets.fromLTRB(5, 5, 8, 5),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.96),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: active
-                        ? AppColors.primaryBlue
-                        : AppColors.navy.withValues(alpha: 0.22),
-                    width: active ? 2.0 : 1.4,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (active ? AppColors.primaryBlue : Colors.black)
-                          .withValues(alpha: active ? 0.34 : 0.28),
-                      blurRadius: active ? 14 : 9,
-                      offset: const Offset(0, 4),
+                curve: Curves.easeOutCubic,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(5, 5, 8, 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.96),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: active
+                          ? AppColors.primaryBlue
+                          : AppColors.navy.withValues(alpha: 0.22),
+                      width: active ? 2.0 : 1.4,
                     ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // 2-3 adet üst üste binen renkli sembol topu
-                    SizedBox(
-                      width: stackWidth,
-                      height: ballSize,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          for (var i = 0; i < reps.length; i++)
-                            Positioned(
-                              left: i * step,
-                              top: 0,
-                              child: Container(
-                                width: ballSize,
-                                height: ballSize,
-                                decoration: BoxDecoration(
-                                  color: reps[i].category.color,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white,
-                                    width: 2.2,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.16,
-                                      ),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 1.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (active ? AppColors.primaryBlue : Colors.black)
+                            .withValues(alpha: active ? 0.34 : 0.28),
+                        blurRadius: active ? 14 : 9,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // 2-3 adet üst üste binen renkli sembol topu
+                      SizedBox(
+                        width: stackWidth,
+                        height: ballSize,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            for (var i = 0; i < reps.length; i++)
+                              Positioned(
+                                left: i * step,
+                                top: 0,
+                                child: Container(
+                                  width: ballSize,
+                                  height: ballSize,
+                                  decoration: BoxDecoration(
+                                    color: reps[i].category.color,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 2.2,
                                     ),
-                                  ],
-                                ),
-                                child: Center(
-                                  child: PlaceSymbol(
-                                    type: reps[i].symbolType,
-                                    size: 17,
-                                    color: Colors.white,
+                                  ),
+                                  child: Center(
+                                    child: PlaceSymbol(
+                                      type: reps[i].symbolType,
+                                      size: 17,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    // Kapsanan konum sayısı (+3, +10 vb.)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: active ? AppColors.primaryBlue : AppColors.navy,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '+$count',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                          height: 1.0,
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      // Kapsanan konum sayısı (+3, +10 vb.)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color:
+                              active ? AppColors.primaryBlue : AppColors.navy,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '+$count',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                            height: 1.0,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -6,13 +6,20 @@ import '../models/historical_place.dart';
 
 /// Harita üzerinde yakınlaşma seviyesine göre birleştirilen tekil veya çoklu durak grubu.
 class PlaceCluster {
-  const PlaceCluster({
+  PlaceCluster({
     required this.places,
     required this.center,
-  });
+  }) : key = places.length == 1
+            ? places.first.id
+            : places.map((p) => p.id).join('_');
 
   final List<HistoricalPlace> places;
   final LatLng center;
+
+  /// Kümedeki durak kimliklerinden bir kez üretilen kararlı anahtar.
+  ///
+  /// Marker `Key` değerleri için her build'de string birleştirme yapılmasını önler.
+  final String key;
 
   bool get isCluster => places.length > 1;
 
@@ -75,8 +82,7 @@ class PlaceClusterer {
     return defaultClusterRadiusPx - (defaultClusterRadiusPx - 42.0) * t;
   }
 
-  static ({double x, double y}) _projectToPixels(LatLng point, double zoom) {
-    final scale = 256.0 * math.pow(2.0, zoom);
+  static ({double x, double y}) _projectToPixels(LatLng point, double scale) {
     final clampedLat = point.latitude.clamp(-85.05112878, 85.05112878);
     final latRad = clampedLat * math.pi / 180.0;
     final x = ((point.longitude + 180.0) / 360.0) * scale;
@@ -107,10 +113,11 @@ class PlaceClusterer {
 
     final radius = clusterRadiusPx ?? effectiveRadiusForZoom(zoom);
     final radiusSq = radius * radius;
+    final scale = 256.0 * math.pow(2.0, zoom);
     final buckets = <_ClusterBucket>[];
 
     for (final place in places) {
-      final px = _projectToPixels(place.coordinates, zoom);
+      final px = _projectToPixels(place.coordinates, scale);
       _ClusterBucket? nearest;
       var nearestDistSq = double.infinity;
 
@@ -130,26 +137,51 @@ class PlaceClusterer {
     }
 
     // İkinci geçiş: Ağırlık merkezi kayarak birbirine çok yaklaşan komşu kümeleri birleştir.
+    //
+    // Sonuç, "ilk birleşebilir (i, j) çiftini bul, birleştir, baştan başla"
+    // yaklaşımıyla birebir aynıdır; ancak her birleşmeden sonra tüm listeyi
+    // yeniden taramak yerine yalnızca merkezi değişen kümeyi yeniden kontrol eder.
     final mergeRadiusSq = (radius * 0.85) * (radius * 0.85);
-    var mergedAny = true;
-    while (mergedAny && buckets.length > 1) {
-      mergedAny = false;
-      for (var i = 0; i < buckets.length && !mergedAny; i++) {
-        for (var j = i + 1; j < buckets.length; j++) {
-          final distSq = _squaredDist(
-            buckets[i].centerX,
-            buckets[i].centerY,
-            buckets[j].centerX,
-            buckets[j].centerY,
-          );
-          if (distSq <= mergeRadiusSq) {
-            buckets[i].mergeFrom(buckets[j]);
-            buckets.removeAt(j);
-            mergedAny = true;
+    bool canMerge(int a, int b) =>
+        _squaredDist(
+          buckets[a].centerX,
+          buckets[a].centerY,
+          buckets[b].centerX,
+          buckets[b].centerY,
+        ) <=
+        mergeRadiusSq;
+
+    var i = 0;
+    while (i < buckets.length) {
+      var merged = false;
+      for (var j = i + 1; j < buckets.length; j++) {
+        if (canMerge(i, j)) {
+          buckets[i].mergeFrom(buckets.removeAt(j));
+          merged = true;
+          break;
+        }
+      }
+      if (!merged) {
+        i++;
+        continue;
+      }
+
+      // Merkezi kayan küme, kendinden önceki kümelerden biriyle artık
+      // birleşebilir hale gelmiş olabilir (diğer önceki çiftler değişmedi).
+      var target = i;
+      while (true) {
+        var found = -1;
+        for (var a = 0; a < target; a++) {
+          if (canMerge(a, target)) {
+            found = a;
             break;
           }
         }
+        if (found < 0) break;
+        buckets[found].mergeFrom(buckets.removeAt(target));
+        target = found;
       }
+      i = target;
     }
 
     return buckets.map((b) => b.toCluster()).toList(growable: false);

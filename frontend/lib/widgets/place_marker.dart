@@ -46,10 +46,11 @@ class _PlaceMarkerWidgetState extends State<PlaceMarkerWidget> {
     final showLabel = _isHovered || widget.isSelected;
     final active = showLabel;
 
-    return Stack(
-      clipBehavior: Clip.none,
-      alignment: Alignment.center,
-      children: [
+    return RepaintBoundary(
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
         // Yalnızca sembol dairesi tıklama ve hover algılar; böylece komşu
         // durakların seçilmesini engellemez.
         MouseRegion(
@@ -203,6 +204,7 @@ class _PlaceMarkerWidgetState extends State<PlaceMarkerWidget> {
             ),
           ),
       ],
+      ),
     );
   }
 }
