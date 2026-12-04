@@ -1,18 +1,40 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Uygulamanın gündüz / karanlık tema tercihini yönetir ve cihazda/tarayıcıda saklar.
+/// Kayıtlı bir tercih yoksa ilk açılışta cihaz/tarayıcı tema ayarını kullanır.
 class ThemeController extends ChangeNotifier {
   ThemeController({
-    ThemeMode initialMode = ThemeMode.light,
-  }) : _themeMode = initialMode;
+    ThemeMode initialMode = ThemeMode.system,
+    Brightness Function()? platformBrightnessProvider,
+  })  : _themeMode = initialMode,
+        _platformBrightnessProvider =
+            platformBrightnessProvider ?? _defaultPlatformBrightness;
 
   static const String _storageKey = 'adim_adim_theme_mode_v1';
+
+  static Brightness _defaultPlatformBrightness() {
+    try {
+      return WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    } catch (_) {
+      return PlatformDispatcher.instance.platformBrightness;
+    }
+  }
+
+  final Brightness Function() _platformBrightnessProvider;
 
   ThemeMode _themeMode;
 
   ThemeMode get themeMode => _themeMode;
-  bool get isDark => _themeMode == ThemeMode.dark;
+
+  bool get isDark {
+    if (_themeMode == ThemeMode.system) {
+      return _platformBrightnessProvider() == Brightness.dark;
+    }
+    return _themeMode == ThemeMode.dark;
+  }
 
   Future<void> loadSavedTheme() async {
     try {
@@ -36,10 +58,14 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _storageKey,
-        mode == ThemeMode.dark ? 'dark' : 'light',
-      );
+      if (mode == ThemeMode.system) {
+        await prefs.remove(_storageKey);
+      } else {
+        await prefs.setString(
+          _storageKey,
+          mode == ThemeMode.dark ? 'dark' : 'light',
+        );
+      }
     } catch (_) {
       // Depolama hatası tema geçişini engellemez.
     }

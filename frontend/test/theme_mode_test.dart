@@ -76,24 +76,87 @@ void main() {
     );
   });
 
+  test('ThemeController ilk açılışta cihaz/tarayıcı temasını kullanır', () async {
+    final darkSystemController = ThemeController(
+      platformBrightnessProvider: () => Brightness.dark,
+    );
+    expect(darkSystemController.themeMode, ThemeMode.system);
+    expect(darkSystemController.isDark, isTrue);
+
+    await darkSystemController.loadSavedTheme();
+    expect(darkSystemController.themeMode, ThemeMode.system);
+    expect(darkSystemController.isDark, isTrue);
+
+    await darkSystemController.toggleTheme();
+    expect(darkSystemController.themeMode, ThemeMode.light);
+    expect(darkSystemController.isDark, isFalse);
+
+    final lightSystemController = ThemeController(
+      platformBrightnessProvider: () => Brightness.light,
+    );
+    expect(lightSystemController.themeMode, ThemeMode.system);
+    expect(lightSystemController.isDark, isFalse);
+  });
+
   test('ThemeController tercih değişikliği SharedPreferences üzerine kaydedilir ve geri yüklenir', () async {
-    final controller = ThemeController();
+    final controller = ThemeController(
+      platformBrightnessProvider: () => Brightness.light,
+    );
+    expect(controller.themeMode, ThemeMode.system);
     expect(controller.isDark, isFalse);
 
     await controller.toggleTheme();
     expect(controller.isDark, isTrue);
     expect(controller.themeMode, ThemeMode.dark);
 
-    final restored = ThemeController();
+    final restored = ThemeController(
+      platformBrightnessProvider: () => Brightness.light,
+    );
     await restored.loadSavedTheme();
     expect(restored.isDark, isTrue);
     expect(restored.themeMode, ThemeMode.dark);
 
     await restored.setThemeMode(ThemeMode.light);
-    final restoredLight = ThemeController();
+    final restoredLight = ThemeController(
+      platformBrightnessProvider: () => Brightness.dark,
+    );
     await restoredLight.loadSavedTheme();
     expect(restoredLight.isDark, isFalse);
+    expect(restoredLight.themeMode, ThemeMode.light);
   });
+
+  testWidgets(
+    'İlk açılışta cihaz/tarayıcı karanlık temadaysa uygulama otomatik karanlık modda başlar',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+      final apiService = createMockPlacesApi();
+
+      await tester.pumpWidget(
+        AdimAdimCanakkaleApp(
+          enableNetworkTiles: false,
+          placesApiService: apiService,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      BuildContext menuContext() => tester.element(find.text('Haritayı Şimdi Aç'));
+      expect(Theme.of(menuContext()).brightness, Brightness.dark);
+      expect(menuContext().isDarkMode, isTrue);
+
+      // Manuel geçiş yapıldığında gündüz moduna döner
+      await tester.tap(find.byKey(const ValueKey('desktop_theme_toggle')));
+      await tester.pumpAndSettle();
+      expect(Theme.of(menuContext()).brightness, Brightness.light);
+      expect(menuContext().isDarkMode, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'Mobil UI (390x844) Keşfet, Harita ve Profil sekmelerinden karanlık/gündüz moduna geçebilir',
