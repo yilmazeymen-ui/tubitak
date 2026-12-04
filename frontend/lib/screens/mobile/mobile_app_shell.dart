@@ -190,6 +190,7 @@ class _MobileAppShellState extends State<MobileAppShell> {
             enableNetworkTiles: widget.enableNetworkTiles,
             walkingRouteService: widget.walkingRouteService,
             onDeleteCustomPlace: _deleteCustomPlace,
+            onOpenMainMenu: () => setState(() => _selectedIndex = 0),
           ),
           MobilePlacesTab(
             places: _places,
@@ -209,7 +210,11 @@ class _MobileAppShellState extends State<MobileAppShell> {
           ),
         ],
       ),
-      bottomNavigationBar: Container(
+      // Harita sekmesindeyken en alttaki sekme çubuğu gizlenir;
+      // ana menüye dönüş harita üzerindeki yüzen butonla sağlanır.
+      bottomNavigationBar: _selectedIndex == 1
+          ? null
+          : Container(
         decoration: const BoxDecoration(
           color: AppColors.navy,
           border: Border(top: BorderSide(color: AppColors.deepSea)),

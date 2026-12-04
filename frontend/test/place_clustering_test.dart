@@ -294,29 +294,29 @@ void main() {
       final sheetState = tester.state<MobilePlaceBottomSheetState>(sheetFinder);
       expect(sheetState.currentHeight, closeTo(300.0, 2.0));
 
-      // 1) Ortadan (~300px) 200px'e indirip bırak → arada kalmaz, en alt durak (156px) snap'lenir
+      // 1) Ortadan (~300px) 100px indirip bırak → arada kalmaz, en alt durak (98px, sadece Önceki/Sonraki) snap'lenir
       await tester.drag(handleFinder, const Offset(0, 100));
       await tester.pumpAndSettle();
       expect(sheetFinder, findsOneWidget);
-      expect(sheetState.currentHeight, closeTo(156.0, 2.0));
+      expect(sheetState.currentHeight, closeTo(98.0, 2.0));
 
-      // 2) En alt duraktan (156px) 130px'e indirip kapatmadan bırak → yine 156px'e snap'lenir
-      await tester.drag(handleFinder, const Offset(0, 26));
+      // 2) En alt duraktan (98px) 20px indirip kapatmadan bırak (78px >= 62px) → yine 98px'e snap'lenir
+      await tester.drag(handleFinder, const Offset(0, 20));
       await tester.pumpAndSettle();
       expect(sheetFinder, findsOneWidget);
-      expect(sheetState.currentHeight, closeTo(156.0, 2.0));
+      expect(sheetState.currentHeight, closeTo(98.0, 2.0));
 
-      // 3) Tek parmakla kesintisiz sürükleme: 156px -> 80px (105px sınırını geç!)
+      // 3) Tek parmakla kesintisiz sürükleme: 94px -> 40px (kapanma sınırını geç!)
       //    -> parmağı kaldırmadan 260px'e çıkar → jest kopmamalı, bırakınca orta durak (300px) snap'lenmeli
       final startPos = tester.getCenter(handleFinder);
       final gesture = await tester.startGesture(startPos);
-      await gesture.moveBy(const Offset(0, 38)); // ~118px
+      await gesture.moveBy(const Offset(0, 27)); // ~67px
       await tester.pump();
-      await gesture.moveBy(const Offset(0, 38)); // ~80px (105px altı!)
+      await gesture.moveBy(const Offset(0, 27)); // ~40px
       await tester.pump();
-      expect(sheetState.currentHeight, lessThan(100.0));
+      expect(sheetState.currentHeight, lessThan(50.0));
 
-      await gesture.moveBy(const Offset(0, -180)); // ~260px
+      await gesture.moveBy(const Offset(0, -220)); // ~260px
       await tester.pump();
       expect(sheetState.currentHeight, greaterThan(230.0));
       await gesture.up();
@@ -334,8 +334,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(sheetState.currentHeight, closeTo(300.0, 2.0));
 
-      // 4) Eşik altına (< 114px) çekip bırak → kapanmalı ve seçim kalkmalı
-      await tester.drag(handleFinder, const Offset(0, 220));
+      // 4) Eşik altına (< 60px) çekip bırak → kapanmalı ve seçim kalkmalı
+      await tester.drag(handleFinder, const Offset(0, 260));
       await tester.pumpAndSettle();
 
       expect(sheetFinder, findsNothing);

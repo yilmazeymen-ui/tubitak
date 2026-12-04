@@ -123,8 +123,14 @@ void main() {
       expect(find.text('Sonraki'), findsOneWidget);
       expect(find.text('Tümü (1)'), findsOneWidget);
       expect(find.byTooltip('Paneli kapat'), findsOneWidget);
+      // Harita sekmesindeyken en alttaki sekme barı gizli, yüzen Ana Menü butonu görünür olmalı
+      expect(find.byKey(const ValueKey('mobile_bottom_nav')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('mobile_map_home_button')),
+        findsOneWidget,
+      );
 
-      // Detay sheet kapatıldığında sağ alt yuvarlak kontrol butonları görünmeli
+      // Detay sheet kapatıldığında sağ alt yuvarlak kontrol butonları ve Ana Menü butonu görünmeli
       await tester.tap(find.byTooltip('Paneli kapat'));
       await tester.pumpAndSettle();
       expect(
@@ -135,6 +141,15 @@ void main() {
         find.byKey(const ValueKey('mobile_map_route_toggle')),
         findsOneWidget,
       );
+      expect(
+        find.byKey(const ValueKey('mobile_map_home_button')),
+        findsOneWidget,
+      );
+
+      // Ana Menü butonuna basınca Keşfet ekranı ve alt sekme çubuğu geri gelmeli
+      await tester.tap(find.byKey(const ValueKey('mobile_map_home_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mobile_bottom_nav')), findsOneWidget);
 
       // Duraklar sekmesine geç ve Yakınımdakiler modunu test et
       await tester.tap(find.text('Duraklar'));

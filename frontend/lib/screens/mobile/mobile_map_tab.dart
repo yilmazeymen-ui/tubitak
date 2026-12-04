@@ -28,6 +28,7 @@ class MobileMapTab extends StatefulWidget {
     this.enableNetworkTiles = true,
     this.walkingRouteService,
     this.onDeleteCustomPlace,
+    this.onOpenMainMenu,
   });
 
   final List<HistoricalPlace> places;
@@ -37,6 +38,7 @@ class MobileMapTab extends StatefulWidget {
   final bool enableNetworkTiles;
   final WalkingRouteService? walkingRouteService;
   final ValueChanged<HistoricalPlace>? onDeleteCustomPlace;
+  final VoidCallback? onOpenMainMenu;
 
   @override
   State<MobileMapTab> createState() => MobileMapTabState();
@@ -846,56 +848,68 @@ class MobileMapTabState extends State<MobileMapTab>
             ),
           ),
 
-          // 3. Sağ alt 3 kompakt yuvarlak ikon butonu (detay paneli kapalıyken)
+          // 3. Sağ alt kompakt ikon butonları + Ana Menü butonu (detay paneli kapalıyken)
           if (selected == null)
             Positioned(
               right: 12,
               bottom: 18,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _MobileMapCircleButton(
-                    key: const ValueKey('mobile_map_layer_toggle'),
-                    icon: _layerMode == MapLayerMode.satellite
-                        ? Icons.map_rounded
-                        : Icons.satellite_alt_rounded,
-                    tooltip: _layerMode == MapLayerMode.satellite
-                        ? 'Sokak Haritası'
-                        : 'Kuş Bakışı (Uydu)',
-                    active: _layerMode == MapLayerMode.satellite,
-                    onTap: () => setState(() {
-                      _layerMode = _layerMode == MapLayerMode.satellite
-                          ? MapLayerMode.street
-                          : MapLayerMode.satellite;
-                    }),
-                  ),
-                  const SizedBox(height: 10),
-                  _MobileMapCircleButton(
-                    key: const ValueKey('mobile_map_route_toggle'),
-                    icon: Icons.route_rounded,
-                    tooltip: _showRoute ? 'Rotayı Gizle' : 'Adım Adım Rota',
-                    active: _showRoute,
-                    onTap: () => setState(() {
-                      _showRoute = !_showRoute;
-                      _ensureWalkingRoute();
-                    }),
-                  ),
-                  const SizedBox(height: 10),
-                  _MobileMapCircleButton(
-                    key: const ValueKey('mobile_map_recenter'),
-                    icon: Icons.center_focus_strong_rounded,
-                    tooltip: 'Çanakkale merkezine dön',
-                    active: false,
-                    onTap: () => _animatedMapMove(canakkaleCenter, _initialZoom),
-                  ),
-                ],
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    _MobileMapCircleButton(
+                      key: const ValueKey('mobile_map_layer_toggle'),
+                      icon: _layerMode == MapLayerMode.satellite
+                          ? Icons.map_rounded
+                          : Icons.satellite_alt_rounded,
+                      tooltip: _layerMode == MapLayerMode.satellite
+                          ? 'Sokak Haritası'
+                          : 'Kuş Bakışı (Uydu)',
+                      active: _layerMode == MapLayerMode.satellite,
+                      onTap: () => setState(() {
+                        _layerMode = _layerMode == MapLayerMode.satellite
+                            ? MapLayerMode.street
+                            : MapLayerMode.satellite;
+                      }),
+                    ),
+                    const SizedBox(height: 10),
+                    _MobileMapCircleButton(
+                      key: const ValueKey('mobile_map_route_toggle'),
+                      icon: Icons.route_rounded,
+                      tooltip: _showRoute ? 'Rotayı Gizle' : 'Adım Adım Rota',
+                      active: _showRoute,
+                      onTap: () => setState(() {
+                        _showRoute = !_showRoute;
+                        _ensureWalkingRoute();
+                      }),
+                    ),
+                    const SizedBox(height: 10),
+                    _MobileMapCircleButton(
+                      key: const ValueKey('mobile_map_recenter'),
+                      icon: Icons.center_focus_strong_rounded,
+                      tooltip: 'Çanakkale merkezine dön',
+                      active: false,
+                      onTap: () =>
+                          _animatedMapMove(canakkaleCenter, _initialZoom),
+                    ),
+                    if (widget.onOpenMainMenu != null) ...[
+                      const SizedBox(height: 10),
+                      _MobileMapHomeButton(onTap: widget.onOpenMainMenu!),
+                    ],
+                  ],
+                ),
               ),
             ),
 
-          // 4. Seçili durak için takılmasız, serbest sürüklenebilir detay sheet'i
+          // 4. Seçili durak için takılmasız, 3 duraklı detay sheet'i
           if (selected != null)
             MobilePlaceBottomSheet(
               key: ValueKey('mobile_sheet_${selected.id}'),
+              floatingAction: widget.onOpenMainMenu != null
+                  ? _MobileMapHomeButton(onTap: widget.onOpenMainMenu!)
+                  : null,
               onDismiss: () {
                 if (_selectedPlace == null) return;
                 setState(() {
@@ -1083,6 +1097,52 @@ class _MobileMapCircleButton extends StatelessWidget {
               icon,
               size: 21,
               color: active ? Colors.white : AppColors.navy,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MobileMapHomeButton extends StatelessWidget {
+  const _MobileMapHomeButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Ana Menü',
+      child: Material(
+        key: const ValueKey('mobile_map_home_button'),
+        color: AppColors.navy,
+        elevation: 6,
+        shadowColor: Colors.black.withValues(alpha: 0.28),
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.home_rounded,
+                  size: 18,
+                  color: AppColors.skyBlue,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  'Ana Menü',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.white,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

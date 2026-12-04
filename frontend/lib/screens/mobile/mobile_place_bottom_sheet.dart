@@ -18,11 +18,12 @@ class MobilePlaceBottomSheet extends StatefulWidget {
     super.key,
     required this.builder,
     required this.onDismiss,
-    this.restMinHeightPx = 156.0,
-    this.dismissThresholdPx = 114.0,
+    this.floatingAction,
+    this.restMinHeightPx = 98.0,
+    this.dismissThresholdPx = 62.0,
     this.initialHeightPx = 300.0,
     this.maxHeightFraction = 0.92,
-    this.minLayoutHeightPx = 110.0,
+    this.minLayoutHeightPx = 98.0,
   });
 
   final Widget Function(
@@ -31,6 +32,9 @@ class MobilePlaceBottomSheet extends StatefulWidget {
     ScrollPhysics scrollPhysics,
   ) builder;
   final VoidCallback onDismiss;
+
+  /// Panelin hemen üstünde sağda konumlanan yüzen aksiyon (ör. Ana Menü butonu).
+  final Widget? floatingAction;
   final double restMinHeightPx;
   final double dismissThresholdPx;
   final double initialHeightPx;
@@ -83,17 +87,19 @@ class MobilePlaceBottomSheetState extends State<MobilePlaceBottomSheet>
     double restMinPx,
     double dismissPx,
     double initialPx,
-  }) _computeMetrics(double availableHeight) {
+    double minLayoutPx,
+  }) _computeMetrics(double availableHeight, double bottomInset) {
     final safeHeight =
         (availableHeight > 0 && availableHeight.isFinite) ? availableHeight : 600.0;
     final maxPx = safeHeight * widget.maxHeightFraction;
-    final restMinPx = widget.restMinHeightPx
-        .clamp(132.0, math.max(132.0, safeHeight * 0.38))
+    final minLayoutPx = widget.minLayoutHeightPx + bottomInset;
+    final restMinPx = (widget.restMinHeightPx + bottomInset)
+        .clamp(minLayoutPx, math.max(minLayoutPx, safeHeight * 0.34))
         .toDouble();
-    final dismissPx = widget.dismissThresholdPx
-        .clamp(80.0, math.max(80.0, restMinPx - 28.0))
+    final dismissPx = (widget.dismissThresholdPx + bottomInset * 0.5)
+        .clamp(40.0, math.max(40.0, restMinPx - 24.0))
         .toDouble();
-    final initialPx = widget.initialHeightPx
+    final initialPx = (widget.initialHeightPx + bottomInset)
         .clamp(restMinPx, math.max(restMinPx, safeHeight * 0.56))
         .toDouble();
     return (
@@ -101,6 +107,7 @@ class MobilePlaceBottomSheetState extends State<MobilePlaceBottomSheet>
       restMinPx: restMinPx,
       dismissPx: dismissPx,
       initialPx: initialPx,
+      minLayoutPx: minLayoutPx,
     );
   }
 
@@ -226,10 +233,11 @@ class MobilePlaceBottomSheetState extends State<MobilePlaceBottomSheet>
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableHeight = constraints.maxHeight;
-        final m = _computeMetrics(availableHeight);
+        final m = _computeMetrics(availableHeight, bottomInset);
 
         if (!_initialized) {
           _initialized = true;
@@ -340,27 +348,40 @@ class MobilePlaceBottomSheetState extends State<MobilePlaceBottomSheet>
           ),
         );
 
-        return Align(
-          alignment: Alignment.bottomCenter,
-          child: ValueListenableBuilder<double>(
-            valueListenable: _heightNotifier,
-            builder: (context, height, child) {
-              final layoutHeight = math.max(height, widget.minLayoutHeightPx);
-              return SizedBox(
-                width: double.infinity,
-                height: height,
-                child: ClipRect(
-                  child: OverflowBox(
-                    alignment: Alignment.topCenter,
-                    minHeight: layoutHeight,
-                    maxHeight: layoutHeight,
-                    child: child,
+        return ValueListenableBuilder<double>(
+          valueListenable: _heightNotifier,
+          builder: (context, height, child) {
+            final layoutHeight = math.max(height, m.minLayoutPx);
+            final showFloating =
+                widget.floatingAction != null && height <= m.maxPx * 0.72;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                if (showFloating)
+                  Positioned(
+                    right: 12,
+                    bottom: height + 10,
+                    child: widget.floatingAction!,
+                  ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: height,
+                    child: ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.topCenter,
+                        minHeight: layoutHeight,
+                        maxHeight: layoutHeight,
+                        child: child,
+                      ),
+                    ),
                   ),
                 ),
-              );
-            },
-            child: sheetContent,
-          ),
+              ],
+            );
+          },
+          child: sheetContent,
         );
       },
     );
