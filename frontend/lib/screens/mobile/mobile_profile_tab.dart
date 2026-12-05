@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../services/app_router.dart';
 import '../../services/auth_controller.dart';
 import '../../services/theme_controller.dart';
 import '../../theme/app_theme.dart';
@@ -94,7 +95,14 @@ class MobileProfileTab extends StatelessWidget {
                     context,
                     authController: controller,
                   ),
-                  onOpenAdmin: () => Navigator.of(context).pushNamed('/admin'),
+                  onOpenAdmin: () {
+                    final nav = AppNavigationScope.readOf(context);
+                    if (nav != null) {
+                      nav.openAdmin();
+                    } else {
+                      Navigator.of(context).pushNamed('/admin');
+                    }
+                  },
                   onLogout: () async {
                     await controller.logout();
                     if (!context.mounted) return;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../models/historical_place.dart';
+import '../../services/app_router.dart';
 import '../../services/auth_controller.dart';
 import '../../services/local_places_storage.dart';
 import '../../services/location_service.dart';
@@ -22,6 +23,7 @@ class MobileAppShell extends StatefulWidget {
     this.authController,
     this.locationService,
     this.walkingRouteService,
+    this.navigationController,
   });
 
   final bool enableNetworkTiles;
@@ -29,6 +31,7 @@ class MobileAppShell extends StatefulWidget {
   final AuthController? authController;
   final LocationService? locationService;
   final WalkingRouteService? walkingRouteService;
+  final AppNavigationController? navigationController;
 
   @override
   State<MobileAppShell> createState() => _MobileAppShellState();
@@ -58,15 +61,81 @@ class _MobileAppShellState extends State<MobileAppShell> {
     _ownsApiService = widget.apiService == null;
     _apiService = widget.apiService ?? PlacesApiService();
     _locationService = widget.locationService ?? const LocationService();
+    final nav = widget.navigationController;
+    if (nav != null) {
+      _selectedIndex = nav.current.mobileTabIndex;
+      _placesMode = nav.current.nearbyMode
+          ? MobilePlacesMode.nearby
+          : MobilePlacesMode.all;
+      nav.addListener(_syncFromNavigation);
+    }
     _loadPlaces();
   }
 
   @override
+  void didUpdateWidget(covariant MobileAppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.navigationController != widget.navigationController) {
+      oldWidget.navigationController?.removeListener(_syncFromNavigation);
+      widget.navigationController?.addListener(_syncFromNavigation);
+      _syncFromNavigation();
+    }
+  }
+
+  @override
   void dispose() {
+    widget.navigationController?.removeListener(_syncFromNavigation);
     if (_ownsApiService) {
       _apiService.dispose();
     }
     super.dispose();
+  }
+
+  void _syncFromNavigation() {
+    final nav = widget.navigationController;
+    if (nav == null || !mounted) return;
+    final route = nav.current;
+    if (route.isAdmin) return;
+
+    final targetIndex = route.mobileTabIndex;
+    final targetMode =
+        route.nearbyMode ? MobilePlacesMode.nearby : MobilePlacesMode.all;
+
+    if (_selectedIndex != targetIndex || _placesMode != targetMode) {
+      setState(() {
+        _selectedIndex = targetIndex;
+        _placesMode = targetMode;
+      });
+    }
+
+    if (targetIndex == 1) {
+      _syncMapPlaceFromRoute(route.placeId);
+    }
+  }
+
+  void _syncMapPlaceFromRoute(String? placeId) {
+    final mapState = _mapTabKey.currentState;
+    if (mapState == null) return;
+    if (placeId == null) {
+      mapState.clearSelectedPlace(notifyRouter: false);
+    } else {
+      mapState.selectPlaceById(placeId, notifyRouter: false);
+    }
+  }
+
+  void _selectTab(int index, {bool? nearbyMode}) {
+    final nextMode = nearbyMode != null
+        ? (nearbyMode ? MobilePlacesMode.nearby : MobilePlacesMode.all)
+        : _placesMode;
+    setState(() {
+      _selectedIndex = index;
+      _placesMode = nextMode;
+    });
+    widget.navigationController?.setMobileTab(
+      index,
+      nearbyMode: nextMode == MobilePlacesMode.nearby,
+      clearPlaceId: index != 1,
+    );
   }
 
   List<HistoricalPlace> _mergeAndSort(
@@ -95,6 +164,14 @@ class _MobileAppShellState extends State<MobileAppShell> {
         _places = _mergeAndSort(serverPlaces, customPlaces);
         _isLoading = false;
       });
+      final route = widget.navigationController?.current;
+      if (route != null && route.isMap && route.placeId != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _syncMapPlaceFromRoute(route.placeId);
+          }
+        });
+      }
     } on PlacesApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -129,34 +206,39 @@ class _MobileAppShellState extends State<MobileAppShell> {
     LatLng? userLocation,
   }) {
     setState(() => _selectedIndex = 1);
+    widget.navigationController?.setMobileTab(1, placeId: place.id);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _mapTabKey.currentState?.focusPlace(
         place,
         showRoute: true,
         userLocation: userLocation,
+        notifyRouter: false,
       );
     });
   }
 
   void _openCategoryOnMap(PlaceCategory category) {
-    setState(() => _selectedIndex = 1);
+    _selectTab(1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _mapTabKey.currentState?.applyCategoryFilter(category);
     });
   }
 
   void _startGuidedRoute() {
+    final firstId = _places.isNotEmpty ? _places.first.id : null;
     setState(() => _selectedIndex = 1);
+    widget.navigationController?.setMobileTab(
+      1,
+      placeId: firstId,
+      clearPlaceId: firstId == null,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _mapTabKey.currentState?.startGuidedRoute();
+      _mapTabKey.currentState?.startGuidedRoute(notifyRouter: false);
     });
   }
 
   void _openPlacesTab({required MobilePlacesMode mode}) {
-    setState(() {
-      _placesMode = mode;
-      _selectedIndex = 2;
-    });
+    _selectTab(2, nearbyMode: mode == MobilePlacesMode.nearby);
   }
 
   @override
@@ -173,7 +255,7 @@ class _MobileAppShellState extends State<MobileAppShell> {
             errorMessage: _errorMessage,
             authController: widget.authController,
             onRefresh: _loadPlaces,
-            onOpenMap: () => setState(() => _selectedIndex = 1),
+            onOpenMap: () => _selectTab(1),
             onStartRoute: _startGuidedRoute,
             onOpenNearby: () =>
                 _openPlacesTab(mode: MobilePlacesMode.nearby),
@@ -181,7 +263,7 @@ class _MobileAppShellState extends State<MobileAppShell> {
             onSelectPlace: (place) => _openPlaceOnMap(place),
             onOpenAllPlaces: () =>
                 _openPlacesTab(mode: MobilePlacesMode.all),
-            onOpenProfile: () => setState(() => _selectedIndex = 3),
+            onOpenProfile: () => _selectTab(3),
           ),
           MobileMapTab(
             key: _mapTabKey,
@@ -192,7 +274,13 @@ class _MobileAppShellState extends State<MobileAppShell> {
             enableNetworkTiles: widget.enableNetworkTiles,
             walkingRouteService: widget.walkingRouteService,
             onDeleteCustomPlace: _deleteCustomPlace,
-            onOpenMainMenu: () => setState(() => _selectedIndex = 0),
+            onOpenMainMenu: () => _selectTab(0),
+            onSelectedPlaceChanged: (placeId, {required replace}) {
+              widget.navigationController?.setSelectedMapPlace(
+                placeId,
+                replace: replace,
+              );
+            },
           ),
           MobilePlacesTab(
             places: _places,
@@ -200,7 +288,8 @@ class _MobileAppShellState extends State<MobileAppShell> {
             errorMessage: _errorMessage,
             locationService: _locationService,
             mode: _placesMode,
-            onModeChanged: (mode) => setState(() => _placesMode = mode),
+            onModeChanged: (mode) =>
+                _selectTab(2, nearbyMode: mode == MobilePlacesMode.nearby),
             onRefresh: _loadPlaces,
             onSelectPlace: (place, {userLocation}) => _openPlaceOnMap(
               place,
@@ -253,8 +342,7 @@ class _MobileAppShellState extends State<MobileAppShell> {
             key: const ValueKey('mobile_bottom_nav'),
             selectedIndex: _selectedIndex,
             height: 66,
-            onDestinationSelected: (idx) =>
-                setState(() => _selectedIndex = idx),
+            onDestinationSelected: _selectTab,
             destinations: const [
               NavigationDestination(
                 icon: Icon(Icons.explore_outlined),

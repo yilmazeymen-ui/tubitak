@@ -30,6 +30,7 @@ class MobileMapTab extends StatefulWidget {
     this.walkingRouteService,
     this.onDeleteCustomPlace,
     this.onOpenMainMenu,
+    this.onSelectedPlaceChanged,
   });
 
   final List<HistoricalPlace> places;
@@ -40,6 +41,8 @@ class MobileMapTab extends StatefulWidget {
   final WalkingRouteService? walkingRouteService;
   final ValueChanged<HistoricalPlace>? onDeleteCustomPlace;
   final VoidCallback? onOpenMainMenu;
+  final void Function(String? placeId, {required bool replace})?
+      onSelectedPlaceChanged;
 
   @override
   State<MobileMapTab> createState() => MobileMapTabState();
@@ -133,7 +136,9 @@ class MobileMapTabState extends State<MobileMapTab>
     HistoricalPlace place, {
     bool showRoute = true,
     LatLng? userLocation,
+    bool notifyRouter = true,
   }) {
+    final hadSelection = _selectedPlace != null;
     setState(() {
       _showRoute = showRoute;
       if (userLocation != null) {
@@ -147,11 +152,37 @@ class MobileMapTabState extends State<MobileMapTab>
       _selectedPlace = place;
       _recomputeDerived();
     });
+    if (notifyRouter) {
+      widget.onSelectedPlaceChanged?.call(place.id, replace: hadSelection);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _animatedMapMove(place.coordinates, 16.4);
       }
     });
+  }
+
+  /// Tarayıcı geri/ileri tuşu ile gelen durak kimliğini harita seçimine uygular.
+  void selectPlaceById(String placeId, {bool notifyRouter = false}) {
+    if (_selectedPlace?.id == placeId) return;
+    for (final p in widget.places) {
+      if (p.id == placeId) {
+        focusPlace(p, showRoute: _showRoute, notifyRouter: notifyRouter);
+        return;
+      }
+    }
+  }
+
+  /// Açık olan durak detay kutusunu kapatır.
+  void clearSelectedPlace({bool notifyRouter = true}) {
+    if (_selectedPlace == null) return;
+    setState(() {
+      _selectedPlace = null;
+      _markerCache.clear();
+    });
+    if (notifyRouter) {
+      widget.onSelectedPlaceChanged?.call(null, replace: true);
+    }
   }
 
   /// Dış sekmelerden belirli bir kategoriyi haritada filtrelemek için.
@@ -160,7 +191,7 @@ class MobileMapTabState extends State<MobileMapTab>
   }
 
   /// Adım adım rehberli rotayı 1. duraktan başlatır.
-  void startGuidedRoute() {
+  void startGuidedRoute({bool notifyRouter = true}) {
     if (widget.places.isEmpty) {
       setState(() {
         _showRoute = true;
@@ -168,7 +199,11 @@ class MobileMapTabState extends State<MobileMapTab>
       });
       return;
     }
-    focusPlace(widget.places.first, showRoute: true);
+    focusPlace(
+      widget.places.first,
+      showRoute: true,
+      notifyRouter: notifyRouter,
+    );
   }
 
   void _recomputeDerived() {
@@ -365,7 +400,12 @@ class MobileMapTabState extends State<MobileMapTab>
     );
   }
 
-  void _selectPlace(HistoricalPlace place, {bool closeSearch = false}) {
+  void _selectPlace(
+    HistoricalPlace place, {
+    bool closeSearch = false,
+    bool replaceHistory = false,
+  }) {
+    final hadSelection = _selectedPlace != null;
     setState(() {
       _selectedPlace = place;
       if (closeSearch) {
@@ -377,6 +417,10 @@ class MobileMapTabState extends State<MobileMapTab>
         _markerCache.clear();
       }
     });
+    widget.onSelectedPlaceChanged?.call(
+      place.id,
+      replace: replaceHistory || hadSelection,
+    );
     final targetZoom =
         _mapController.camera.zoom < 16.0 ? 16.4 : _mapController.camera.zoom;
     _animatedMapMove(place.coordinates, targetZoom);
@@ -391,7 +435,7 @@ class MobileMapTabState extends State<MobileMapTab>
     final nextIdx =
         ((currentIdx == -1 ? 0 : currentIdx) + delta + list.length) %
             list.length;
-    _selectPlace(list[nextIdx]);
+    _selectPlace(list[nextIdx], replaceHistory: true);
   }
 
   void _handleClusterTap(PlaceCluster cluster) {
@@ -661,12 +705,7 @@ class MobileMapTabState extends State<MobileMapTab>
                 }
               },
               onTap: (_, _) {
-                if (_selectedPlace != null) {
-                  setState(() {
-                    _selectedPlace = null;
-                    _markerCache.clear();
-                  });
-                }
+                clearSelectedPlace();
               },
             ),
             children: [
@@ -948,13 +987,7 @@ class MobileMapTabState extends State<MobileMapTab>
               floatingAction: widget.onOpenMainMenu != null
                   ? _MobileMapHomeButton(onTap: widget.onOpenMainMenu!)
                   : null,
-              onDismiss: () {
-                if (_selectedPlace == null) return;
-                setState(() {
-                  _selectedPlace = null;
-                  _markerCache.clear();
-                });
-              },
+              onDismiss: clearSelectedPlace,
               builder: (context, scrollController, scrollPhysics) {
                 return PlaceDetailPanel(
                   place: selected,
@@ -966,10 +999,7 @@ class MobileMapTabState extends State<MobileMapTab>
                   scrollPhysics: scrollPhysics,
                   isBottomSheet: true,
                   showDragHandle: false,
-                  onClose: () => setState(() {
-                    _selectedPlace = null;
-                    _markerCache.clear();
-                  }),
+                  onClose: clearSelectedPlace,
                   onPrevious: () => _stepToAdjacentPlace(-1),
                   onNext: () => _stepToAdjacentPlace(1),
                   onFocusMap: () => _animatedMapMove(selected.coordinates, 17.2),

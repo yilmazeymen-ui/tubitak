@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../config/map_config.dart';
 import '../models/historical_place.dart';
+import '../services/app_router.dart';
 import '../services/auth_controller.dart';
 import '../services/local_places_storage.dart';
 import '../services/places_api_service.dart';
@@ -27,6 +28,7 @@ class MapHomeScreen extends StatefulWidget {
     super.key,
     this.apiService,
     this.authController,
+    this.navigationController,
     this.walkingRouteService,
     this.enableNetworkTiles = true,
     this.enableAddLocation = false,
@@ -39,6 +41,7 @@ class MapHomeScreen extends StatefulWidget {
 
   final PlacesApiService? apiService;
   final AuthController? authController;
+  final AppNavigationController? navigationController;
   final WalkingRouteService? walkingRouteService;
 
   /// Widget testlerinde ağ isteği yapmamak için `false` verilebilir.
@@ -107,7 +110,37 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     _apiService = widget.apiService ?? PlacesApiService();
     _ownsWalkingRouteService = widget.walkingRouteService == null;
     _walkingRouteService = widget.walkingRouteService ?? WalkingRouteService();
+    widget.navigationController?.addListener(_syncPlaceFromNavigation);
     _loadPlaces();
+  }
+
+  @override
+  void didUpdateWidget(covariant MapHomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.navigationController != widget.navigationController) {
+      oldWidget.navigationController?.removeListener(_syncPlaceFromNavigation);
+      widget.navigationController?.addListener(_syncPlaceFromNavigation);
+    }
+  }
+
+  void _syncPlaceFromNavigation() {
+    final nav = widget.navigationController;
+    if (nav == null || !mounted || !nav.current.isMap) return;
+    final targetId = nav.current.placeId;
+    if (targetId == null) {
+      if (_selectedPlace != null) {
+        setState(() => _selectedPlace = null);
+      }
+      return;
+    }
+    if (_selectedPlace?.id == targetId) return;
+    for (final p in _places) {
+      if (p.id == targetId) {
+        setState(() => _selectedPlace = p);
+        _animatedMapMove(p.coordinates, 16.5);
+        return;
+      }
+    }
   }
 
   List<HistoricalPlace> _mergeAndSortPlaces(
@@ -402,6 +435,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
 
   @override
   void dispose() {
+    widget.navigationController?.removeListener(_syncPlaceFromNavigation);
     if (_ownsApiService) {
       _apiService.dispose();
     }
@@ -454,7 +488,12 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     controller.forward();
   }
 
-  void _selectPlace(HistoricalPlace place, {bool closeSearch = false}) {
+  void _selectPlace(
+    HistoricalPlace place, {
+    bool closeSearch = false,
+    bool replaceHistory = false,
+  }) {
+    final hadSelection = _selectedPlace != null;
     setState(() {
       _selectedPlace = place;
       if (closeSearch) {
@@ -463,10 +502,21 @@ class _MapHomeScreenState extends State<MapHomeScreen>
       }
     });
 
+    widget.navigationController?.setSelectedMapPlace(
+      place.id,
+      replace: replaceHistory || hadSelection,
+    );
+
     final targetZoom = _mapController.camera.zoom < 16.2
         ? 16.5
         : _mapController.camera.zoom;
     _animatedMapMove(place.coordinates, targetZoom);
+  }
+
+  void _clearSelectedPlace() {
+    if (_selectedPlace == null) return;
+    setState(() => _selectedPlace = null);
+    widget.navigationController?.setSelectedMapPlace(null, replace: true);
   }
 
   void _stepToAdjacentPlace(int delta) {
@@ -479,7 +529,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     final nextIdx =
         ((currentIdx == -1 ? 0 : currentIdx) + delta + list.length) %
             list.length;
-    _selectPlace(list[nextIdx]);
+    _selectPlace(list[nextIdx], replaceHistory: true);
   }
 
   void _zoomBy(double delta) {
@@ -1129,7 +1179,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                               selected.stopNumber,
                           currentIndex: effectiveIndex,
                           totalCount: navList.length,
-                          onClose: () => setState(() => _selectedPlace = null),
+                          onClose: _clearSelectedPlace,
                           onPrevious: () => _stepToAdjacentPlace(-1),
                           onNext: () => _stepToAdjacentPlace(1),
                           onFocusMap: () =>
@@ -1158,7 +1208,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                   totalCount: navList.length,
                   scrollController: scrollController,
                   isBottomSheet: true,
-                  onClose: () => setState(() => _selectedPlace = null),
+                  onClose: _clearSelectedPlace,
                   onPrevious: () => _stepToAdjacentPlace(-1),
                   onNext: () => _stepToAdjacentPlace(1),
                   onFocusMap: () =>

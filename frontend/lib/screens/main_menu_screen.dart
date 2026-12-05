@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../models/historical_place.dart';
+import '../services/app_router.dart';
 import '../services/auth_controller.dart';
 import '../services/local_places_storage.dart';
 import '../services/location_service.dart';
@@ -26,12 +27,14 @@ class MainMenuScreen extends StatefulWidget {
     this.apiService,
     this.authController,
     this.locationService,
+    this.navigationController,
   });
 
   final bool enableNetworkTiles;
   final PlacesApiService? apiService;
   final AuthController? authController;
   final LocationService? locationService;
+  final AppNavigationController? navigationController;
 
   @override
   State<MainMenuScreen> createState() => _MainMenuScreenState();
@@ -48,6 +51,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
   List<HistoricalPlace> _homePlaces = const [];
   bool _isLoadingPlaces = true;
   String? _placesError;
+  bool _wasMapOpen = false;
 
   @override
   void initState() {
@@ -55,6 +59,8 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     _ownsApiService = widget.apiService == null;
     _apiService = widget.apiService ?? PlacesApiService();
     _locationService = widget.locationService ?? const LocationService();
+    _wasMapOpen = widget.navigationController?.current.isMap ?? false;
+    widget.navigationController?.addListener(_handleNavigationChanged);
     _entranceController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1450),
@@ -68,7 +74,26 @@ class _MainMenuScreenState extends State<MainMenuScreen>
   }
 
   @override
+  void didUpdateWidget(covariant MainMenuScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.navigationController != widget.navigationController) {
+      oldWidget.navigationController?.removeListener(_handleNavigationChanged);
+      widget.navigationController?.addListener(_handleNavigationChanged);
+      _wasMapOpen = widget.navigationController?.current.isMap ?? false;
+    }
+  }
+
+  void _handleNavigationChanged() {
+    final isMapNow = widget.navigationController?.current.isMap ?? false;
+    if (_wasMapOpen && !isMapNow && mounted) {
+      _loadHomePlaces();
+    }
+    _wasMapOpen = isMapNow;
+  }
+
+  @override
   void dispose() {
+    widget.navigationController?.removeListener(_handleNavigationChanged);
     if (_ownsApiService) {
       _apiService.dispose();
     }
@@ -121,6 +146,18 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     String? initialPlaceId,
     LatLng? userLocation,
   }) async {
+    final nav =
+        widget.navigationController ?? AppNavigationScope.readOf(context);
+    if (nav != null) {
+      nav.openDesktopMap(
+        initialShowRoute: initialShowRoute,
+        autoSelectFirstStop: autoSelectFirstStop,
+        initialPlaceId: initialPlaceId,
+        userLocation: userLocation,
+      );
+      return;
+    }
+
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (routeContext) => MapHomeScreen(
