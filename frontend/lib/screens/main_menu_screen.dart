@@ -383,37 +383,38 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                       ),
                     ),
 
-                    // Kutusuz, ince çizgili 3 sütunlu sade gezinme şeridi
+                    // 1. Çanakkale'nin Tarihî Yerleri vitrini (hemen hero altında)
                     Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 1080),
                         child: Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: isWide ? 36 : 20,
-                            vertical: isWide ? 48 : 30,
+                            vertical: isWide ? 52 : 34,
                           ),
                           child: _SlideUpReveal(
                             controller: _entranceController,
-                            beginInterval: 0.25,
-                            endInterval: 0.72,
-                            distancePx: 36,
-                            child: _EditorialFeatureStrip(
-                              isWide: isWide,
-                              onOpenMap: () => _openMap(context),
-                              onStartRoute: () => _openMap(
+                            beginInterval: 0.20,
+                            endInterval: 0.68,
+                            distancePx: 32,
+                            child: HomePlacesShowcase(
+                              places: _homePlaces,
+                              isLoading: _isLoadingPlaces,
+                              errorMessage: _placesError,
+                              onRetry: _loadHomePlaces,
+                              onSelectPlace: (place) => _openMap(
                                 context,
                                 initialShowRoute: true,
-                                autoSelectFirstStop: true,
+                                initialPlaceId: place.id,
                               ),
-                              onOpenDirectory: () =>
-                                  _openPlacesDirectory(context),
+                              onOpenAllOnMap: () => _openMap(context),
                             ),
                           ),
                         ),
                       ),
                     ),
 
-                    // 50/50 görsel + sade metin editöryal bant (artehukuk esinli)
+                    // 2. 50/50 görsel + sade metin editöryal bant
                     _EditorialHeritageSplitBand(
                       isWide: isWide,
                       places: _homePlaces,
@@ -426,58 +427,30 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                       ),
                     ),
 
-                    // İnce çizgili, kutusuz 4 sütunlu istatistik şeridi
+                    // 3. Kutusuz, ince çizgili 3 sütunlu sade gezinme şeridi
                     Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 1080),
                         child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            isWide ? 36 : 20,
-                            isWide ? 56 : 36,
-                            isWide ? 36 : 20,
-                            0,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isWide ? 36 : 20,
+                            vertical: isWide ? 54 : 34,
                           ),
                           child: _SlideUpReveal(
                             controller: _entranceController,
-                            beginInterval: 0.45,
-                            endInterval: 0.88,
+                            beginInterval: 0.35,
+                            endInterval: 0.85,
                             distancePx: 28,
-                            child: HomeStatsStrip(
-                              places: _homePlaces,
-                              isLoading: _isLoadingPlaces,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Çerçevesiz editöryal tarihî yerler vitrini
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1080),
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            isWide ? 36 : 20,
-                            isWide ? 56 : 36,
-                            isWide ? 36 : 20,
-                            isWide ? 64 : 44,
-                          ),
-                          child: _SlideUpReveal(
-                            controller: _entranceController,
-                            beginInterval: 0.55,
-                            endInterval: 0.96,
-                            distancePx: 28,
-                            child: HomePlacesShowcase(
-                              places: _homePlaces,
-                              isLoading: _isLoadingPlaces,
-                              errorMessage: _placesError,
-                              onRetry: _loadHomePlaces,
-                              onSelectPlace: (place) => _openMap(
+                            child: _EditorialFeatureStrip(
+                              isWide: isWide,
+                              onOpenMap: () => _openMap(context),
+                              onStartRoute: () => _openMap(
                                 context,
                                 initialShowRoute: true,
-                                initialPlaceId: place.id,
+                                autoSelectFirstStop: true,
                               ),
-                              onOpenAllOnMap: () => _openMap(context),
+                              onOpenDirectory: () =>
+                                  _openPlacesDirectory(context),
                             ),
                           ),
                         ),
