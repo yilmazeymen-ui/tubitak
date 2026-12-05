@@ -12,6 +12,7 @@ import '../services/location_service.dart';
 import '../services/places_api_service.dart';
 import '../services/theme_controller.dart';
 import '../theme/app_theme.dart';
+import '../utils/external_link.dart';
 import '../widgets/account_action_button.dart';
 import '../widgets/home_stats_and_showcase.dart';
 import '../widgets/nearby_places_dialog.dart';
@@ -483,6 +484,9 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                         ),
                       ),
                     ),
+
+                    // Kurumumuz — Çanakkale Anadolu İmam Hatip Lisesi bölümü
+                    _EditorialSchoolSection(isWide: isWide),
 
                     // Minimalist alt bilgi şeridi
                     _EditorialFooter(
@@ -1691,6 +1695,218 @@ class _EditorialHeritageSplitBand extends StatelessWidget {
                   children: [
                     photoPane,
                     textPane,
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sayfanın alt kısmında yer alan "Kurumumuz — Çanakkale Anadolu İmam Hatip Lisesi" bölümü.
+class _EditorialSchoolSection extends StatefulWidget {
+  const _EditorialSchoolSection({required this.isWide});
+
+  final bool isWide;
+
+  @override
+  State<_EditorialSchoolSection> createState() =>
+      _EditorialSchoolSectionState();
+}
+
+class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
+  static const String _schoolWebsiteUrl = 'https://canakkaleihl.meb.k12.tr/';
+  bool _isButtonHovered = false;
+
+  Future<void> _visitSchoolSite() async {
+    final opened = await openExternalUrl(_schoolWebsiteUrl);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Resmî site: $_schoolWebsiteUrl'),
+          duration: Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isWide = widget.isWide;
+    final accent = palette.isDark ? palette.skyAccent : palette.primary;
+
+    final photoWidget = Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: palette.border.withValues(alpha: palette.isDark ? 0.75 : 0.9),
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: palette.shadowColor.withValues(
+              alpha: palette.isDark ? 0.42 : 0.10,
+            ),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: AspectRatio(
+        aspectRatio: 16 / 10,
+        child: Image.asset(
+          'assets/images/canakkale_aihl.jpg',
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (_, _, _) => Container(
+            color: palette.elevatedSurface,
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.school_outlined,
+              size: 48,
+              color: accent,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final infoWidget = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          'KURUMUMUZ',
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 2.2,
+            color: accent,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Çanakkale Anadolu\nİmam Hatip Lisesi',
+          style: TextStyle(
+            fontFamily: 'PlayfairDisplay',
+            fontSize: isWide ? 42 : 30,
+            fontWeight: FontWeight.w500,
+            color: palette.heading,
+            height: 1.15,
+            letterSpacing: -0.3,
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Köklerinden aldığı güçle geleceği inşa eden, araştıran, sorgulayan '
+          've üreten nesillerin merkezi. Okulumuz, akademik ve kültürel '
+          'başarılarının yanı sıra TÜBİTAK projeleriyle bölgesinde öne çıkmaktadır.',
+          style: TextStyle(
+            fontSize: isWide ? 15 : 14,
+            height: 1.7,
+            color: palette.mutedInk,
+          ),
+        ),
+        const SizedBox(height: 28),
+        MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _isButtonHovered = true),
+          onExit: (_) => setState(() => _isButtonHovered = false),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            decoration: BoxDecoration(
+              color: _isButtonHovered
+                  ? accent.withValues(alpha: palette.isDark ? 0.16 : 0.08)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: _isButtonHovered ? accent : palette.border,
+                width: 1.2,
+              ),
+              boxShadow: _isButtonHovered
+                  ? [
+                      BoxShadow(
+                        color: accent.withValues(alpha: 0.22),
+                        blurRadius: 18,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : const [],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+              child: InkWell(
+                key: const ValueKey('school_official_site_button'),
+                borderRadius: BorderRadius.circular(999),
+                onTap: _visitSchoolSite,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Resmî siteyi ziyaret et',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.2,
+                          color: _isButtonHovered ? accent : palette.heading,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16,
+                        color: _isButtonHovered ? accent : palette.heading,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: palette.isDark
+            ? palette.pageBg.withValues(alpha: 0.85)
+            : AppColors.iceSurface,
+        border: Border(
+          top: BorderSide(color: palette.border, width: 1),
+        ),
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: isWide ? 36 : 20,
+        vertical: isWide ? 68 : 42,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1080),
+          child: isWide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(flex: 11, child: photoWidget),
+                    const SizedBox(width: 52),
+                    Expanded(flex: 12, child: infoWidget),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    photoWidget,
+                    const SizedBox(height: 28),
+                    infoWidget,
                   ],
                 ),
         ),
