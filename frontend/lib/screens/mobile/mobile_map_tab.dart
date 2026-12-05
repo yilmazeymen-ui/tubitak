@@ -6,16 +6,19 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../config/map_config.dart';
+import '../../models/ar_target.dart';
 import '../../models/historical_place.dart';
 import '../../services/theme_controller.dart';
 import '../../services/walking_route_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/place_clustering.dart';
+import '../../widgets/ar_proximity_banner.dart';
 import '../../widgets/map_overlay_controls.dart';
 import '../../widgets/place_cluster_marker.dart';
 import '../../widgets/place_detail_panel.dart';
 import '../../widgets/place_marker.dart';
 import '../../widgets/place_symbol.dart';
+import '../ar/ar_camera_screen.dart';
 import 'mobile_place_bottom_sheet.dart';
 
 /// Telefon ekranları için tam ekran, sadeleştirilmiş ve tek elle kullanılabilir Harita sekmesi.
@@ -30,6 +33,7 @@ class MobileMapTab extends StatefulWidget {
     this.walkingRouteService,
     this.onDeleteCustomPlace,
     this.onOpenMainMenu,
+    this.onOpenArMenu,
   });
 
   final List<HistoricalPlace> places;
@@ -40,6 +44,7 @@ class MobileMapTab extends StatefulWidget {
   final WalkingRouteService? walkingRouteService;
   final ValueChanged<HistoricalPlace>? onDeleteCustomPlace;
   final VoidCallback? onOpenMainMenu;
+  final VoidCallback? onOpenArMenu;
 
   @override
   State<MobileMapTab> createState() => MobileMapTabState();
@@ -870,6 +875,51 @@ class MobileMapTabState extends State<MobileMapTab>
             ),
           ),
 
+          // 2b. Kullanıcı bir tarihî konuma yaklaştığında çıkan AR Kamerayı Aç bildirimi
+          if (_userLocation != null)
+            Builder(
+              builder: (context) {
+                ArTarget? closestAr;
+                for (final place in widget.places) {
+                  if (!place.arEnabled) continue;
+                  final candidate = ArTarget.fromCoordinates(
+                    place: place,
+                    userLocation: _userLocation!,
+                  );
+                  if (candidate.isWithinTriggerRadius &&
+                      (closestAr == null ||
+                          candidate.distanceMeters <
+                              closestAr.distanceMeters)) {
+                    closestAr = candidate;
+                  }
+                }
+                if (closestAr == null) return const SizedBox.shrink();
+                final arTarget = closestAr;
+                return Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: selected == null ? 92 : 120,
+                  child: SafeArea(
+                    top: false,
+                    child: ArProximityBanner(
+                      target: arTarget,
+                      onOpenArCamera: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ArCameraScreen(
+                              places: widget.places,
+                              initialPlace: arTarget.place,
+                              simulationMode: false,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
+
           // 3. Sağ alt kompakt ikon butonları + Ana Menü butonu (detay paneli kapalıyken)
           if (selected == null)
             Positioned(
@@ -881,6 +931,16 @@ class MobileMapTabState extends State<MobileMapTab>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    if (widget.onOpenArMenu != null) ...[
+                      _MobileMapCircleButton(
+                        key: const ValueKey('mobile_map_ar_button'),
+                        icon: Icons.view_in_ar_rounded,
+                        tooltip: 'AR Kamera & Deneme Menüsü',
+                        active: false,
+                        onTap: widget.onOpenArMenu!,
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     if (themeController != null) ...[
                       _MobileMapCircleButton(
                         key: const ValueKey('mobile_map_theme_toggle'),

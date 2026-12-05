@@ -131,7 +131,7 @@ class MobileProfileTab extends StatelessWidget {
                       Container(
                         width: 42,
                         height: 42,
-                        padding: const EdgeInsets.all(4),
+                        padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
                           color: palette.pageBg,
                           borderRadius: BorderRadius.circular(12),
@@ -142,6 +142,9 @@ class MobileProfileTab extends StatelessWidget {
                           'assets/images/app_icon.png',
                           fit: BoxFit.contain,
                           filterQuality: FilterQuality.high,
+                          color: palette.isDark ? palette.heading : null,
+                          colorBlendMode:
+                              palette.isDark ? BlendMode.srcIn : null,
                         ),
                       ),
                       const SizedBox(width: 12),

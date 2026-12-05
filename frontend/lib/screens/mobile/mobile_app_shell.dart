@@ -8,6 +8,7 @@ import '../../services/location_service.dart';
 import '../../services/places_api_service.dart';
 import '../../services/walking_route_service.dart';
 import '../../theme/app_theme.dart';
+import '../ar/ar_test_menu_screen.dart';
 import 'mobile_discover_tab.dart';
 import 'mobile_map_tab.dart';
 import 'mobile_places_tab.dart';
@@ -159,6 +160,18 @@ class _MobileAppShellState extends State<MobileAppShell> {
     });
   }
 
+  void _openArTestMenu() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ArTestMenuScreen(
+          places: _places,
+          apiService: _apiService,
+          locationService: _locationService,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -177,6 +190,7 @@ class _MobileAppShellState extends State<MobileAppShell> {
             onStartRoute: _startGuidedRoute,
             onOpenNearby: () =>
                 _openPlacesTab(mode: MobilePlacesMode.nearby),
+            onOpenArMenu: _openArTestMenu,
             onOpenCategoryOnMap: _openCategoryOnMap,
             onSelectPlace: (place) => _openPlaceOnMap(place),
             onOpenAllPlaces: () =>
@@ -193,6 +207,7 @@ class _MobileAppShellState extends State<MobileAppShell> {
             walkingRouteService: widget.walkingRouteService,
             onDeleteCustomPlace: _deleteCustomPlace,
             onOpenMainMenu: () => setState(() => _selectedIndex = 0),
+            onOpenArMenu: _openArTestMenu,
           ),
           MobilePlacesTab(
             places: _places,

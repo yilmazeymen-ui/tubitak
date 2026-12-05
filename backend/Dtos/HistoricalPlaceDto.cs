@@ -29,7 +29,10 @@ public record HistoricalPlaceDto(
     string CityName,
     string CitySlug,
     bool IsAnonymous,
-    string? ContributorName
+    string? ContributorName,
+    bool ArEnabled = true,
+    int ArTriggerRadiusMeters = 150,
+    string? ArShortGuide = null
 )
 {
     public static HistoricalPlaceDto FromEntity(HistoricalPlace place) =>
@@ -67,6 +70,16 @@ public record HistoricalPlaceDto(
                 ? null
                 : (place.IsAnonymous
                     ? "Anonim"
-                    : (place.SubmittedByUser?.DisplayName ?? place.SubmittedByDisplayName))
+                    : (place.SubmittedByUser?.DisplayName ?? place.SubmittedByDisplayName)),
+            ArEnabled: place.ArEnabled,
+            ArTriggerRadiusMeters: place.ArTriggerRadiusMeters,
+            ArShortGuide: place.ArShortGuide
         );
 }
+
+public record NearbyArPlaceDto(
+    HistoricalPlaceDto Place,
+    double DistanceMeters,
+    double BearingDegrees,
+    bool IsWithinTriggerRadius
+);

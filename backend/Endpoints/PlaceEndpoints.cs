@@ -1,6 +1,7 @@
 using backend.Data;
 using backend.Dtos;
 using backend.Models;
+using backend.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.Endpoints;
@@ -60,6 +61,55 @@ public static class PlaceEndpoints
             return Results.Ok(dtos);
         })
         .WithName("GetHistoricalPlaces");
+
+        group.MapGet("/nearby-ar", async (
+            double lat,
+            double lng,
+            double? radiusMeters,
+            int? limit,
+            AppDbContext dbContext,
+            CancellationToken cancellationToken) =>
+        {
+            if (double.IsNaN(lat) || double.IsInfinity(lat) || lat < -90.0 || lat > 90.0 ||
+                double.IsNaN(lng) || double.IsInfinity(lng) || lng < -180.0 || lng > 180.0)
+            {
+                return Results.BadRequest(new { message = "Geçerli enlem (-90..90) ve boylam (-180..180) değerleri gönderilmelidir." });
+            }
+
+            var effectiveRadius = Math.Clamp(radiusMeters ?? 500.0, 10.0, 50_000.0);
+            var effectiveLimit = Math.Clamp(limit ?? 10, 1, 50);
+
+            var places = await dbContext.HistoricalPlaces
+                .AsNoTracking()
+                .Include(p => p.City)
+                .Include(p => p.SubmittedByUser)
+                .Include(p => p.Photos)
+                .Include(p => p.Sources)
+                .Where(p => p.Status == ModerationStatus.Approved && p.ArEnabled)
+                .ToListAsync(cancellationToken);
+
+            var nearby = places
+                .Select(place =>
+                {
+                    var distance = GeoMath.CalculateDistanceMeters(lat, lng, place.Latitude, place.Longitude);
+                    var bearing = GeoMath.CalculateBearingDegrees(lat, lng, place.Latitude, place.Longitude);
+                    var triggerRadius = place.ArTriggerRadiusMeters > 0 ? place.ArTriggerRadiusMeters : 150;
+
+                    return new NearbyArPlaceDto(
+                        Place: HistoricalPlaceDto.FromEntity(place),
+                        DistanceMeters: Math.Round(distance, 1),
+                        BearingDegrees: Math.Round(bearing, 1),
+                        IsWithinTriggerRadius: distance <= triggerRadius
+                    );
+                })
+                .Where(item => item.DistanceMeters <= effectiveRadius)
+                .OrderBy(item => item.DistanceMeters)
+                .Take(effectiveLimit)
+                .ToList();
+
+            return Results.Ok(nearby);
+        })
+        .WithName("GetNearbyArPlaces");
 
         group.MapGet("/{id}", async (
             string id,

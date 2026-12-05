@@ -18,6 +18,10 @@ public class HistoricalPlace
     public string CulturalNote { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
 
+    public bool ArEnabled { get; set; } = true;
+    public int ArTriggerRadiusMeters { get; set; } = 150;
+    public string? ArShortGuide { get; set; }
+
     public int CityId { get; set; }
     public City City { get; set; } = null!;
 

@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Çevrenizdeki en yakın tarihî konumları bulabilmek için konum erişimine ihtiyaç duyulmaktadır.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Tarihî mekanları artırılmış gerçeklik (AR) ile canlı olarak tanıtabilmek için kamera erişimine ihtiyaç duyulmaktadır.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

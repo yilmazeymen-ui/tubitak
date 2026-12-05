@@ -15,6 +15,7 @@ import '../widgets/home_stats_and_showcase.dart';
 import '../widgets/nearby_places_dialog.dart';
 import '../widgets/place_symbol.dart';
 import '../widgets/vector_icons.dart';
+import 'ar/ar_test_menu_screen.dart';
 import 'map_home_screen.dart';
 
 /// Uygulama açıldığında kullanıcıyı ilk karşılayan, flutter.dev esinli
@@ -112,6 +113,18 @@ class _MainMenuScreenState extends State<MainMenuScreen>
         _placesError = 'Tarihî yerler yüklenirken bir hata oluştu.';
       });
     }
+  }
+
+  Future<void> _openArTestMenu(BuildContext context) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ArTestMenuScreen(
+          places: _homePlaces,
+          apiService: _apiService,
+          locationService: _locationService,
+        ),
+      ),
+    );
   }
 
   Future<void> _openMap(
@@ -539,6 +552,107 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                                   ),
                                 ],
                               ),
+
+                            const SizedBox(height: 16),
+
+                            // 2b. AR Kamera & Deneme Menüsü kartı
+                            _SlideUpReveal(
+                              controller: _entranceController,
+                              beginInterval: 0.56,
+                              endInterval: 0.98,
+                              distancePx: 72,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 16,
+                                ),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      AppColors.navy,
+                                      AppColors.deepBlue,
+                                    ],
+                                    begin: Alignment.centerLeft,
+                                    end: Alignment.centerRight,
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: AppColors.softSky
+                                        .withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primaryBlue
+                                            .withValues(alpha: 0.35),
+                                        borderRadius:
+                                            BorderRadius.circular(14),
+                                      ),
+                                      child: const Icon(
+                                        Icons.view_in_ar_rounded,
+                                        color: AppColors.white,
+                                        size: 24,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    const Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'AR Canlı Tanıtım & Deneme Menüsü',
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: AppColors.white,
+                                              fontSize: 15.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          SizedBox(height: 2),
+                                          Text(
+                                            'Yön oku, konuma sabitlenen bilgi kartı ve Zaman Penceresi ile canlı AR deneyimini test et.',
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: AppColors.softSky,
+                                              fontSize: 12.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    FilledButton.icon(
+                                      key: const ValueKey(
+                                        'main_menu_open_ar_button',
+                                      ),
+                                      onPressed: () => _openArTestMenu(context),
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.skyBlue,
+                                        foregroundColor: AppColors.deepSea,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.camera_alt_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'AR Deneme Menüsü',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
 
                             const SizedBox(height: 28),
 

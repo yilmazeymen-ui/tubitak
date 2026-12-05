@@ -880,6 +880,23 @@ namespace backend.Migrations
                         .HasColumnType("varchar(500)")
                         .HasColumnName("address");
 
+                    b.Property<bool>("ArEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("ar_enabled");
+
+                    b.Property<string>("ArShortGuide")
+                        .HasMaxLength(600)
+                        .HasColumnType("varchar(600)")
+                        .HasColumnName("ar_short_guide");
+
+                    b.Property<int>("ArTriggerRadiusMeters")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(150)
+                        .HasColumnName("ar_trigger_radius_meters");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -1020,6 +1037,9 @@ namespace backend.Migrations
                         {
                             Id = "truva_ati",
                             Address = "Cevat Paşa Mah., Kayserili Ahmet Paşa Cd. (Kordon Boyu), Merkez / Çanakkale",
+                            ArEnabled = true,
+                            ArShortGuide = "Kamerayı Kordon'daki dev tahta ata çevirin: 2004 yapımı Troy filminden Çanakkale'ye armağan edilen bu simge, 5.000 yıllık Troya mirasını sahile taşır.",
+                            ArTriggerRadiusMeters = 150,
                             Category = "monument",
                             CityId = 17,
                             CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1042,6 +1062,9 @@ namespace backend.Migrations
                         {
                             Id = "saat_kulesi",
                             Address = "Kemalpaşa Mah., Saat Kulesi Meydanı, Merkez / Çanakkale",
+                            ArEnabled = true,
+                            ArShortGuide = "1897'den beri İskele Meydanı'na bakan beş katlı Saat Kulesi'ne odaklanın. Zaman Penceresi ile 19. yüzyıl sonu görünümünü canlı karşılaştırabilirsiniz.",
+                            ArTriggerRadiusMeters = 150,
                             Category = "clockTower",
                             CityId = 17,
                             CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1064,6 +1087,9 @@ namespace backend.Migrations
                         {
                             Id = "yali_camii",
                             Address = "Kemalpaşa Mah., Çarşı Caddesi çevresi, Merkez / Çanakkale",
+                            ArEnabled = true,
+                            ArShortGuide = "1854 tarihli Yalı Camii, Osmanlı kent planlamasında cami-çarşı-meydan ekseninin tam merkezinde yer alır.",
+                            ArTriggerRadiusMeters = 120,
                             Category = "mosque",
                             CityId = 17,
                             CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1086,6 +1112,9 @@ namespace backend.Migrations
                         {
                             Id = "aynali_carsi",
                             Address = "Kemalpaşa Mah., Çarşı Cd., Merkez / Çanakkale",
+                            ArEnabled = true,
+                            ArShortGuide = "Çanakkale Türküsü'ne ilham veren 1890 yapımı Aynalı Çarşı girişindesiniz. Zaman Penceresi ile tarihî bedesten dokusunu inceleyin.",
+                            ArTriggerRadiusMeters = 120,
                             Category = "bazaar",
                             CityId = 17,
                             CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1108,6 +1137,9 @@ namespace backend.Migrations
                         {
                             Id = "cimenlik_kalesi",
                             Address = "Fevzipaşa Mah., Çanakkale Deniz Müzesi Komutanlığı, Merkez / Çanakkale",
+                            ArEnabled = true,
+                            ArShortGuide = "1462'de Fatih Sultan Mehmet'in yaptırdığı Kale-i Sultaniye'nin surlarına bakıyorsunuz; 1915 Boğaz savunmasının kilit noktasıdır.",
+                            ArTriggerRadiusMeters = 180,
                             Category = "castle",
                             CityId = 17,
                             CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),

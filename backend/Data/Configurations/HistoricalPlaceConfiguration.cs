@@ -84,6 +84,20 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
             .HasMaxLength(500)
             .IsRequired();
 
+        builder.Property(p => p.ArEnabled)
+            .HasColumnName("ar_enabled")
+            .HasDefaultValue(true)
+            .IsRequired();
+
+        builder.Property(p => p.ArTriggerRadiusMeters)
+            .HasColumnName("ar_trigger_radius_meters")
+            .HasDefaultValue(150)
+            .IsRequired();
+
+        builder.Property(p => p.ArShortGuide)
+            .HasColumnName("ar_short_guide")
+            .HasMaxLength(600);
+
         builder.Property(p => p.CityId)
             .HasColumnName("city_id")
             .IsRequired();
@@ -171,7 +185,10 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
                 Summary = "Homeros'un İlyada destanından ilham alan ve Çanakkale sahil şeridinin en tanınmış simgesi haline gelen dev tahta at heykeli.",
                 History = "2004 yılında çekilen \"Troy\" filmi için hazırlanan bu anıtsal maket, çekimlerin ardından Çanakkale'ye hediye edilerek Kordon Boyu'na yerleştirildi. Troya Antik Kenti'nin binlerce yıllık kültürel mirasını şehir merkezinde ziyaretçilerle buluşturur.",
                 CulturalNote = "Kordon yürüyüşünün buluşma noktası olan Truva Atı, hem antik dönem efsanelerini hem de modern kent kültürünü bir araya getirir. Hemen yanında Troya Ören Yeri'nin kabartmalı bir maketi de bulunur.",
-                Address = "Cevat Paşa Mah., Kayserili Ahmet Paşa Cd. (Kordon Boyu), Merkez / Çanakkale"
+                Address = "Cevat Paşa Mah., Kayserili Ahmet Paşa Cd. (Kordon Boyu), Merkez / Çanakkale",
+                ArEnabled = true,
+                ArTriggerRadiusMeters = 150,
+                ArShortGuide = "Kamerayı Kordon'daki dev tahta ata çevirin: 2004 yapımı Troy filminden Çanakkale'ye armağan edilen bu simge, 5.000 yıllık Troya mirasını sahile taşır."
             },
             new HistoricalPlace
             {
@@ -193,7 +210,10 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
                 Summary = "II. Abdülhamid döneminde inşa edilen, dört yöne bakan saat kadranları ve kesme Ayvalık taşı mimarisiyle Çanakkale'nin tarihî odak noktası.",
                 History = "1897 yılında İtalyan konsoloslarından Emili Vitalis'in vasiyetiyle bıraktığı bağışla inşa edilmiştir. Beş katlı, kare planlı kule yukarı doğru daralan zarif bir silüete sahiptir; zemin katında dönemin kent kültürünü yansıtan bir çeşme yer alır.",
                 CulturalNote = "Feribot iskelesine yalnızca birkaç adım mesafede yer alan Saat Kulesi, yüzyılı aşkın süredir Çanakkalelilerin günlük yaşamında yön ve buluşma noktası olmayı sürdürmektedir.",
-                Address = "Kemalpaşa Mah., Saat Kulesi Meydanı, Merkez / Çanakkale"
+                Address = "Kemalpaşa Mah., Saat Kulesi Meydanı, Merkez / Çanakkale",
+                ArEnabled = true,
+                ArTriggerRadiusMeters = 150,
+                ArShortGuide = "1897'den beri İskele Meydanı'na bakan beş katlı Saat Kulesi'ne odaklanın. Zaman Penceresi ile 19. yüzyıl sonu görünümünü canlı karşılaştırabilirsiniz."
             },
             new HistoricalPlace
             {
@@ -215,7 +235,10 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
                 Summary = "Çanakkale'nin tarihî çarşı dokusu içinde, Saat Kulesi'ne komşu konumda yer alan 19. yüzyıl Osmanlı ibadethanesi.",
                 History = "19. yüzyıl ortalarında inşa edilen Yalı Camii, Çanakkale merkezinin geleneksel mahalle ve ticaret hayatıyla bütünleşmiş önemli yapılarından biridir. Zaman içinde geçirdiği onarımlarla özgün dokusunu koruyarak günümüze ulaşmıştır.",
                 CulturalNote = "Saat Kulesi, eski hanlar ve Aynalı Çarşı aksının tam üzerinde konumlanması, Osmanlı şehir planlamasında cami-çarşı-meydan ilişkisinin güzel bir örneğini sunar.",
-                Address = "Kemalpaşa Mah., Çarşı Caddesi çevresi, Merkez / Çanakkale"
+                Address = "Kemalpaşa Mah., Çarşı Caddesi çevresi, Merkez / Çanakkale",
+                ArEnabled = true,
+                ArTriggerRadiusMeters = 120,
+                ArShortGuide = "1854 tarihli Yalı Camii, Osmanlı kent planlamasında cami-çarşı-meydan ekseninin tam merkezinde yer alır."
             },
             new HistoricalPlace
             {
@@ -237,7 +260,10 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
                 Summary = "Çanakkale Türküsü ile hafızalara kazınan, 1890 yılında yaptırılan ve kent ticaret kültürünü yaşatan tarihî kapalı çarşı.",
                 History = "1890 yılında II. Abdülhamid döneminde Eliyo Hallio tarafından inşa ettirilmiştir. Gelibolu ve Çanakkale Savaşları sırasında hasar gören çarşı, sonraki dönemlerde restore edilerek yeniden kentin kültürel ve ticari yaşamına kazandırılmıştır.",
                 CulturalNote = "\"Çanakkale içinde aynalı çarşı\" dizeleriyle tüm Türkiye'nin bildiği yapı, günümüzde el sanatları ve yöresel ürün dükkânlarıyla canlı bir sosyal kültür mekânıdır.",
-                Address = "Kemalpaşa Mah., Çarşı Cd., Merkez / Çanakkale"
+                Address = "Kemalpaşa Mah., Çarşı Cd., Merkez / Çanakkale",
+                ArEnabled = true,
+                ArTriggerRadiusMeters = 120,
+                ArShortGuide = "Çanakkale Türküsü'ne ilham veren 1890 yapımı Aynalı Çarşı girişindesiniz. Zaman Penceresi ile tarihî bedesten dokusunu inceleyin."
             },
             new HistoricalPlace
             {
@@ -259,7 +285,10 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
                 Summary = "Fatih Sultan Mehmet tarafından Çanakkale Boğazı'nın güvenliği için 1462 yılında yaptırılan, bugün Deniz Müzesi'ne ev sahipliği yapan görkemli kale.",
                 History = "Boğaz'ın en dar noktalarından birinde, karşı yakadaki Kilitbahir Kalesi ile birlikte inşa edilen Çimenlik Kalesi (Kale-i Sultaniye), hem Osmanlı döneminde hem de 1915 Çanakkale Deniz Savaşları'nda stratejik savunma görevi üstlenmiştir.",
                 CulturalNote = "Kale bahçesinde yer alan tarihî toplar ve Nusret Mayın Gemisi'nin birebir maketi, ziyaretçilere Çanakkale deniz tarihini yerinde deneyimleme olanağı sunar.",
-                Address = "Fevzipaşa Mah., Çanakkale Deniz Müzesi Komutanlığı, Merkez / Çanakkale"
+                Address = "Fevzipaşa Mah., Çanakkale Deniz Müzesi Komutanlığı, Merkez / Çanakkale",
+                ArEnabled = true,
+                ArTriggerRadiusMeters = 180,
+                ArShortGuide = "1462'de Fatih Sultan Mehmet'in yaptırdığı Kale-i Sultaniye'nin surlarına bakıyorsunuz; 1915 Boğaz savunmasının kilit noktasıdır."
             }
         );
     }

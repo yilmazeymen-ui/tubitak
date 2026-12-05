@@ -282,6 +282,9 @@ class HistoricalPlace {
     required this.address,
     required this.sources,
     this.isLocalCustom = false,
+    this.arEnabled = true,
+    this.arTriggerRadiusMeters = 150,
+    this.arShortGuide,
   });
 
   factory HistoricalPlace.fromJson(
@@ -315,6 +318,10 @@ class HistoricalPlace {
       sources: sourcesJson.map((item) => item.toString()).toList(),
       isLocalCustom:
           isLocalCustom ?? (json['isLocalCustom'] as bool? ?? false),
+      arEnabled: json['arEnabled'] as bool? ?? true,
+      arTriggerRadiusMeters:
+          (json['arTriggerRadiusMeters'] as num?)?.toInt() ?? 150,
+      arShortGuide: json['arShortGuide'] as String?,
     );
   }
 
@@ -338,6 +345,30 @@ class HistoricalPlace {
   /// Kullanıcı tarafından haritada "Konum Ekle" ile yerel olarak eklenen durak.
   final bool isLocalCustom;
 
+  /// AR kamera tanıtımının bu konum için etkin olup olmadığı.
+  final bool arEnabled;
+
+  /// Kullanıcının "AR Kamerayı Aç" bildirimi alacağı yaklaşma mesafesi (metre).
+  final int arTriggerRadiusMeters;
+
+  /// AR kamerası üzerinde gösterilecek kısa rehber metni (boşsa summary kullanılır).
+  final String? arShortGuide;
+
+  String get effectiveArGuide {
+    final trimmed = arShortGuide?.trim() ?? '';
+    return trimmed.isNotEmpty ? trimmed : summary;
+  }
+
+  /// "Zaman Penceresi" katmanı için tarihî arşiv fotoğrafı (yoksa ilk fotoğraf).
+  PlacePhoto? get historicalOverlayPhoto {
+    for (final photo in photos) {
+      if (photo.period == PhotoPeriod.old) {
+        return photo;
+      }
+    }
+    return photos.isNotEmpty ? photos.first : null;
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'stopNumber': stopNumber,
@@ -357,5 +388,8 @@ class HistoricalPlace {
         'address': address,
         'sources': sources,
         'isLocalCustom': isLocalCustom,
+        'arEnabled': arEnabled,
+        'arTriggerRadiusMeters': arTriggerRadiusMeters,
+        if (arShortGuide != null) 'arShortGuide': arShortGuide,
       };
 }
