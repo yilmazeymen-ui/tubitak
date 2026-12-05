@@ -1,8 +1,9 @@
-import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 
+import '../config/api_config.dart';
 import '../models/historical_place.dart';
 import '../services/app_router.dart';
 import '../services/auth_controller.dart';
@@ -340,288 +341,150 @@ class _MainMenuScreenState extends State<MainMenuScreen>
 
     return Scaffold(
       backgroundColor: palette.scaffoldBg,
-      body: Stack(
+      body: Column(
         children: [
-          // Ferah flutter.dev tarzı gündüz / karanlık arka plan gradyanı
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.48, 1.0],
-                  colors: [
-                    palette.menuBgTop,
-                    palette.menuBgMid,
-                    palette.menuBgBottom,
+          // 1. Sade sabit üst çubuk
+          _TopNavbar(
+            isWide: isWide,
+            onAboutTap: () => _openAboutDialog(context),
+            authController: widget.authController,
+          ),
+
+          // 2. Tam genişlik editöryal akış
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Tam genişlik, ortasında otomatik değişen konum görselli Hero
+                    _EditorialRotatingHero(
+                      isWide: isWide,
+                      places: _homePlaces,
+                      allowNetworkPhotos: widget.enableNetworkTiles,
+                      entranceController: _entranceController,
+                      onStartExploring: () => _openMap(context),
+                      onExploreNearby: () => _openNearbyPlaces(context),
+                      onSelectPlace: (place) => _openMap(
+                        context,
+                        initialShowRoute: true,
+                        initialPlaceId: place.id,
+                      ),
+                    ),
+
+                    // Kutusuz, ince çizgili 3 sütunlu sade gezinme şeridi
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1080),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isWide ? 36 : 20,
+                            vertical: isWide ? 48 : 30,
+                          ),
+                          child: _SlideUpReveal(
+                            controller: _entranceController,
+                            beginInterval: 0.25,
+                            endInterval: 0.72,
+                            distancePx: 36,
+                            child: _EditorialFeatureStrip(
+                              isWide: isWide,
+                              onOpenMap: () => _openMap(context),
+                              onStartRoute: () => _openMap(
+                                context,
+                                initialShowRoute: true,
+                                autoSelectFirstStop: true,
+                              ),
+                              onOpenDirectory: () =>
+                                  _openPlacesDirectory(context),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // 50/50 görsel + sade metin editöryal bant (artehukuk esinli)
+                    _EditorialHeritageSplitBand(
+                      isWide: isWide,
+                      places: _homePlaces,
+                      allowNetworkPhotos: widget.enableNetworkTiles,
+                      onOpenDirectory: () => _openPlacesDirectory(context),
+                      onSelectPlace: (place) => _openMap(
+                        context,
+                        initialShowRoute: true,
+                        initialPlaceId: place.id,
+                      ),
+                    ),
+
+                    // İnce çizgili, kutusuz 4 sütunlu istatistik şeridi
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1080),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            isWide ? 36 : 20,
+                            isWide ? 56 : 36,
+                            isWide ? 36 : 20,
+                            0,
+                          ),
+                          child: _SlideUpReveal(
+                            controller: _entranceController,
+                            beginInterval: 0.45,
+                            endInterval: 0.88,
+                            distancePx: 28,
+                            child: HomeStatsStrip(
+                              places: _homePlaces,
+                              isLoading: _isLoadingPlaces,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Çerçevesiz editöryal tarihî yerler vitrini
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1080),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            isWide ? 36 : 20,
+                            isWide ? 56 : 36,
+                            isWide ? 36 : 20,
+                            isWide ? 64 : 44,
+                          ),
+                          child: _SlideUpReveal(
+                            controller: _entranceController,
+                            beginInterval: 0.55,
+                            endInterval: 0.96,
+                            distancePx: 28,
+                            child: HomePlacesShowcase(
+                              places: _homePlaces,
+                              isLoading: _isLoadingPlaces,
+                              errorMessage: _placesError,
+                              onRetry: _loadHomePlaces,
+                              onSelectPlace: (place) => _openMap(
+                                context,
+                                initialShowRoute: true,
+                                initialPlaceId: place.id,
+                              ),
+                              onOpenAllOnMap: () => _openMap(context),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Minimalist alt bilgi şeridi
+                    _EditorialFooter(
+                      isWide: isWide,
+                      onOpenMap: () => _openMap(context),
+                      onOpenDirectory: () => _openPlacesDirectory(context),
+                      onAboutTap: () => _openAboutDialog(context),
+                    ),
                   ],
                 ),
               ),
             ),
-          ),
-
-          // Yumuşak mavi ışıltı daireleri (flutter.dev hero arka plan hissi)
-          Positioned(
-            top: -120,
-            right: -90,
-            child: IgnorePointer(
-              child: Container(
-                width: 360,
-                height: 360,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      AppColors.skyBlue.withValues(
-                        alpha: palette.isDark ? 0.24 : 0.22,
-                      ),
-                      AppColors.skyBlue.withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -140,
-            left: -100,
-            child: IgnorePointer(
-              child: Container(
-                width: 400,
-                height: 400,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      AppColors.primaryBlue.withValues(
-                        alpha: palette.isDark ? 0.24 : 0.16,
-                      ),
-                      AppColors.primaryBlue.withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Ana içerik (üst çubuk tepede sabit, alt içerik kayar)
-          Column(
-            children: [
-              // 1. Sabit üst çubuk — sol üstte "Proje Hakkında", ortada Adım Adım Çanakkale logosu, sağda Hesap
-              _TopNavbar(
-                isWide: isWide,
-                onAboutTap: () => _openAboutDialog(context),
-                authController: widget.authController,
-              ),
-
-              // 2. Karşılama ve aşağıdan gelen butonlar
-              Expanded(
-                child: SafeArea(
-                  top: false,
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isWide ? 36 : 18,
-                        vertical: isWide ? 20 : 16,
-                      ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 960),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Hero bölümü (başlık üstte belirir, içindeki butonlar aşağıdan yükselir)
-                            _FlutterStyleHero(
-                              isWide: isWide,
-                              entranceController: _entranceController,
-                              onStartExploring: () => _openMap(context),
-                              onExploreNearby: () => _openNearbyPlaces(context),
-                              onOpenDirectory: () =>
-                                  _openPlacesDirectory(context),
-                            ),
-
-                            const SizedBox(height: 30),
-
-                            // Alt menü kartları — 3 ana kart aşağıdan yukarıya sırayla yükselir
-                            if (isWide)
-                              IntrinsicHeight(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      child: _SlideUpReveal(
-                                        controller: _entranceController,
-                                        beginInterval: 0.34,
-                                        endInterval: 0.78,
-                                        distancePx: 96,
-                                        child: _MenuActionCard(
-                                          title: 'Haritayı Keşfet',
-                                          description:
-                                              'Kuş bakışı uydu ve sokak haritası üzerinde Çanakkale\'nin tarihî noktalarını özgürce gez.',
-                                          badgeText: 'Harita',
-                                          accentColor: AppColors.primaryBlue,
-                                          icon: AppVectorIconType.compass,
-                                          secondaryIcon: AppVectorIconType.pin,
-                                          isPrimary: true,
-                                          onTap: () => _openMap(context),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    Expanded(
-                                      child: _SlideUpReveal(
-                                        controller: _entranceController,
-                                        beginInterval: 0.44,
-                                        endInterval: 0.88,
-                                        distancePx: 96,
-                                        child: _MenuActionCard(
-                                          title: 'Adım Adım Rota Başlat',
-                                          description:
-                                              '1. duraktan başlayarak sırayla tüm tarihî noktaları rehberli rota çizgisiyle takip et.',
-                                          badgeText: 'Rota',
-                                          accentColor: AppColors.deepBlue,
-                                          icon: AppVectorIconType.route,
-                                          secondaryIcon: AppVectorIconType.flag,
-                                          onTap: () => _openMap(
-                                            context,
-                                            initialShowRoute: true,
-                                            autoSelectFirstStop: true,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    Expanded(
-                                      child: _SlideUpReveal(
-                                        controller: _entranceController,
-                                        beginInterval: 0.54,
-                                        endInterval: 0.98,
-                                        distancePx: 96,
-                                        child: _MenuActionCard(
-                                          title: 'Tarihî Duraklar',
-                                          description:
-                                              'Camiler, kaleler, anıtlar ve çarşıları liste halinde incele; seçtiğin noktaya haritada git.',
-                                          badgeText: 'Rehber',
-                                          accentColor: AppColors.oceanTeal,
-                                          icon: AppVectorIconType.monument,
-                                          secondaryIcon:
-                                              AppVectorIconType.gallery,
-                                          onTap: () =>
-                                              _openPlacesDirectory(context),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else
-                              Column(
-                                children: [
-                                  _SlideUpReveal(
-                                    controller: _entranceController,
-                                    beginInterval: 0.34,
-                                    endInterval: 0.76,
-                                    distancePx: 88,
-                                    child: _MenuActionCard(
-                                      title: 'Haritayı Keşfet',
-                                      description:
-                                          'Kuş bakışı uydu ve sokak haritası üzerinde Çanakkale\'nin tarihî noktalarını özgürce gez.',
-                                      badgeText: 'Harita',
-                                      accentColor: AppColors.primaryBlue,
-                                      icon: AppVectorIconType.compass,
-                                      secondaryIcon: AppVectorIconType.pin,
-                                      isPrimary: true,
-                                      onTap: () => _openMap(context),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  _SlideUpReveal(
-                                    controller: _entranceController,
-                                    beginInterval: 0.44,
-                                    endInterval: 0.88,
-                                    distancePx: 88,
-                                    child: _MenuActionCard(
-                                      title: 'Adım Adım Rota Başlat',
-                                      description:
-                                          '1. duraktan başlayarak sırayla tüm tarihî noktaları rehberli rota çizgisiyle takip et.',
-                                      badgeText: 'Rota',
-                                      accentColor: AppColors.deepBlue,
-                                      icon: AppVectorIconType.route,
-                                      secondaryIcon: AppVectorIconType.flag,
-                                      onTap: () => _openMap(
-                                        context,
-                                        initialShowRoute: true,
-                                        autoSelectFirstStop: true,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  _SlideUpReveal(
-                                    controller: _entranceController,
-                                    beginInterval: 0.54,
-                                    endInterval: 0.98,
-                                    distancePx: 88,
-                                    child: _MenuActionCard(
-                                      title: 'Tarihî Duraklar',
-                                      description:
-                                          'Camiler, kaleler, anıtlar ve çarşıları liste halinde incele; seçtiğin noktaya haritada git.',
-                                      badgeText: 'Rehber',
-                                      accentColor: AppColors.oceanTeal,
-                                      icon: AppVectorIconType.monument,
-                                      secondaryIcon: AppVectorIconType.gallery,
-                                      onTap: () =>
-                                          _openPlacesDirectory(context),
-                                    ),
-                                  ),
-                                ],
-                              ),
-
-                            const SizedBox(height: 28),
-
-                            // 3. Editöryal 4 sütunlu istatistik şeridi
-                            _SlideUpReveal(
-                              controller: _entranceController,
-                              beginInterval: 0.60,
-                              endInterval: 1.0,
-                              distancePx: 64,
-                              child: HomeStatsStrip(
-                                places: _homePlaces,
-                                isLoading: _isLoadingPlaces,
-                              ),
-                            ),
-
-                            const SizedBox(height: 34),
-
-                            // 4. Anasayfada Çanakkale'nin Tarihî Yerleri vitrini
-                            _SlideUpReveal(
-                              controller: _entranceController,
-                              beginInterval: 0.68,
-                              endInterval: 1.0,
-                              distancePx: 64,
-                              child: HomePlacesShowcase(
-                                places: _homePlaces,
-                                isLoading: _isLoadingPlaces,
-                                errorMessage: _placesError,
-                                onRetry: _loadHomePlaces,
-                                onSelectPlace: (place) => _openMap(
-                                  context,
-                                  initialShowRoute: true,
-                                  initialPlaceId: place.id,
-                                ),
-                                onOpenAllOnMap: () => _openMap(context),
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              ),
-            ],
           ),
         ],
       ),
@@ -690,37 +553,31 @@ class _TopNavbar extends StatelessWidget {
     final showExpandedAuth = screenWidth >= 960;
 
     final aboutButton = Material(
-      color: Colors.white.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(999),
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        hoverColor: Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(4),
+        hoverColor: Colors.white.withValues(alpha: 0.08),
         onTap: onAboutTap,
-        child: Container(
+        child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: isWide ? 12 : 10,
-            vertical: isWide ? 7 : 6,
-          ),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.18),
-            ),
+            horizontal: isWide ? 10 : 8,
+            vertical: isWide ? 8 : 6,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 Icons.info_outline_rounded,
-                size: isWide ? 16 : 15,
+                size: isWide ? 15 : 14,
                 color: AppColors.skyBlue,
               ),
               const SizedBox(width: 6),
               Text(
                 'Proje Hakkında',
                 style: TextStyle(
-                  fontSize: isWide ? 12.5 : 11.5,
-                  fontWeight: FontWeight.w700,
+                  fontSize: isWide ? 13 : 12,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.3,
                   color: AppColors.softSky,
                 ),
               ),
@@ -737,23 +594,16 @@ class _TopNavbar extends StatelessWidget {
                 ? 'Gündüz Moduna Geç'
                 : 'Karanlık Moda Geç',
             child: Material(
-              color: Colors.white.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(999),
+              color: Colors.transparent,
               child: InkWell(
                 key: const ValueKey('desktop_theme_toggle'),
-                borderRadius: BorderRadius.circular(999),
-                hoverColor: Colors.white.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(4),
+                hoverColor: Colors.white.withValues(alpha: 0.08),
                 onTap: themeController.toggleTheme,
-                child: Container(
+                child: Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: isWide ? 11 : 9,
-                    vertical: isWide ? 7 : 6,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.18),
-                    ),
+                    horizontal: isWide ? 10 : 8,
+                    vertical: isWide ? 8 : 6,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -762,16 +612,17 @@ class _TopNavbar extends StatelessWidget {
                         palette.isDark
                             ? Icons.light_mode_rounded
                             : Icons.dark_mode_rounded,
-                        size: isWide ? 16 : 15,
+                        size: isWide ? 15 : 14,
                         color: AppColors.skyBlue,
                       ),
                       if (showExpandedAuth) ...[
-                        const SizedBox(width: 5),
+                        const SizedBox(width: 6),
                         Text(
                           palette.isDark ? 'Gündüz' : 'Karanlık',
                           style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.3,
                             color: AppColors.softSky,
                           ),
                         ),
@@ -876,714 +727,1066 @@ class _TopNavbar extends StatelessWidget {
   }
 }
 
-class _FlutterStyleHero extends StatefulWidget {
-  const _FlutterStyleHero({
+class _HeroSlideData {
+  const _HeroSlideData({
+    required this.key,
+    required this.title,
+    required this.subtitle,
+    required this.imagePath,
+    this.photo,
+    this.place,
+  });
+
+  final String key;
+  final String title;
+  final String subtitle;
+  final String imagePath;
+  final PlacePhoto? photo;
+  final HistoricalPlace? place;
+}
+
+class _EditorialRotatingHero extends StatefulWidget {
+  const _EditorialRotatingHero({
     required this.isWide,
+    required this.places,
+    required this.allowNetworkPhotos,
     required this.entranceController,
     required this.onStartExploring,
     required this.onExploreNearby,
-    required this.onOpenDirectory,
+    required this.onSelectPlace,
   });
 
   final bool isWide;
+  final List<HistoricalPlace> places;
+  final bool allowNetworkPhotos;
   final AnimationController entranceController;
   final VoidCallback onStartExploring;
   final VoidCallback onExploreNearby;
-  final VoidCallback onOpenDirectory;
+  final ValueChanged<HistoricalPlace> onSelectPlace;
 
   @override
-  State<_FlutterStyleHero> createState() => _FlutterStyleHeroState();
+  State<_EditorialRotatingHero> createState() => _EditorialRotatingHeroState();
 }
 
-class _FlutterStyleHeroState extends State<_FlutterStyleHero>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _hoverController;
-  late final Animation<double> _hoverCurve;
+class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
+  static const _rotationDuration = Duration(milliseconds: 4200);
+
+  static const List<_HeroSlideData> _fallbackSlides = [
+    _HeroSlideData(
+      key: 'fallback_saat_kulesi',
+      title: 'Çanakkale Saat Kulesi',
+      subtitle: 'Anıt & Meydan',
+      imagePath: 'assets/images/saat_kulesi/1.jpg',
+    ),
+    _HeroSlideData(
+      key: 'fallback_cimenlik_kalesi',
+      title: 'Çimenlik Kalesi',
+      subtitle: 'Kale & Müze',
+      imagePath: 'assets/images/cimenlik_kalesi/1.jpg',
+    ),
+    _HeroSlideData(
+      key: 'fallback_yali_camii',
+      title: 'Yalı Camii',
+      subtitle: 'Cami & İbadethane',
+      imagePath: 'assets/images/yali_camii/1.jpg',
+    ),
+    _HeroSlideData(
+      key: 'fallback_aynali_carsi',
+      title: 'Aynalı Çarşı',
+      subtitle: 'Çarşı & Ticaret',
+      imagePath: 'assets/images/aynali_carsi/1.jpg',
+    ),
+  ];
+
+  Timer? _timer;
+  int _currentIndex = 0;
+
+  List<_HeroSlideData> _buildSlides() {
+    final slides = <_HeroSlideData>[];
+    for (final place in widget.places) {
+      if (place.photos.isEmpty) continue;
+      PlacePhoto? chosen;
+      for (final photo in place.photos) {
+        if (photo.assetPath.isEmpty) continue;
+        if (!widget.allowNetworkPhotos && photo.isNetworkImage) continue;
+        chosen = photo;
+        break;
+      }
+      if (chosen == null) continue;
+      slides.add(
+        _HeroSlideData(
+          key: 'place_${place.id}_${chosen.assetPath}',
+          title: place.name,
+          subtitle: place.category.label,
+          imagePath: chosen.assetPath,
+          photo: chosen,
+          place: place,
+        ),
+      );
+      if (slides.length >= 8) break;
+    }
+    return slides.isNotEmpty ? slides : _fallbackSlides;
+  }
+
+  void _startRotation() {
+    _timer?.cancel();
+    _timer = Timer.periodic(_rotationDuration, (_) {
+      if (!mounted) return;
+      final slides = _buildSlides();
+      if (slides.length <= 1) return;
+      setState(() {
+        _currentIndex = (_currentIndex + 1) % slides.length;
+      });
+    });
+  }
+
+  void _selectSlide(int index) {
+    setState(() {
+      _currentIndex = index;
+    });
+    _startRotation();
+  }
 
   @override
   void initState() {
     super.initState();
-    _hoverController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 780),
-      reverseDuration: const Duration(milliseconds: 520),
-    );
-    _hoverCurve = CurvedAnimation(
-      parent: _hoverController,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
+    _startRotation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _EditorialRotatingHero oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final slides = _buildSlides();
+    if (_currentIndex >= slides.length) {
+      _currentIndex = 0;
+    }
   }
 
   @override
   void dispose() {
-    _hoverController.dispose();
+    _timer?.cancel();
     super.dispose();
+  }
+
+  Widget _buildSlidePhoto(_HeroSlideData slide) {
+    Widget fallback() {
+      return const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [AppColors.deepSea, AppColors.navy, AppColors.deepBlue],
+          ),
+        ),
+      );
+    }
+
+    final photo = slide.photo;
+    if (photo != null) {
+      if (photo.isDataUri) {
+        final bytes = photo.decodeDataUri();
+        if (bytes != null) {
+          return Image.memory(
+            bytes,
+            key: ValueKey(slide.key),
+            fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, _, _) => fallback(),
+          );
+        }
+      }
+      if (photo.isNetworkImage && widget.allowNetworkPhotos) {
+        return Image.network(
+          ApiConfig.resolveMediaUrl(photo.assetPath),
+          key: ValueKey(slide.key),
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, _, _) => fallback(),
+        );
+      }
+    }
+
+    return Image.asset(
+      slide.imagePath,
+      key: ValueKey(slide.key),
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (_, _, _) => fallback(),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final isWide = widget.isWide;
+    final slides = _buildSlides();
+    final safeIndex = _currentIndex % slides.length;
+    final activeSlide = slides[safeIndex];
+    final minHeight = isWide ? 540.0 : 450.0;
 
-    return MouseRegion(
-      onEnter: (_) => _hoverController.forward(),
-      onExit: (_) => _hoverController.reverse(),
-      child: AnimatedBuilder(
-        animation: _hoverCurve,
-        builder: (context, child) {
-          final t = _hoverCurve.value;
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Ana kart (dış halesi ve kenarlığı yavaşça canlanır)
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: palette.isDark ? null : palette.cardSurface,
-                  gradient: palette.isDark
-                      ? const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color(0xFF072B5B),
-                            Color(0xFF041E42),
-                          ],
-                        )
-                      : null,
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(
-                    color: Color.lerp(
-                          palette.isDark
-                              ? AppColors.skyBlue.withValues(alpha: 0.28)
-                              : palette.border,
-                          AppColors.skyBlue.withValues(alpha: 0.85),
-                          t,
-                        ) ??
-                        palette.border,
-                    width: 1.2 + (0.6 * t),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Color.lerp(
-                            palette.isDark
-                                ? AppColors.primaryBlue.withValues(alpha: 0.14)
-                                : palette.shadowColor.withValues(alpha: 0.08),
-                            AppColors.primaryBlue.withValues(alpha: 0.28),
-                            t,
-                          ) ??
-                          palette.shadowColor.withValues(alpha: 0.08),
-                      blurRadius: 24 + (14 * t),
-                      spreadRadius: 1.5 * t,
-                      offset: const Offset(0, 10),
-                    ),
-                    if (t > 0.01)
-                      BoxShadow(
-                        color: AppColors.skyBlue.withValues(alpha: 0.24 * t),
-                        blurRadius: 20 * t,
-                        spreadRadius: 0.8 * t,
-                        offset: Offset.zero,
-                      ),
-                  ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  alignment: Alignment.center,
+    return Container(
+      width: double.infinity,
+      constraints: BoxConstraints(minHeight: minHeight),
+      decoration: const BoxDecoration(
+        color: AppColors.deepSea,
+        border: Border(
+          bottom: BorderSide(color: Color(0xFF154784), width: 1),
+        ),
+      ),
+      clipBehavior: Clip.hardEdge,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Arka planda kısa aralıklarla otomatik değişen Çanakkale konum fotoğrafı
+          Positioned.fill(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 900),
+              switchInCurve: Curves.easeInOut,
+              switchOutCurve: Curves.easeInOut,
+              layoutBuilder: (currentChild, previousChildren) {
+                return Stack(
+                  fit: StackFit.expand,
                   children: [
-                    // 4 köşeden içeriğe doğru yavaşça yayılan yumuşak mavi iç parıltı
-                    if (t > 0.005)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: CustomPaint(
-                            painter: _InwardCornerWashPainter(
-                              progress: t,
-                              skyColor: AppColors.skyBlue,
-                              primaryColor: AppColors.primaryBlue,
+                    ...previousChildren,
+                    ?currentChild,
+                  ],
+                );
+              },
+              child: _buildSlidePhoto(activeSlide),
+            ),
+          ),
+
+          // Marka laciverti atmosferik örtü (görseli yumuşatır, tipografiyi öne çıkarır)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.45, 0.85, 1.0],
+                    colors: [
+                      AppColors.deepSea.withValues(alpha: 0.84),
+                      AppColors.navy.withValues(alpha: 0.64),
+                      AppColors.deepSea.withValues(alpha: 0.80),
+                      AppColors.deepSea.withValues(alpha: 0.94),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // Editöryal merkez içerik sütunu
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  isWide ? 36 : 20,
+                  isWide ? 56 : 40,
+                  isWide ? 36 : 20,
+                  isWide ? 28 : 22,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Üst ince dikey çizgi
+                    Container(
+                      width: 1,
+                      height: isWide ? 40 : 28,
+                      color: AppColors.skyBlue.withValues(alpha: 0.68),
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Minimalist üst etiket (kutusuz)
+                    Text(
+                      'TÜBİTAK 2204 · ÇANAKKALE TARİH VE KÜLTÜR REHBERİ',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AppColors.skyBlue,
+                        fontSize: isWide ? 11.5 : 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 2.2,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Playfair Display serif başlık
+                    Text.rich(
+                      TextSpan(
+                        style: TextStyle(
+                          fontFamily: 'PlayfairDisplay',
+                          color: AppColors.white,
+                          fontSize: isWide ? 52 : 33,
+                          fontWeight: FontWeight.w500,
+                          height: 1.15,
+                          letterSpacing: -0.4,
+                        ),
+                        children: [
+                          const TextSpan(text: 'Adım Adım Çanakkale,\n'),
+                          const TextSpan(text: 'Tarihimizi '),
+                          TextSpan(
+                            text: 'Adım Adım',
+                            style: TextStyle(
+                              fontFamily: 'PlayfairDisplay',
+                              fontStyle: FontStyle.italic,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.skyBlue,
+                              fontSize: isWide ? 53 : 34,
                             ),
+                          ),
+                          const TextSpan(text: ' öğrenmeye'),
+                        ],
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 22),
+
+                    // Alt ince dikey çizgi
+                    Container(
+                      width: 1,
+                      height: isWide ? 28 : 20,
+                      color: AppColors.skyBlue.withValues(alpha: 0.50),
+                    ),
+                    const SizedBox(height: 26),
+
+                    // Sade, keskin köşeli iki ana aksiyon butonu
+                    Wrap(
+                      spacing: 14,
+                      runSpacing: 12,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        _SlideUpReveal(
+                          controller: widget.entranceController,
+                          beginInterval: 0.10,
+                          endInterval: 0.52,
+                          distancePx: 32,
+                          child: FilledButton.icon(
+                            onPressed: widget.onStartExploring,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primaryBlue,
+                              foregroundColor: AppColors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 28,
+                                vertical: 18,
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                            icon: const Icon(Icons.map_outlined, size: 18),
+                            label: const Text('Haritayı Şimdi Aç'),
+                          ),
+                        ),
+                        _SlideUpReveal(
+                          controller: widget.entranceController,
+                          beginInterval: 0.16,
+                          endInterval: 0.58,
+                          distancePx: 32,
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('menu_explore_nearby_button'),
+                            onPressed: widget.onExploreNearby,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.white,
+                              backgroundColor:
+                                  AppColors.deepSea.withValues(alpha: 0.32),
+                              side: BorderSide(
+                                color: AppColors.skyBlue.withValues(alpha: 0.65),
+                                width: 1,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 26,
+                                vertical: 18,
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.my_location_rounded,
+                              size: 17,
+                              color: AppColors.skyBlue,
+                            ),
+                            label: const Text('Çevreyi Keşfet'),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    SizedBox(height: isWide ? 54 : 36),
+
+                    // Alt şerit: ekranda görünen konum bilgisi + ince ilerleme çizgileri
+                    Container(
+                      padding: const EdgeInsets.only(top: 16),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            width: 1,
                           ),
                         ),
                       ),
-                    SizedBox(
-                      width: double.infinity,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: isWide ? 36 : 22,
-                          vertical: isWide ? 34 : 24,
-                        ),
-                        child: child,
+                      child: Wrap(
+                        spacing: 16,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          InkWell(
+                            onTap: activeSlide.place != null
+                                ? () =>
+                                    widget.onSelectPlace(activeSlide.place!)
+                                : widget.onStartExploring,
+                            borderRadius: BorderRadius.circular(4),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 4,
+                              ),
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 420),
+                                child: Row(
+                                  key: ValueKey('caption_${activeSlide.key}'),
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '${(safeIndex + 1).toString().padLeft(2, '0')} / ${slides.length.toString().padLeft(2, '0')}',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 1.2,
+                                        color: AppColors.skyBlue,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Container(
+                                      width: 1,
+                                      height: 12,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.28),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Flexible(
+                                      child: Text(
+                                        '${activeSlide.title} · ${activeSlide.subtitle}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: AppColors.softSky,
+                                          letterSpacing: 0.2,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 14,
+                                      color: AppColors.skyBlue
+                                          .withValues(alpha: 0.85),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: List.generate(slides.length, (index) {
+                              final active = index == safeIndex;
+                              return MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: GestureDetector(
+                                  onTap: () => _selectSlide(index),
+                                  behavior: HitTestBehavior.opaque,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 3,
+                                      vertical: 8,
+                                    ),
+                                    child: AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 280),
+                                      width: active ? 26 : 10,
+                                      height: 2,
+                                      color: active
+                                          ? AppColors.skyBlue
+                                          : Colors.white
+                                              .withValues(alpha: 0.28),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-
-              // Dış köşelerden kenarlara doğru yavaşça uzanan parlak mavi hatlar
-              if (t > 0.005)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _CornerGlowPainter(
-                        progress: t,
-                        radius: 28,
-                        glowColor: AppColors.skyBlue,
-                        accentColor: AppColors.primaryBlue,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-                // Üst küçük büyük-harfli editöryal etiket
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.elevatedSurface,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: palette.primary.withValues(alpha: 0.28),
-                    ),
-                  ),
-                  child: Text(
-                    'TÜBİTAK 2204 · TARİH VE SOSYAL KÜLTÜR PROJESİ',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: palette.accentText,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-
-                // Playfair Display serif + italik vurgulu editöryal slogan
-                Text.rich(
-                  TextSpan(
-                    style: TextStyle(
-                      fontFamily: 'PlayfairDisplay',
-                      color: palette.heading,
-                      fontSize: isWide ? 46 : 31,
-                      fontWeight: FontWeight.w500,
-                      height: 1.15,
-                      letterSpacing: -0.4,
-                    ),
-                    children: [
-                      const TextSpan(text: 'Adım Adım Çanakkale,\n'),
-                      const TextSpan(text: 'Tarihimizi '),
-                      TextSpan(
-                        text: 'Adım Adım',
-                        style: TextStyle(
-                          fontFamily: 'PlayfairDisplay',
-                          fontStyle: FontStyle.italic,
-                          fontWeight: FontWeight.w500,
-                          color: palette.isDark
-                              ? palette.skyAccent
-                              : AppColors.primaryBlue,
-                          fontSize: isWide ? 47 : 32,
-                        ),
-                      ),
-                      const TextSpan(text: ' öğrenmeye'),
-                    ],
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 26),
-
-                // Aşağıdan yukarıya kayarak gelen ana flutter.dev tarzı pill butonlar
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    _SlideUpReveal(
-                      controller: widget.entranceController,
-                      beginInterval: 0.14,
-                      endInterval: 0.56,
-                      distancePx: 82,
-                      child: FilledButton.icon(
-                        onPressed: widget.onStartExploring,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: palette.primary,
-                          foregroundColor: AppColors.white,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 26,
-                            vertical: 16,
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        icon: const Icon(Icons.map_rounded, size: 20),
-                        label: const Text('Haritayı Şimdi Aç'),
-                      ),
-                    ),
-                    _SlideUpReveal(
-                      controller: widget.entranceController,
-                      beginInterval: 0.18,
-                      endInterval: 0.60,
-                      distancePx: 82,
-                      child: FilledButton.icon(
-                        key: const ValueKey('menu_explore_nearby_button'),
-                        onPressed: widget.onExploreNearby,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: palette.isDark
-                              ? palette.elevatedSurface
-                              : AppColors.navy,
-                          foregroundColor: AppColors.white,
-                          side: palette.isDark
-                              ? BorderSide(color: palette.border)
-                              : null,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 16,
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        icon: const Icon(Icons.my_location_rounded, size: 19),
-                        label: const Text('Çevreyi Keşfet'),
-                      ),
-                    ),
-                    _SlideUpReveal(
-                      controller: widget.entranceController,
-                      beginInterval: 0.24,
-                      endInterval: 0.66,
-                      distancePx: 82,
-                      child: OutlinedButton.icon(
-                        onPressed: widget.onOpenDirectory,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: palette.accentText,
-                          backgroundColor: palette.cardSurface,
-                          side: BorderSide(
-                            color: palette.primary,
-                            width: 1.5,
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 16,
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        icon: const Icon(Icons.location_city_rounded, size: 19),
-                        label: const Text('Durakları Listele'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
             ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// 4 köşeden kartın içine (içeriğe) doğru yavaşça yayılan yumuşak mavi ışık katmanı.
-class _InwardCornerWashPainter extends CustomPainter {
-  const _InwardCornerWashPainter({
-    required this.progress,
-    required this.skyColor,
-    required this.primaryColor,
+/// Kutusuz, 1px ince çizgilerle ayrılmış 3 sütunlu sade gezinme şeridi.
+class _EditorialFeatureStrip extends StatelessWidget {
+  const _EditorialFeatureStrip({
+    required this.isWide,
+    required this.onOpenMap,
+    required this.onStartRoute,
+    required this.onOpenDirectory,
   });
 
-  final double progress;
-  final Color skyColor;
-  final Color primaryColor;
+  final bool isWide;
+  final VoidCallback onOpenMap;
+  final VoidCallback onStartRoute;
+  final VoidCallback onOpenDirectory;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    // Işık yarıçapı 0 -> köşeden içeriğe doğru yavaşça genişler
-    final maxRadius = (math.min(w, h) * 0.62).clamp(110.0, 230.0);
-    final currentRadius = 26.0 + (maxRadius - 26.0) * progress;
+  Widget build(BuildContext context) {
+    final palette = context.palette;
 
-    final cornerCenters = [
-      const Offset(0, 0),
-      Offset(w, 0),
-      Offset(w, h),
-      Offset(0, h),
+    final items = [
+      _EditorialFeatureItem(
+        number: '01',
+        title: 'Haritayı Keşfet',
+        description:
+            'Kuş bakışı uydu ve sokak haritası üzerinde tüm tarihî noktaları özgürce gez.',
+        icon: AppVectorIconType.compass,
+        onTap: onOpenMap,
+      ),
+      _EditorialFeatureItem(
+        number: '02',
+        title: 'Adım Adım Rota Başlat',
+        description:
+            '1. duraktan başlayarak rehberli yürüyüş rotasını sırayla takip et.',
+        icon: AppVectorIconType.route,
+        onTap: onStartRoute,
+      ),
+      _EditorialFeatureItem(
+        number: '03',
+        title: 'Tarihî Duraklar',
+        description:
+            'Camiler, kaleler, anıtlar ve çarşıları dizin halinde incele; haritada aç.',
+        icon: AppVectorIconType.monument,
+        onTap: onOpenDirectory,
+      ),
     ];
 
-    for (final center in cornerCenters) {
-      final rect = Rect.fromCircle(center: center, radius: currentRadius);
-      final paint = Paint()
-        ..shader = RadialGradient(
-          colors: [
-            primaryColor.withValues(alpha: 0.20 * progress),
-            skyColor.withValues(alpha: 0.13 * progress),
-            skyColor.withValues(alpha: 0.0),
+    if (!isWide) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            items[i],
+            if (i < items.length - 1)
+              Divider(height: 1, thickness: 1, color: palette.border),
           ],
-          stops: const [0.0, 0.48, 1.0],
-        ).createShader(rect);
-      canvas.drawCircle(center, currentRadius, paint);
+        ],
+      );
     }
 
-    // Dış kenardan içe doğru çok ince parlayan iç çerçeve yansıması
-    final innerRim = Paint()
-      ..color = skyColor.withValues(alpha: 0.26 * progress)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 6.0 * progress
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8.0 * progress + 1.0)
-      ..isAntiAlias = true;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(2, 2, w - 4, h - 4),
-        const Radius.circular(26),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            Expanded(child: items[i]),
+            if (i < items.length - 1)
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                indent: 12,
+                endIndent: 12,
+                color: palette.border,
+              ),
+          ],
+        ],
       ),
-      innerRim,
     );
   }
-
-  @override
-  bool shouldRepaint(covariant _InwardCornerWashPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.skyColor != skyColor ||
-      oldDelegate.primaryColor != primaryColor;
 }
 
-/// Kutunun 4 yuvarlatılmış köşesinden kenarlara doğru yavaşça uzanan parlak ışık çizgileri.
-class _CornerGlowPainter extends CustomPainter {
-  const _CornerGlowPainter({
-    required this.progress,
-    required this.radius,
-    required this.glowColor,
-    required this.accentColor,
-  });
-
-  final double progress;
-  final double radius;
-  final Color glowColor;
-  final Color accentColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    // Köşe kolları 0px -> 44px yavaşça uzar
-    final arm = 44.0 * progress;
-
-    final outerBlur = Paint()
-      ..color = glowColor.withValues(alpha: 0.80 * progress)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.0 + (4.5 * progress)
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4.0 + (7.0 * progress))
-      ..isAntiAlias = true;
-
-    final crispCore = Paint()
-      ..color = accentColor.withValues(alpha: 0.92 * progress)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round
-      ..isAntiAlias = true;
-
-    final corners = <Path>[
-      // Sol üst köşe
-      Path()
-        ..moveTo(0, radius + arm)
-        ..lineTo(0, radius)
-        ..arcToPoint(
-          Offset(radius, 0),
-          radius: Radius.circular(radius),
-        )
-        ..lineTo(radius + arm, 0),
-      // Sağ üst köşe
-      Path()
-        ..moveTo(w - radius - arm, 0)
-        ..lineTo(w - radius, 0)
-        ..arcToPoint(
-          Offset(w, radius),
-          radius: Radius.circular(radius),
-        )
-        ..lineTo(w, radius + arm),
-      // Sağ alt köşe
-      Path()
-        ..moveTo(w, h - radius - arm)
-        ..lineTo(w, h - radius)
-        ..arcToPoint(
-          Offset(w - radius, h),
-          radius: Radius.circular(radius),
-        )
-        ..lineTo(w - radius - arm, h),
-      // Sol alt köşe
-      Path()
-        ..moveTo(radius + arm, h)
-        ..lineTo(radius, h)
-        ..arcToPoint(
-          Offset(0, h - radius),
-          radius: Radius.circular(radius),
-        )
-        ..lineTo(0, h - radius - arm),
-    ];
-
-    for (final path in corners) {
-      canvas.drawPath(path, outerBlur);
-      canvas.drawPath(path, crispCore);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _CornerGlowPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.radius != radius ||
-      oldDelegate.glowColor != glowColor ||
-      oldDelegate.accentColor != accentColor;
-}
-
-class _MenuActionCard extends StatefulWidget {
-  const _MenuActionCard({
+class _EditorialFeatureItem extends StatefulWidget {
+  const _EditorialFeatureItem({
+    required this.number,
     required this.title,
     required this.description,
-    required this.badgeText,
-    required this.accentColor,
     required this.icon,
-    required this.secondaryIcon,
     required this.onTap,
-    this.isPrimary = false,
   });
 
+  final String number;
   final String title;
   final String description;
-  final String badgeText;
-  final Color accentColor;
   final AppVectorIconType icon;
-  final AppVectorIconType secondaryIcon;
   final VoidCallback onTap;
-  final bool isPrimary;
 
   @override
-  State<_MenuActionCard> createState() => _MenuActionCardState();
+  State<_EditorialFeatureItem> createState() => _EditorialFeatureItemState();
 }
 
-class _MenuActionCardState extends State<_MenuActionCard> {
+class _EditorialFeatureItemState extends State<_EditorialFeatureItem> {
   bool _isHovered = false;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final readableAccent = palette.readableAccent(widget.accentColor);
+    final accent = palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
+
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        transform: Matrix4.translationValues(0, _isHovered ? -4.0 : 0.0, 0),
-        decoration: BoxDecoration(
-          color: palette.cardSurface,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: _isHovered || widget.isPrimary
-                ? readableAccent.withValues(
-                    alpha: _isHovered ? 0.9 : 0.45,
-                  )
-                : palette.border,
-            width: _isHovered || widget.isPrimary ? 1.6 : 1.1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: palette.shadowColor.withValues(
-                alpha: _isHovered
-                    ? (palette.isDark ? 0.42 : 0.16)
-                    : (palette.isDark ? 0.28 : 0.07),
-              ),
-              blurRadius: _isHovered ? 24 : 12,
-              offset: Offset(0, _isHovered ? 10 : 4),
-            ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(22),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(22),
-            onTap: widget.onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      // Katmanlı, parlak halo efektli vektör ikon rozeti
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            width: 54,
-                            height: 54,
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: widget.accentColor.withValues(
-                                alpha: _isHovered ? 0.22 : 0.14,
-                              ),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Color.lerp(
-                                          widget.accentColor,
-                                          AppColors.skyBlue,
-                                          0.42,
-                                        ) ??
-                                        widget.accentColor,
-                                    widget.accentColor,
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.circular(14),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: widget.accentColor.withValues(
-                                      alpha: _isHovered ? 0.42 : 0.24,
-                                    ),
-                                    blurRadius: _isHovered ? 12 : 7,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              alignment: Alignment.center,
-                              child: AppVectorIcon(
-                                type: widget.icon,
-                                size: 25,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            right: -4,
-                            bottom: -4,
-                            child: Container(
-                              width: 22,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                color: palette.cardSurface,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: readableAccent.withValues(
-                                    alpha: 0.35,
-                                  ),
-                                  width: 1.2,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(
-                                      alpha: 0.14,
-                                    ),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 1),
-                                  ),
-                                ],
-                              ),
-                              alignment: Alignment.center,
-                              child: AppVectorIcon(
-                                type: widget.secondaryIcon,
-                                size: 12.5,
-                                color: readableAccent,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.elevatedSurface,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            widget.badgeText,
-                            style: TextStyle(
-                              color: readableAccent,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onTap,
+          hoverColor: palette.primary.withValues(alpha: 0.04),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
                     Text(
-                      widget.title,
+                      widget.number,
                       style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: palette.heading,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.6,
+                        color: accent,
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      widget.description,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.5,
-                        color: palette.mutedInk,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                    const SizedBox(width: 10),
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _isHovered
-                            ? widget.accentColor
-                            : palette.elevatedSurface,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'İncele',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: _isHovered
-                                  ? AppColors.white
-                                  : readableAccent,
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 15,
-                            color: _isHovered
-                                ? AppColors.white
-                                : readableAccent,
-                          ),
-                        ],
-                      ),
+                      width: 22,
+                      height: 1,
+                      color: accent.withValues(alpha: 0.45),
+                    ),
+                    const Spacer(),
+                    AppVectorIcon(
+                      type: widget.icon,
+                      size: 20,
+                      color: _isHovered ? accent : palette.mutedInk,
                     ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 16),
+                Text(
+                  widget.title,
+                  style: TextStyle(
+                    fontFamily: 'PlayfairDisplay',
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                    color: _isHovered ? accent : palette.heading,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  widget.description,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.6,
+                    color: palette.mutedInk,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  width: _isHovered ? 44 : 20,
+                  height: 1.5,
+                  color: _isHovered ? accent : palette.border,
+                ),
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 50/50 tam genişlik fotoğraf + sade metin editöryal bant (artehukuk esinli).
+class _EditorialHeritageSplitBand extends StatelessWidget {
+  const _EditorialHeritageSplitBand({
+    required this.isWide,
+    required this.places,
+    required this.allowNetworkPhotos,
+    required this.onOpenDirectory,
+    required this.onSelectPlace,
+  });
+
+  final bool isWide;
+  final List<HistoricalPlace> places;
+  final bool allowNetworkPhotos;
+  final VoidCallback onOpenDirectory;
+  final ValueChanged<HistoricalPlace> onSelectPlace;
+
+  HistoricalPlace? _pickFeaturePlace() {
+    final withPhoto = places.where((p) {
+      if (p.photos.isEmpty) return false;
+      return p.photos.any(
+        (photo) =>
+            photo.assetPath.isNotEmpty &&
+            (allowNetworkPhotos || !photo.isNetworkImage),
+      );
+    }).toList();
+    if (withPhoto.isEmpty) return null;
+    // Hero'nun ilk karesiyle aynı olmasın diye 2. veya 3. durağı seç
+    return withPhoto.length > 1 ? withPhoto[1] : withPhoto.first;
+  }
+
+  Widget _buildPhoto(HistoricalPlace? featurePlace) {
+    Widget fallback() {
+      return Image.asset(
+        'assets/images/cimenlik_kalesi/1.jpg',
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [AppColors.deepSea, AppColors.navy],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (featurePlace != null) {
+      for (final photo in featurePlace.photos) {
+        if (photo.assetPath.isEmpty) continue;
+        if (photo.isDataUri) {
+          final bytes = photo.decodeDataUri();
+          if (bytes != null) {
+            return Image.memory(
+              bytes,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              height: double.infinity,
+              errorBuilder: (_, _, _) => fallback(),
+            );
+          }
+        }
+        if (photo.isNetworkImage && allowNetworkPhotos) {
+          return Image.network(
+            ApiConfig.resolveMediaUrl(photo.assetPath),
+            fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, _, _) => fallback(),
+          );
+        }
+        if (!photo.isNetworkImage) {
+          return Image.asset(
+            photo.assetPath,
+            fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, _, _) => fallback(),
+          );
+        }
+      }
+    }
+
+    return fallback();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final featurePlace = _pickFeaturePlace();
+    final accent = palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
+    final bandBg = palette.isDark
+        ? const Color(0xFF041A38)
+        : AppColors.softSky.withValues(alpha: 0.55);
+
+    final photoPane = MouseRegion(
+      cursor: featurePlace != null
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      child: GestureDetector(
+        onTap: featurePlace != null ? () => onSelectPlace(featurePlace) : null,
+        child: SizedBox(
+          height: isWide ? 360 : 230,
+          width: double.infinity,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _buildPhoto(featurePlace),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppColors.deepSea.withValues(alpha: 0.10),
+                      AppColors.deepSea.withValues(alpha: 0.45),
+                    ],
+                  ),
+                ),
+              ),
+              if (featurePlace != null)
+                Positioned(
+                  left: 20,
+                  bottom: 16,
+                  child: Text(
+                    '${featurePlace.name} · ${featurePlace.category.label}',
+                    style: const TextStyle(
+                      color: AppColors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final textPane = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: isWide ? 48 : 22,
+        vertical: isWide ? 42 : 30,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          // 3 dikey ince marka çizgisi (artehukuk tarzı sade vurgu)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < 3; i++) ...[
+                Container(
+                  width: 1.5,
+                  height: 22,
+                  color: accent.withValues(alpha: i == 1 ? 0.95 : 0.48),
+                ),
+                if (i < 2) const SizedBox(width: 4),
+              ],
+              const SizedBox(width: 14),
+              Text(
+                'ARŞİV VE YÜRÜYÜŞ REHBERİ',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2.0,
+                  color: accent,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Geçmişin İzlerini Bugünün Haritasında Buluşturuyoruz',
+            style: TextStyle(
+              fontFamily: 'PlayfairDisplay',
+              fontSize: isWide ? 32 : 24,
+              fontWeight: FontWeight.w500,
+              color: palette.heading,
+              height: 1.22,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Eski ve yeni arşiv fotoğrafları, özgün tarihçe notları ve sokak bazlı yürüyüş rotalarıyla Çanakkale\'nin tarihî belleğini sade bir deneyimde keşfedin.',
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.7,
+              color: palette.mutedInk,
+            ),
+          ),
+          const SizedBox(height: 26),
+          OutlinedButton.icon(
+            onPressed: onOpenDirectory,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.heading,
+              side: BorderSide(
+                color: accent.withValues(alpha: 0.72),
+                width: 1,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(3),
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 22,
+                vertical: 15,
+              ),
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+              ),
+            ),
+            icon: Icon(
+              Icons.location_city_outlined,
+              size: 17,
+              color: accent,
+            ),
+            label: const Text('Durakları Listele'),
+          ),
+        ],
+      ),
+    );
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: bandBg,
+        border: Border(
+          top: BorderSide(color: palette.border, width: 1),
+          bottom: BorderSide(color: palette.border, width: 1),
+        ),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: isWide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: photoPane),
+                    Expanded(child: textPane),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    photoPane,
+                    textPane,
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Minimalist ince çizgili alt bilgi şeridi.
+class _EditorialFooter extends StatelessWidget {
+  const _EditorialFooter({
+    required this.isWide,
+    required this.onOpenMap,
+    required this.onOpenDirectory,
+    required this.onAboutTap,
+  });
+
+  final bool isWide;
+  final VoidCallback onOpenMap;
+  final VoidCallback onOpenDirectory;
+  final VoidCallback onAboutTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    Widget footerLink(String label, VoidCallback onTap) {
+      return TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          foregroundColor: palette.mutedInk,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          textStyle: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.3,
+          ),
+        ),
+        child: Text(label),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: palette.isDark
+            ? const Color(0xFF041A38)
+            : AppColors.softSky.withValues(alpha: 0.45),
+        border: Border(
+          top: BorderSide(color: palette.border, width: 1),
+        ),
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: isWide ? 36 : 20,
+        vertical: 28,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1080),
+          child: Wrap(
+            spacing: 20,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset(
+                    palette.isDark
+                        ? 'assets/images/adim_adim_canakkale_logo_dark.png'
+                        : 'assets/images/adim_adim_canakkale_logo.png',
+                    height: 40,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, _, _) => Text(
+                      'Çanakkale Tarih Rehberi',
+                      style: TextStyle(
+                        fontFamily: 'PlayfairDisplay',
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: palette.heading,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'TÜBİTAK 2204 · Tarih ve Sosyal Kültür Projesi',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: palette.mutedInk,
+                    ),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 4,
+                children: [
+                  footerLink('Harita', onOpenMap),
+                  footerLink('Duraklar', onOpenDirectory),
+                  footerLink('Hakkında', onAboutTap),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
