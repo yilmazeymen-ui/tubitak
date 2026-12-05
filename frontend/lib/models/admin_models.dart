@@ -304,3 +304,189 @@ class AdminUserItem {
 
   bool get isAdmin => role.toLowerCase() == 'admin';
 }
+
+class AdminAuditLogItem {
+  const AdminAuditLogItem({
+    required this.id,
+    required this.createdAtUtc,
+    required this.level,
+    required this.category,
+    required this.action,
+    required this.summary,
+    this.actorUserId,
+    this.actorEmail,
+    this.actorDisplayName,
+    this.actorRole,
+    this.targetType,
+    this.targetId,
+    this.targetDisplayName,
+    this.ipAddress,
+    this.statusCode,
+  });
+
+  factory AdminAuditLogItem.fromJson(Map<String, dynamic> json) {
+    return AdminAuditLogItem(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      createdAtUtc: DateTime.tryParse(json['createdAtUtc'] as String? ?? '') ??
+          DateTime.now().toUtc(),
+      level: json['level'] as String? ?? 'Info',
+      category: json['category'] as String? ?? 'System',
+      action: json['action'] as String? ?? '',
+      summary: json['summary'] as String? ?? '',
+      actorUserId: json['actorUserId']?.toString(),
+      actorEmail: json['actorEmail'] as String?,
+      actorDisplayName: json['actorDisplayName'] as String?,
+      actorRole: json['actorRole'] as String?,
+      targetType: json['targetType'] as String?,
+      targetId: json['targetId'] as String?,
+      targetDisplayName: json['targetDisplayName'] as String?,
+      ipAddress: json['ipAddress'] as String?,
+      statusCode: (json['statusCode'] as num?)?.toInt(),
+    );
+  }
+
+  final int id;
+  final DateTime createdAtUtc;
+  final String level;
+  final String category;
+  final String action;
+  final String summary;
+  final String? actorUserId;
+  final String? actorEmail;
+  final String? actorDisplayName;
+  final String? actorRole;
+  final String? targetType;
+  final String? targetId;
+  final String? targetDisplayName;
+  final String? ipAddress;
+  final int? statusCode;
+}
+
+class AdminAuditLogDetail extends AdminAuditLogItem {
+  const AdminAuditLogDetail({
+    required super.id,
+    required super.createdAtUtc,
+    required super.level,
+    required super.category,
+    required super.action,
+    required super.summary,
+    super.actorUserId,
+    super.actorEmail,
+    super.actorDisplayName,
+    super.actorRole,
+    super.targetType,
+    super.targetId,
+    super.targetDisplayName,
+    super.ipAddress,
+    super.statusCode,
+    this.detailsJson,
+    this.userAgent,
+    this.httpMethod,
+    this.requestPath,
+  });
+
+  factory AdminAuditLogDetail.fromJson(Map<String, dynamic> json) {
+    return AdminAuditLogDetail(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      createdAtUtc: DateTime.tryParse(json['createdAtUtc'] as String? ?? '') ??
+          DateTime.now().toUtc(),
+      level: json['level'] as String? ?? 'Info',
+      category: json['category'] as String? ?? 'System',
+      action: json['action'] as String? ?? '',
+      summary: json['summary'] as String? ?? '',
+      actorUserId: json['actorUserId']?.toString(),
+      actorEmail: json['actorEmail'] as String?,
+      actorDisplayName: json['actorDisplayName'] as String?,
+      actorRole: json['actorRole'] as String?,
+      targetType: json['targetType'] as String?,
+      targetId: json['targetId'] as String?,
+      targetDisplayName: json['targetDisplayName'] as String?,
+      ipAddress: json['ipAddress'] as String?,
+      statusCode: (json['statusCode'] as num?)?.toInt(),
+      detailsJson: json['detailsJson'] as String?,
+      userAgent: json['userAgent'] as String?,
+      httpMethod: json['httpMethod'] as String?,
+      requestPath: json['requestPath'] as String?,
+    );
+  }
+
+  final String? detailsJson;
+  final String? userAgent;
+  final String? httpMethod;
+  final String? requestPath;
+}
+
+class PagedAuditLogsResult {
+  const PagedAuditLogsResult({
+    required this.items,
+    required this.page,
+    required this.pageSize,
+    required this.totalCount,
+    required this.totalPages,
+  });
+
+  factory PagedAuditLogsResult.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    return PagedAuditLogsResult(
+      items: rawItems
+          .map((e) => AdminAuditLogItem.fromJson(e as Map<String, dynamic>))
+          .toList(growable: false),
+      page: (json['page'] as num?)?.toInt() ?? 1,
+      pageSize: (json['pageSize'] as num?)?.toInt() ?? 25,
+      totalCount: (json['totalCount'] as num?)?.toInt() ?? 0,
+      totalPages: (json['totalPages'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final List<AdminAuditLogItem> items;
+  final int page;
+  final int pageSize;
+  final int totalCount;
+  final int totalPages;
+}
+
+class AdminAuditLogSummary {
+  const AdminAuditLogSummary({
+    required this.totalCount,
+    required this.last24HoursCount,
+    required this.last7DaysCount,
+    required this.failedLoginsLast24Hours,
+    required this.errorsLast24Hours,
+    required this.byCategory,
+    required this.byLevel,
+    required this.recentLogs,
+  });
+
+  factory AdminAuditLogSummary.fromJson(Map<String, dynamic> json) {
+    final rawCategory = json['byCategory'] as Map<String, dynamic>? ?? const {};
+    final rawLevel = json['byLevel'] as Map<String, dynamic>? ?? const {};
+    final rawRecent = json['recentLogs'] as List<dynamic>? ?? const [];
+
+    return AdminAuditLogSummary(
+      totalCount: (json['totalCount'] as num?)?.toInt() ?? 0,
+      last24HoursCount: (json['last24HoursCount'] as num?)?.toInt() ?? 0,
+      last7DaysCount: (json['last7DaysCount'] as num?)?.toInt() ?? 0,
+      failedLoginsLast24Hours:
+          (json['failedLoginsLast24Hours'] as num?)?.toInt() ?? 0,
+      errorsLast24Hours: (json['errorsLast24Hours'] as num?)?.toInt() ?? 0,
+      byCategory: rawCategory.map(
+        (key, value) => MapEntry(key, (value as num?)?.toInt() ?? 0),
+      ),
+      byLevel: rawLevel.map(
+        (key, value) => MapEntry(key, (value as num?)?.toInt() ?? 0),
+      ),
+      recentLogs: rawRecent
+          .map((e) => AdminAuditLogItem.fromJson(e as Map<String, dynamic>))
+          .toList(growable: false),
+    );
+  }
+
+  final int totalCount;
+  final int last24HoursCount;
+  final int last7DaysCount;
+  final int failedLoginsLast24Hours;
+  final int errorsLast24Hours;
+  final Map<String, int> byCategory;
+  final Map<String, int> byLevel;
+  final List<AdminAuditLogItem> recentLogs;
+}

@@ -1,8 +1,64 @@
 namespace backend.Services;
 
+public readonly record struct GeoBoundingBox(
+    double MinLatitude,
+    double MaxLatitude,
+    double MinLongitude,
+    double MaxLongitude,
+    bool CrossesAntimeridian
+);
+
 public static class GeoMath
 {
     private const double EarthRadiusMeters = 6_371_000.0;
+
+    /// <summary>
+    /// Verilen merkez nokta ve yarıçap için SQL ön filtrelemesinde kullanılacak
+    /// enlem/boylam sınırlayıcı kutusunu (bounding box) hesaplar.
+    /// </summary>
+    public static GeoBoundingBox CalculateBoundingBox(
+        double centerLatitude,
+        double centerLongitude,
+        double radiusMeters)
+    {
+        var safeRadius = Math.Max(0.0, radiusMeters);
+        var angularRadius = safeRadius / EarthRadiusMeters;
+        var latDeltaDeg = RadiansToDegrees(angularRadius);
+
+        var minLat = Math.Max(-90.0, centerLatitude - latDeltaDeg);
+        var maxLat = Math.Min(90.0, centerLatitude + latDeltaDeg);
+
+        // Kutuplara çok yakınsa tüm boylam aralığını kapsa.
+        if (minLat <= -89.9 || maxLat >= 89.9)
+        {
+            return new GeoBoundingBox(minLat, maxLat, -180.0, 180.0, false);
+        }
+
+        // Kutu sınırlarında en dar cos(lat) değerini kullanarak küresel taşmayı garanti altına al.
+        var maxAbsLat = Math.Max(Math.Abs(minLat), Math.Abs(maxLat));
+        var cosLat = Math.Max(1e-6, Math.Cos(DegreesToRadians(maxAbsLat)));
+        var lngDeltaDeg = RadiansToDegrees(angularRadius / cosLat);
+
+        if (lngDeltaDeg >= 180.0)
+        {
+            return new GeoBoundingBox(minLat, maxLat, -180.0, 180.0, false);
+        }
+
+        var rawMinLng = centerLongitude - lngDeltaDeg;
+        var rawMaxLng = centerLongitude + lngDeltaDeg;
+
+        if (rawMinLng < -180.0)
+        {
+            return new GeoBoundingBox(minLat, maxLat, rawMinLng + 360.0, rawMaxLng, true);
+        }
+
+        if (rawMaxLng > 180.0)
+        {
+            return new GeoBoundingBox(minLat, maxLat, rawMinLng, rawMaxLng - 360.0, true);
+        }
+
+        return new GeoBoundingBox(minLat, maxLat, rawMinLng, rawMaxLng, false);
+    }
 
     /// <summary>
     /// İki WGS84 koordinatı arasındaki Haversine mesafesini metre cinsinden hesaplar.

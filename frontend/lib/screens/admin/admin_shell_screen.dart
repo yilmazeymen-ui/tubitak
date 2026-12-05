@@ -6,6 +6,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/responsive_layout.dart';
 import 'admin_ar_studio_tab.dart';
 import 'admin_cities_tab.dart';
+import 'admin_logs_tab.dart';
 import 'admin_map_tab.dart';
 import 'admin_places_tab.dart';
 import 'admin_users_tab.dart';
@@ -143,11 +144,15 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
           onDataChanged: _loadAllData,
           onUnauthorized: widget.onLogout,
         ),
-      _ => AdminCitiesTab(
+      5 => AdminCitiesTab(
           apiService: _apiService,
           cities: _cities,
           isLoading: _isLoadingSummary,
           onDataChanged: _loadAllData,
+          onUnauthorized: widget.onLogout,
+        ),
+      _ => AdminLogsTab(
+          apiService: _apiService,
           onUnauthorized: widget.onLogout,
         ),
     };
@@ -286,6 +291,11 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                       selectedIcon: Icon(Icons.location_city_rounded),
                       label: Text('Şehirler'),
                     ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.receipt_long_outlined),
+                      selectedIcon: Icon(Icons.receipt_long_rounded),
+                      label: Text('Kayıtlar'),
+                    ),
                   ],
                 ),
                 const VerticalDivider(width: 1, color: AppColors.border),
@@ -332,6 +342,11 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                   icon: Icon(Icons.location_city_outlined),
                   selectedIcon: Icon(Icons.location_city_rounded),
                   label: 'Şehirler',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.receipt_long_outlined),
+                  selectedIcon: Icon(Icons.receipt_long_rounded),
+                  label: 'Kayıtlar',
                 ),
               ],
             ),

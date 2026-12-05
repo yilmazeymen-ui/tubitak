@@ -43,11 +43,15 @@ class LocationLookupException implements Exception {
 class LocationService {
   const LocationService({
     this.positionProvider,
+    this.positionStreamProvider,
     this.timeout = const Duration(seconds: 12),
   });
 
   /// Testlerde veya özel ortamlarda konum sağlayıcısını enjekte etmek için.
   final Future<LatLng> Function()? positionProvider;
+
+  /// Testlerde canlı GPS akışını enjekte etmek için.
+  final Stream<LatLng> Function()? positionStreamProvider;
   final Duration timeout;
 
   static const Distance _distance = Distance();
@@ -100,6 +104,41 @@ class LocationService {
         'Bu cihazda veya tarayıcı oturumunda konum bilgisi alınamadı.',
       );
     }
+  }
+
+  /// Yürüyüş sırasında canlı konum akışı başlatır.
+  Future<Stream<LatLng>> watchLocation({int distanceFilterMeters = 4}) async {
+    if (positionStreamProvider != null) {
+      return positionStreamProvider!();
+    }
+
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      throw const LocationLookupException(
+        'Konum servisleri kapalı görünüyor. Canlı takip için konum servisini açın.',
+      );
+    }
+
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw const LocationLookupException(
+        'Canlı konum takibi için konum izni gerekiyor.',
+      );
+    }
+
+    return Geolocator.getPositionStream(
+      locationSettings: LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: distanceFilterMeters,
+      ),
+    )
+        .where((position) => position.accuracy <= 60.0)
+        .map((position) => LatLng(position.latitude, position.longitude));
   }
 
   /// Verilen [origin] noktasına göre [places] listesini en yakından en uzağa sıralar.

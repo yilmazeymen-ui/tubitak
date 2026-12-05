@@ -63,9 +63,11 @@ class ArSensorController extends ChangeNotifier {
   StreamSubscription<CompassEvent>? _compassSubscription;
   StreamSubscription<AccelerometerEvent>? _accelerometerSubscription;
   StreamSubscription<Position>? _positionSubscription;
+  bool _isPaused = false;
   bool _disposed = false;
 
   bool get simulationMode => _simulationMode;
+  bool get isPaused => _isPaused;
   LatLng? get userLocation => _userLocation;
   double get headingDegrees => _headingDegrees;
   double get pitchDegrees => _pitchDegrees;
@@ -108,6 +110,7 @@ class ArSensorController extends ChangeNotifier {
 
   /// Gerçek cihaz GPS ve pusula akışını başlatır (simülasyon modu kapalıysa).
   Future<void> startSensors() async {
+    if (_disposed || _isPaused) return;
     if (_simulationMode) {
       _statusMessage = 'Simülasyon modu etkin';
       _safeNotify();
@@ -117,6 +120,34 @@ class ArSensorController extends ChangeNotifier {
     _startCompassStream();
     _startPitchStream();
     await _startLocationStream();
+  }
+
+  /// Uygulama arka plana alındığında tüm donanım sensör akışlarını duraklatır.
+  void pauseSensors() {
+    if (_isPaused) return;
+    _isPaused = true;
+    _cancelSensorSubscriptions();
+    _safeNotify();
+  }
+
+  /// Uygulama tekrar ön plana geldiğinde sensör akışlarını yeniden başlatır.
+  Future<void> resumeSensors() async {
+    if (!_isPaused || _disposed) return;
+    _isPaused = false;
+    if (!_simulationMode) {
+      await startSensors();
+    } else {
+      _safeNotify();
+    }
+  }
+
+  void _cancelSensorSubscriptions() {
+    _compassSubscription?.cancel();
+    _compassSubscription = null;
+    _accelerometerSubscription?.cancel();
+    _accelerometerSubscription = null;
+    _positionSubscription?.cancel();
+    _positionSubscription = null;
   }
 
   void _startPitchStream() {
@@ -270,6 +301,7 @@ class ArSensorController extends ChangeNotifier {
           accuracy: LocationAccuracy.high,
         ),
       );
+      if (_disposed || _isPaused || _simulationMode) return;
       _userLocation = LatLng(current.latitude, current.longitude);
       _statusMessage = null;
       _recomputeTargets();
@@ -282,7 +314,7 @@ class ArSensorController extends ChangeNotifier {
         ),
       ).listen(
         (position) {
-          if (_simulationMode) return;
+          if (_simulationMode || _isPaused || _disposed) return;
           // Mevcut bir konum varken kapalı alanda oluşan yüksek sapmalı GPS sıçramalarını yok say.
           if (_userLocation != null && position.accuracy > 60.0) return;
           _userLocation = LatLng(position.latitude, position.longitude);
@@ -420,9 +452,7 @@ class ArSensorController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _compassSubscription?.cancel();
-    _accelerometerSubscription?.cancel();
-    _positionSubscription?.cancel();
+    _cancelSensorSubscriptions();
     super.dispose();
   }
 }

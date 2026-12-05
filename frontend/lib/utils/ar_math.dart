@@ -174,6 +174,22 @@ class ArMath {
     return '${km.toStringAsFixed(km >= 10 ? 0 : 1).replaceAll('.', ',')} km';
   }
 
+  /// Çoklu AR pin görünümünde mesafeye göre ölçek katsayısı üretir.
+  /// Yakın hedefler daha büyük ([maxScale]), uzak hedefler daha küçük ([minScale]) görünür.
+  static double distanceScaleFactor(
+    double distanceMeters, {
+    double nearMeters = 15.0,
+    double farMeters = 300.0,
+    double minScale = 0.64,
+    double maxScale = 1.05,
+  }) {
+    if (farMeters <= nearMeters) return maxScale;
+    final t = ((distanceMeters - nearMeters) / (farMeters - nearMeters))
+        .clamp(0.0, 1.0)
+        .toDouble();
+    return maxScale - (maxScale - minScale) * t;
+  }
+
   static double _degToRad(double degrees) => degrees * (math.pi / 180.0);
   static double _radToDeg(double radians) => radians * (180.0 / math.pi);
 }

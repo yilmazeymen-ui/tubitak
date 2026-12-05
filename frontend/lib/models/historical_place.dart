@@ -387,12 +387,19 @@ class HistoricalPlace {
 
   /// "Zaman Penceresi" katmanı için tarihî arşiv fotoğrafı (yoksa ilk fotoğraf).
   PlacePhoto? get historicalOverlayPhoto {
-    for (final photo in photos) {
-      if (photo.period == PhotoPeriod.old) {
-        return photo;
-      }
+    final gallery = timeWindowPhotos;
+    return gallery.isNotEmpty ? gallery.first : null;
+  }
+
+  /// "Zaman Penceresi" galerisi için tarihî arşiv fotoğrafları listesi.
+  /// Eski (arşiv) fotoğrafı yoksa mevcut tüm fotoğrafları döndürür.
+  List<PlacePhoto> get timeWindowPhotos {
+    final oldPhotos =
+        photos.where((photo) => photo.period == PhotoPeriod.old).toList();
+    if (oldPhotos.isNotEmpty) {
+      return oldPhotos;
     }
-    return photos.isNotEmpty ? photos.first : null;
+    return List<PlacePhoto>.unmodifiable(photos);
   }
 
   Map<String, dynamic> toJson() => {

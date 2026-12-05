@@ -82,8 +82,9 @@ public static class PlaceEndpoints
 
             var effectiveRadius = Math.Clamp(radiusMeters ?? 500.0, 10.0, 50_000.0);
             var effectiveLimit = Math.Clamp(limit ?? 10, 1, 50);
+            var boundingBox = GeoMath.CalculateBoundingBox(lat, lng, effectiveRadius);
 
-            var places = await dbContext.HistoricalPlaces
+            var query = dbContext.HistoricalPlaces
                 .AsNoTracking()
                 .AsSplitQuery()
                 .Include(p => p.City)
@@ -93,8 +94,17 @@ public static class PlaceEndpoints
                 .Include(p => p.ArAudioTrack)
                 .Include(p => p.ArFocusCues)
                     .ThenInclude(c => c.TargetPlace)
-                .Where(p => p.Status == ModerationStatus.Approved && p.ArEnabled)
-                .ToListAsync(cancellationToken);
+                .Where(p =>
+                    p.Status == ModerationStatus.Approved &&
+                    p.ArEnabled &&
+                    p.Latitude >= boundingBox.MinLatitude &&
+                    p.Latitude <= boundingBox.MaxLatitude);
+
+            query = boundingBox.CrossesAntimeridian
+                ? query.Where(p => p.Longitude >= boundingBox.MinLongitude || p.Longitude <= boundingBox.MaxLongitude)
+                : query.Where(p => p.Longitude >= boundingBox.MinLongitude && p.Longitude <= boundingBox.MaxLongitude);
+
+            var places = await query.ToListAsync(cancellationToken);
 
             var nearby = places
                 .Select(place =>
