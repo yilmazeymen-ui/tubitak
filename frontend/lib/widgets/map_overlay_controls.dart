@@ -82,28 +82,19 @@ class TopMapBar extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                   ],
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: AppColors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: palette.isDark
-                            ? AppColors.skyBlue.withValues(alpha: 0.45)
-                            : palette.border,
-                        width: 1.1,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    padding: const EdgeInsets.all(2.5),
+                  SizedBox(
+                    width: 36,
+                    height: 36,
                     child: Image.asset(
                       'assets/images/app_icon.png',
                       fit: BoxFit.contain,
+                      color: palette.isDark
+                          ? AppColors.skyBlue
+                          : AppColors.primaryBlue,
                       filterQuality: FilterQuality.high,
                       errorBuilder: (_, _, _) => Icon(
                         Icons.location_on_rounded,
-                        size: 20,
+                        size: 24,
                         color: palette.primary,
                       ),
                     ),

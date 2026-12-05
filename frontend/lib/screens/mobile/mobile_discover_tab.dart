@@ -79,23 +79,15 @@ class MobileDiscoverTab extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   child: Row(
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: palette.isDark
-                                ? AppColors.skyBlue.withValues(alpha: 0.50)
-                                : palette.border,
-                          ),
-                        ),
-                        alignment: Alignment.center,
+                      SizedBox(
+                        width: 38,
+                        height: 38,
                         child: Image.asset(
                           'assets/images/app_icon.png',
                           fit: BoxFit.contain,
+                          color: palette.isDark
+                              ? AppColors.skyBlue
+                              : AppColors.primaryBlue,
                           filterQuality: FilterQuality.high,
                         ),
                       ),
