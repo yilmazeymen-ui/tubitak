@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/admin_models.dart';
+import '../../services/app_router.dart';
 import '../../services/auth_controller.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
@@ -93,6 +94,11 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
   }
 
   void _backToMainMenu() {
+    final nav = AppNavigationScope.readOf(context);
+    if (nav != null) {
+      nav.closeAdmin();
+      return;
+    }
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
     } else {

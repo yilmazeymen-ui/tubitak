@@ -4,7 +4,7 @@
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",
-    "theme_color": "#027DFD",
+    "theme_color": "#059669",
     "description": "TÜBİTAK 2204 Tarih ve Sosyal Kültür Etkileşimli Harita Uygulaması.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,

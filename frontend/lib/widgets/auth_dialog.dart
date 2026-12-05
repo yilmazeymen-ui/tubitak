@@ -77,6 +77,7 @@ class _AuthDialogState extends State<AuthDialog> {
   bool _isAwaitingVerificationCode = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _showWhyInfo = false;
   int _resendCooldownSeconds = 0;
   Timer? _resendTimer;
   String? _errorMessage;
@@ -127,6 +128,7 @@ class _AuthDialogState extends State<AuthDialog> {
     setState(() {
       _mode = nextMode;
       _isAwaitingVerificationCode = false;
+      _showWhyInfo = false;
       _resendCooldownSeconds = 0;
       _codeController.clear();
       _errorMessage = null;
@@ -491,6 +493,13 @@ class _AuthDialogState extends State<AuthDialog> {
                   ),
                 ] else ...[
                   if (isRegister) ...[
+                    _WhyWeAskInfoCard(
+                      isExpanded: _showWhyInfo,
+                      onToggle: () => setState(
+                        () => _showWhyInfo = !_showWhyInfo,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     TextFormField(
                       key: const ValueKey('auth_display_name_field'),
                       controller: _displayNameController,
@@ -748,6 +757,118 @@ class _ModeTabButton extends StatelessWidget {
             color: isSelected ? Colors.white : palette.mutedInk,
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _WhyWeAskInfoCard extends StatelessWidget {
+  const _WhyWeAskInfoCard({
+    required this.isExpanded,
+    required this.onToggle,
+  });
+
+  final bool isExpanded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final accent = palette.isDark ? palette.skyAccent : palette.primary;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: palette.isDark ? 0.10 : 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: accent.withValues(alpha: isExpanded ? 0.45 : 0.25),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: const ValueKey('auth_why_info_toggle'),
+              onTap: onToggle,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: accent,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Neden bu bilgileri istiyoruz?',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: palette.heading,
+                        ),
+                      ),
+                    ),
+                    AnimatedRotation(
+                      turns: isExpanded ? 0.5 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: accent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          AnimatedCrossFade(
+            firstChild: const SizedBox.shrink(),
+            secondChild: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Divider(
+                    height: 1,
+                    color: accent.withValues(alpha: 0.22),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Sitemizde durak ve içerik eklemelerini düzenli tutabilmek, yapılan yüklemeleri kontrol edip gerektiğinde sizinle iletişime geçebilmek için e-posta doğrulaması istiyoruz.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: palette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Mahremiyetiniz için gerçek adınız yerine takma ad (kullanıcı adı) seçebilir ve ana e-postanız olmayan bir e-posta adresi kullanabilirsiniz. Telefon numarası gibi kişisel bilgileri talep etmeyerek hesabınızı anonim tutuyoruz.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: palette.mutedInk,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            crossFadeState: isExpanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 220),
+          ),
+        ],
       ),
     );
   }

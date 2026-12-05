@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../services/app_router.dart';
 import '../../services/auth_controller.dart';
 import '../../services/theme_controller.dart';
 import '../../theme/app_theme.dart';
@@ -94,7 +95,14 @@ class MobileProfileTab extends StatelessWidget {
                     context,
                     authController: controller,
                   ),
-                  onOpenAdmin: () => Navigator.of(context).pushNamed('/admin'),
+                  onOpenAdmin: () {
+                    final nav = AppNavigationScope.readOf(context);
+                    if (nav != null) {
+                      nav.openAdmin();
+                    } else {
+                      Navigator.of(context).pushNamed('/admin');
+                    }
+                  },
                   onLogout: () async {
                     await controller.logout();
                     if (!context.mounted) return;
@@ -128,16 +136,9 @@ class MobileProfileTab extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: palette.pageBg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: palette.border),
-                        ),
-                        alignment: Alignment.center,
+                      SizedBox(
+                        width: 40,
+                        height: 40,
                         child: Image.asset(
                           'assets/images/app_icon.png',
                           fit: BoxFit.contain,
@@ -255,7 +256,7 @@ class _ThemeModeCard extends StatelessWidget {
                         ? Icons.dark_mode_rounded
                         : Icons.light_mode_rounded,
                     size: 20,
-                    color: isDark ? const Color(0xFFFFCA28) : palette.primary,
+                    color: isDark ? AppColors.skyBlue : palette.primary,
                   ),
                 ),
                 const SizedBox(width: 12),

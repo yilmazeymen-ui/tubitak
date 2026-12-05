@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/app_router.dart';
 import '../services/auth_controller.dart';
 import '../theme/app_theme.dart';
 import 'account_dialog.dart';
@@ -22,6 +23,11 @@ class AccountActionButton extends StatelessWidget {
   final bool onDarkSurface;
 
   void _openAdminPanel(BuildContext context) {
+    final nav = AppNavigationScope.readOf(context);
+    if (nav != null) {
+      nav.openAdmin();
+      return;
+    }
     Navigator.of(context).pushNamed('/admin');
   }
 

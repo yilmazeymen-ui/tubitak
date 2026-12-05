@@ -89,22 +89,14 @@ class HomeStatsStrip extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: palette.cardSurface.withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: palette.border, width: 1.1),
-        boxShadow: [
-          BoxShadow(
-            color: palette.shadowColor.withValues(
-              alpha: palette.isDark ? 0.30 : 0.06,
-            ),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        border: Border(
+          top: BorderSide(color: palette.border, width: 1),
+          bottom: BorderSide(color: palette.border, width: 1),
+        ),
       ),
       padding: EdgeInsets.symmetric(
-        horizontal: isWide ? 8 : 12,
-        vertical: isWide ? 24 : 18,
+        horizontal: isWide ? 4 : 8,
+        vertical: isWide ? 30 : 22,
       ),
       child: isWide
           ? IntrinsicHeight(
@@ -302,21 +294,25 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
             OutlinedButton.icon(
               onPressed: widget.onOpenAllOnMap,
               style: OutlinedButton.styleFrom(
-                backgroundColor: palette.cardSurface,
+                backgroundColor: Colors.transparent,
                 foregroundColor: palette.accentText,
-                side: BorderSide(color: palette.border, width: 1.3),
+                side: BorderSide(color: palette.border, width: 1),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(3),
+                ),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
+                  horizontal: 18,
+                  vertical: 12,
                 ),
                 textStyle: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
                 ),
               ),
               icon: AppVectorIcon(
                 type: AppVectorIconType.foldedMap,
-                size: 17,
+                size: 16,
                 color: palette.accentText,
               ),
               label: const Text('Tümünü Haritada Gör'),
@@ -497,14 +493,13 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase> {
                                   onTap: () => _goToPage(index, totalPages),
                                   child: AnimatedContainer(
                                     duration: const Duration(milliseconds: 200),
-                                    width: active ? 22 : 7,
-                                    height: 7,
-                                    decoration: BoxDecoration(
-                                      color: active
-                                          ? palette.primary
-                                          : palette.border,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
+                                    width: active ? 24 : 8,
+                                    height: 2,
+                                    color: active
+                                        ? (palette.isDark
+                                            ? palette.skyAccent
+                                            : palette.primary)
+                                        : palette.border,
                                   ),
                                 ),
                               );
@@ -575,42 +570,30 @@ class _ShowcaseNavArrowButtonState extends State<_ShowcaseNavArrowButton> {
           height: size,
           decoration: BoxDecoration(
             color: !widget.enabled
-                ? palette.cardSurface.withValues(alpha: 0.65)
+                ? Colors.transparent
                 : activeHover
                     ? palette.primary
-                    : palette.cardSurface,
-            shape: BoxShape.circle,
+                    : Colors.transparent,
+            borderRadius: BorderRadius.circular(3),
             border: Border.all(
               color: !widget.enabled
-                  ? palette.border.withValues(alpha: 0.7)
+                  ? palette.border.withValues(alpha: 0.45)
                   : activeHover
                       ? palette.primary
                       : palette.border,
-              width: 1.3,
+              width: 1,
             ),
-            boxShadow: widget.enabled
-                ? [
-                    BoxShadow(
-                      color: (activeHover
-                              ? palette.primary
-                              : palette.shadowColor)
-                          .withValues(alpha: activeHover ? 0.28 : 0.12),
-                      blurRadius: activeHover ? 14 : 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : const [],
           ),
           child: Material(
             color: Colors.transparent,
-            shape: const CircleBorder(),
+            borderRadius: BorderRadius.circular(3),
             child: InkWell(
-              customBorder: const CircleBorder(),
+              borderRadius: BorderRadius.circular(3),
               onTap: widget.enabled ? widget.onTap : null,
               child: Center(
                 child: Icon(
                   widget.icon,
-                  size: widget.compact ? 22 : 26,
+                  size: widget.compact ? 20 : 24,
                   color: !widget.enabled
                       ? palette.mutedInk.withValues(alpha: 0.35)
                       : activeHover
@@ -647,192 +630,99 @@ class _ShowcasePlaceCardState extends State<_ShowcasePlaceCard> {
     final palette = context.palette;
     final place = widget.place;
     final accent = place.category.color;
-    final readableAccent = palette.readableAccent(accent);
+    final primaryAccent = palette.isDark ? palette.skyAccent : palette.primary;
     final primaryPhoto = place.photos.isNotEmpty ? place.photos.first : null;
+    final metaParts = <String>[
+      'DURAK ${place.stopNumber}',
+      place.category.label.toUpperCase(),
+      if (place.yearLabel.isNotEmpty) place.yearLabel,
+    ];
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
-      child: AnimatedSlide(
-        offset: _isHovered ? const Offset(0, -0.02) : Offset.zero,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          decoration: BoxDecoration(
-            color: palette.cardSurface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: _isHovered
-                  ? palette.primary.withValues(alpha: 0.75)
-                  : palette.border,
-              width: _isHovered ? 1.5 : 1.1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: palette.shadowColor.withValues(
-                  alpha: _isHovered
-                      ? (palette.isDark ? 0.42 : 0.14)
-                      : (palette.isDark ? 0.28 : 0.06),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onTap,
+          hoverColor: Colors.transparent,
+          splashColor: palette.primary.withValues(alpha: 0.06),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Çerçevesiz, rozetsiz temiz fotoğraf
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: SizedBox(
+                  height: 176,
+                  width: double.infinity,
+                  child: AnimatedScale(
+                    scale: _isHovered ? 1.03 : 1.0,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
+                    child: _ShowcasePhoto(
+                      place: place,
+                      photo: primaryPhoto,
+                      accent: accent,
+                    ),
+                  ),
                 ),
-                blurRadius: _isHovered ? 22 : 12,
-                offset: Offset(0, _isHovered ? 8 : 4),
+              ),
+
+              // Sade editöryal tipografi gövdesi
+              Padding(
+                padding: const EdgeInsets.only(top: 14, bottom: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      metaParts.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                        color: primaryAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      place.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'PlayfairDisplay',
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: _isHovered ? primaryAccent : palette.heading,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      place.summary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.55,
+                        color: palette.mutedInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Minimal 1px alt ayırıcı çizgi
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                height: 1,
+                width: double.infinity,
+                color: _isHovered ? primaryAccent : palette.border,
               ),
             ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: widget.onTap,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Üst görsel alanı
-                  SizedBox(
-                    height: 148,
-                    width: double.infinity,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _ShowcasePhoto(
-                          place: place,
-                          photo: primaryPhoto,
-                          accent: accent,
-                        ),
-                        // Üst rozetler (Durak no + Yıl)
-                        Positioned(
-                          top: 10,
-                          left: 10,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.navy.withValues(alpha: 0.86),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              'Durak ${place.stopNumber}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (place.yearLabel.isNotEmpty)
-                          Positioned(
-                            top: 10,
-                            right: 10,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: palette.cardSurface.withValues(alpha: 0.92),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                place.yearLabel,
-                                style: TextStyle(
-                                  color: palette.heading,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-
-                  // Kart gövdesi
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: readableAccent,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                place.category.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: readableAccent,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          place.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w800,
-                            color: palette.heading,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          place.summary,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.8,
-                            height: 1.48,
-                            color: palette.mutedInk,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Text(
-                              'Haritada İncele',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: _isHovered
-                                    ? palette.primary
-                                    : palette.accentText,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 15,
-                              color: _isHovered
-                                  ? palette.primary
-                                  : palette.accentText,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
       ),
