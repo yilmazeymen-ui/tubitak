@@ -1,17 +1,26 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/models/historical_place.dart';
 import 'package:frontend/screens/ar/ar_camera_screen.dart';
 import 'package:frontend/screens/ar/ar_test_menu_screen.dart';
+import 'package:frontend/screens/mobile/mobile_map_tab.dart';
+import 'package:frontend/services/ar_sensor_controller.dart';
 import 'package:frontend/services/location_service.dart';
 import 'package:frontend/theme/app_theme.dart';
 import 'package:frontend/utils/ar_math.dart';
+import 'package:frontend/widgets/place_detail_panel.dart';
 import 'package:latlong2/latlong.dart';
 
 HistoricalPlace _samplePlace({
   String id = 'saat_kulesi',
   int stopNumber = 2,
   String name = 'Çanakkale Saat Kulesi',
+  LatLng coordinates = const LatLng(40.149612, 26.402049),
+  List<PlacePhoto>? photos,
+  String? arShortGuide,
 }) {
   return HistoricalPlace(
     id: id,
@@ -21,15 +30,16 @@ HistoricalPlace _samplePlace({
     category: PlaceCategory.monument,
     era: HistoricalEra.ottoman,
     yearLabel: '1897',
-    coordinates: const LatLng(40.149612, 26.402049),
+    coordinates: coordinates,
     symbolType: PlaceSymbolType.clockTower,
     imageFolder: 'assets/images/saat_kulesi/',
-    photos: const [
-      PlacePhoto(
-        assetPath: 'assets/images/saat_kulesi/1.jpg',
-        caption: '[Eski] 1900 başlarında Saat Kulesi',
-      ),
-    ],
+    photos: photos ??
+        const [
+          PlacePhoto(
+            assetPath: 'assets/images/saat_kulesi/1.jpg',
+            caption: '[Eski] 1900 başlarında Saat Kulesi',
+          ),
+        ],
     summary: 'II. Abdülhamid döneminde inşa edilen tarihî saat kulesi.',
     history: '1897 yılında Emili Vitalis bağışı ile yapılmıştır.',
     culturalNote: 'Çanakkale merkezinin buluşma noktasıdır.',
@@ -37,7 +47,8 @@ HistoricalPlace _samplePlace({
     sources: const ['Çanakkale İl Kültür ve Turizm Müdürlüğü'],
     arEnabled: true,
     arTriggerRadiusMeters: 150,
-    arShortGuide: '1897 tarihli beş katlı Saat Kulesi karşınızda.',
+    arShortGuide:
+        arShortGuide ?? '1897 tarihli beş katlı Saat Kulesi karşınızda.',
   );
 }
 
@@ -113,6 +124,19 @@ void main() {
       expect(ArMath.verticalInstructionLabel(20.0), 'Yukarı bakın');
       expect(ArMath.verticalInstructionLabel(-20.0), 'Aşağı bakın');
       expect(ArMath.verticalInstructionLabel(5.0), 'Dikey hizalı');
+    });
+
+    test('scales nearby AR pins smoothly with distance', () {
+      final near = ArMath.distanceScaleFactor(15.0);
+      final mid = ArMath.distanceScaleFactor(150.0);
+      final far = ArMath.distanceScaleFactor(300.0);
+      final beyond = ArMath.distanceScaleFactor(900.0);
+
+      expect(near, closeTo(1.05, 0.001));
+      expect(mid, lessThan(near));
+      expect(mid, greaterThan(far));
+      expect(far, closeTo(0.64, 0.001));
+      expect(beyond, closeTo(far, 0.001));
     });
   });
 
@@ -231,6 +255,333 @@ void main() {
           find.byKey(const ValueKey('ar_test_proximity_banner')),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'ArCameraScreen renders 360° radar strip and selectable multi-target pins within 300m',
+      (tester) async {
+        const origin = LatLng(40.1490, 26.4020);
+        final primary = _samplePlace(
+          id: 'saat_kulesi',
+          stopNumber: 1,
+          name: 'Çanakkale Saat Kulesi',
+          coordinates: ArMath.offsetPoint(
+            origin,
+            distanceMeters: 40,
+            bearingDegrees: 0,
+          ),
+          arShortGuide: 'Birincil durak açıklaması.',
+        );
+        final secondaryNear = _samplePlace(
+          id: 'yali_camii',
+          stopNumber: 2,
+          name: 'Yalı Camii',
+          coordinates: ArMath.offsetPoint(
+            origin,
+            distanceMeters: 110,
+            bearingDegrees: 14,
+          ),
+          arShortGuide: 'İkincil durak açıklaması.',
+        );
+        final farAway = _samplePlace(
+          id: 'cimenlik_kalesi',
+          stopNumber: 3,
+          name: 'Çimenlik Kalesi',
+          coordinates: ArMath.offsetPoint(
+            origin,
+            distanceMeters: 620,
+            bearingDegrees: 6,
+          ),
+          arShortGuide: 'Uzak durak açıklaması.',
+        );
+
+        final controller = ArSensorController(
+          places: [primary, secondaryNear, farAway],
+          initialSimulationMode: true,
+          initialSimulatedLocation: origin,
+          initialHeadingDegrees: 0,
+          initialPitchDegrees: 0,
+          initialTargetPlaceId: primary.id,
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: ArCameraScreen(
+              places: [primary, secondaryNear, farAway],
+              initialPlace: primary,
+              simulationMode: true,
+              enableHardwareCamera: false,
+              sensorController: controller,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 360° radar şeridi görünmeli ve 300 m içindeki 2 durağı saymalı
+        expect(find.byKey(const ValueKey('ar_radar_strip')), findsOneWidget);
+        expect(find.text('2 durak'), findsOneWidget);
+
+        // Yakın ikincil durak pin'i ekranda görünmeli, 620m'deki uzak durak görünmemeli
+        expect(find.byKey(const ValueKey('ar_pin_yali_camii')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('ar_pin_cimenlik_kalesi')),
+          findsNothing,
+        );
+
+        // İkincil pin'e dokunulduğunda aktif hedef Yalı Camii olmalı
+        await tester.tap(find.byKey(const ValueKey('ar_pin_yali_camii')));
+        await tester.pumpAndSettle();
+
+        expect(controller.activeTarget?.place.id, 'yali_camii');
+        expect(find.text('İkincil durak açıklaması.'), findsOneWidget);
+        // Eski birincil durak artık ikincil pin olarak ekranda kalmalı
+        expect(
+          find.byKey(const ValueKey('ar_pin_saat_kulesi')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Time Window supports gallery switching, Before/After split mode, and AR memory capture',
+      (tester) async {
+        final place = _samplePlace(
+          photos: const [
+            PlacePhoto(
+              assetPath: 'assets/images/saat_kulesi/1.jpg',
+              caption: '[Eski] 1900 başlarında Saat Kulesi',
+            ),
+            PlacePhoto(
+              assetPath: 'assets/images/saat_kulesi/2.jpg',
+              caption: '[Eski] 1920’lerde İskele Meydanı',
+            ),
+          ],
+        );
+
+        String? savedFileName;
+        Uint8List? savedBytes;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: ArCameraScreen(
+              places: [place],
+              initialPlace: place,
+              simulationMode: true,
+              enableHardwareCamera: false,
+              onSaveMemoryFile: (name, bytes) async {
+                savedFileName = name;
+                savedBytes = bytes;
+                return true;
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Zaman Penceresini aç
+        await tester.tap(find.byKey(const ValueKey('ar_time_window_toggle')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('1/2'), findsOneWidget);
+        expect(find.textContaining('1900 başlarında'), findsOneWidget);
+
+        // Galeri geçişi: 2. arşiv fotoğrafına geç
+        await tester.tap(
+          find.byKey(const ValueKey('ar_time_window_next_photo')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('2/2'), findsOneWidget);
+        expect(find.textContaining('1920’lerde'), findsOneWidget);
+
+        // Eski / Yeni Perde moduna geç ve tutamacı sürükle
+        await tester.tap(
+          find.byKey(const ValueKey('ar_time_window_mode_split')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('ar_time_window_split_handle')),
+          findsOneWidget,
+        );
+        expect(find.text('ESKİ'), findsOneWidget);
+        expect(find.text('GÜNÜMÜZ'), findsOneWidget);
+
+        await tester.drag(
+          find.byKey(const ValueKey('ar_time_window_split_handle')),
+          const Offset(80, 0),
+        );
+        await tester.pumpAndSettle();
+
+        // AR Anı Fotoğrafı Yakala & PNG Kaydet
+        // Not: RenderRepaintBoundary.toImage / toByteData gerçek motor iş parçacığında çalışır.
+        await tester.tap(
+          find.byKey(const ValueKey('ar_capture_memory_button')),
+        );
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('ar_memory_preview_dialog')),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const ValueKey('ar_memory_save_button')));
+        await tester.pumpAndSettle();
+
+        expect(savedFileName, isNotNull);
+        expect(savedFileName, endsWith('.png'));
+        expect(savedBytes, isNotNull);
+        // Geçerli PNG dosya imzası (89 50 4E 47)
+        expect(savedBytes!.length, greaterThan(8));
+        expect(savedBytes!.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+      },
+    );
+
+    testWidgets(
+      'ArCameraScreen pauses sensors on background lifecycle and resumes on foreground',
+      (tester) async {
+        final place = _samplePlace();
+        final controller = ArSensorController(
+          places: [place],
+          initialSimulationMode: true,
+          initialSimulatedLocation: place.coordinates,
+          initialTargetPlaceId: place.id,
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: ArCameraScreen(
+              places: [place],
+              initialPlace: place,
+              simulationMode: true,
+              enableHardwareCamera: false,
+              sensorController: controller,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(controller.isPaused, isFalse);
+
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        expect(controller.isPaused, isTrue);
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        expect(controller.isPaused, isFalse);
+      },
+    );
+
+    testWidgets(
+      'MobileMapTab triggers dismissible AR proximity banner on live GPS walk and opens AR from PlaceDetailPanel',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final place = _samplePlace();
+        final farLocation = ArMath.offsetPoint(
+          place.coordinates,
+          distanceMeters: 600,
+          bearingDegrees: 180,
+        );
+        final nearLocation = ArMath.offsetPoint(
+          place.coordinates,
+          distanceMeters: 45,
+          bearingDegrees: 180,
+        );
+
+        final locationStreamController = StreamController<LatLng>.broadcast();
+        addTearDown(locationStreamController.close);
+
+        final mapKey = GlobalKey<MobileMapTabState>();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: MobileMapTab(
+                key: mapKey,
+                places: [place],
+                isLoading: false,
+                errorMessage: null,
+                onRetry: () {},
+                enableNetworkTiles: false,
+                enableHardwareArCamera: false,
+                locationService: LocationService(
+                  positionProvider: () async => farLocation,
+                  positionStreamProvider: () => locationStreamController.stream,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Canlı konum takibini başlat (önce 600 m uzakta — banner çıkmamalı)
+        await tester.tap(
+          find.byKey(const ValueKey('mobile_map_live_location_toggle')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('mobile_map_ar_proximity_banner')),
+          findsNothing,
+        );
+
+        // Kullanıcı yürüyerek 45 m mesafeye yaklaşınca AR yakınlaşma banner'ı görünmeli
+        locationStreamController.add(nearLocation);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('mobile_map_ar_proximity_banner')),
+          findsOneWidget,
+        );
+
+        // Kapat (onDismiss) butonuna tıklayınca banner gizlenmeli
+        await tester.tap(
+          find.byKey(const ValueKey('ar_proximity_dismiss_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('mobile_map_ar_proximity_banner')),
+          findsNothing,
+        );
+
+        // Durak detay panelini aç, yukarı çek ve doğrudan "AR ile Yön Bul" ile ArCameraScreen'e geç
+        mapKey.currentState!.focusPlace(place, notifyRouter: false);
+        await tester.pumpAndSettle();
+
+        await tester.drag(
+          find.byType(PlaceDetailPanel),
+          const Offset(0, -360),
+        );
+        await tester.pumpAndSettle();
+
+        final openArBtn =
+            find.byKey(const ValueKey('place_detail_open_ar_button'));
+        expect(openArBtn, findsOneWidget);
+
+        await tester.ensureVisible(openArBtn);
+        await tester.tap(openArBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ArCameraScreen), findsOneWidget);
       },
     );
   });

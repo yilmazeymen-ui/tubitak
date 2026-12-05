@@ -19,6 +19,7 @@ class PlaceDetailPanel extends StatefulWidget {
     required this.onFocusMap,
     this.displayStopNumber,
     this.onDeleteCustomPlace,
+    this.onOpenAr,
     this.scrollController,
     this.scrollPhysics,
     this.isBottomSheet = false,
@@ -34,6 +35,7 @@ class PlaceDetailPanel extends StatefulWidget {
   final VoidCallback onFocusMap;
   final int? displayStopNumber;
   final VoidCallback? onDeleteCustomPlace;
+  final VoidCallback? onOpenAr;
   final ScrollController? scrollController;
   final ScrollPhysics? scrollPhysics;
   final bool isBottomSheet;
@@ -248,6 +250,30 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                           ),
                         ),
                       ),
+                      if (widget.onOpenAr != null && place.arEnabled) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.tonalIcon(
+                            key: const ValueKey('place_detail_open_ar_button'),
+                            onPressed: widget.onOpenAr,
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            icon: const Icon(Icons.view_in_ar_rounded, size: 19),
+                            label: const Text(
+                              'AR ile Yön Bul',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 18),
 
                       // Tarihçe bölümü (kültürel not ayrı kutu olmadan ikinci paragraf olarak eklenir)

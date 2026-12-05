@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import '../../config/map_config.dart';
 import '../../models/ar_target.dart';
 import '../../models/historical_place.dart';
+import '../../services/location_service.dart';
 import '../../services/theme_controller.dart';
 import '../../services/walking_route_service.dart';
 import '../../theme/app_theme.dart';
@@ -31,6 +33,8 @@ class MobileMapTab extends StatefulWidget {
     required this.onRetry,
     this.enableNetworkTiles = true,
     this.walkingRouteService,
+    this.locationService,
+    this.enableHardwareArCamera = true,
     this.onDeleteCustomPlace,
     this.onOpenMainMenu,
     this.onOpenArMenu,
@@ -43,6 +47,8 @@ class MobileMapTab extends StatefulWidget {
   final VoidCallback onRetry;
   final bool enableNetworkTiles;
   final WalkingRouteService? walkingRouteService;
+  final LocationService? locationService;
+  final bool enableHardwareArCamera;
   final ValueChanged<HistoricalPlace>? onDeleteCustomPlace;
   final VoidCallback? onOpenMainMenu;
   final VoidCallback? onOpenArMenu;
@@ -60,6 +66,11 @@ class MobileMapTabState extends State<MobileMapTab>
 
   late final WalkingRouteService _walkingRouteService;
   late final bool _ownsWalkingRouteService;
+  late final LocationService _locationService;
+
+  StreamSubscription<LatLng>? _liveLocationSub;
+  bool _isTrackingLiveLocation = false;
+  final Set<String> _dismissedArPlaceIds = {};
 
   String? _resolvedRouteKey;
   String? _pendingRouteKey;
@@ -103,6 +114,7 @@ class MobileMapTabState extends State<MobileMapTab>
     super.initState();
     _ownsWalkingRouteService = widget.walkingRouteService == null;
     _walkingRouteService = widget.walkingRouteService ?? WalkingRouteService();
+    _locationService = widget.locationService ?? const LocationService();
     _recomputeDerived();
   }
 
@@ -127,6 +139,7 @@ class MobileMapTabState extends State<MobileMapTab>
 
   @override
   void dispose() {
+    _liveLocationSub?.cancel();
     if (_ownsWalkingRouteService) {
       _walkingRouteService.dispose();
     }
@@ -134,6 +147,90 @@ class MobileMapTabState extends State<MobileMapTab>
     _searchController.dispose();
     _mapController.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleLiveLocationTracking() async {
+    if (_isTrackingLiveLocation) {
+      await _stopLiveLocationTracking();
+      return;
+    }
+
+    try {
+      final stream = await _locationService.watchLocation();
+      if (!mounted) return;
+      await _liveLocationSub?.cancel();
+      _liveLocationSub = stream.listen(
+        (pos) {
+          if (!mounted) return;
+          final hadLocation = _userLocation != null;
+          setState(() {
+            _userLocation = pos;
+          });
+          if (!hadLocation) {
+            _animatedMapMove(pos, 16.0);
+          }
+        },
+        onError: (_) {
+          if (!mounted) return;
+          _stopLiveLocationTracking();
+        },
+      );
+
+      setState(() {
+        _isTrackingLiveLocation = true;
+      });
+
+      // İlk konumu hızlıca al (akış ilk olayı göndermeden önce)
+      try {
+        final current = await _locationService.getCurrentLocation();
+        if (!mounted || !_isTrackingLiveLocation) return;
+        setState(() {
+          _userLocation = current;
+        });
+        _animatedMapMove(current, 16.0);
+      } catch (_) {
+        // Akıştan gelen konum beklenir.
+      }
+    } on LocationLookupException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Canlı konum takibi başlatılamadı.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _stopLiveLocationTracking() async {
+    await _liveLocationSub?.cancel();
+    _liveLocationSub = null;
+    if (mounted) {
+      setState(() {
+        _isTrackingLiveLocation = false;
+      });
+    }
+  }
+
+  void _openArForPlace(HistoricalPlace place) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ArCameraScreen(
+          places: widget.places,
+          initialPlace: place,
+          simulationMode: false,
+          enableHardwareCamera: widget.enableHardwareArCamera,
+        ),
+      ),
+    );
   }
 
   /// Dış sekmelerden (Keşfet / Duraklar) haritada belirli bir durağa odaklanmak için.
@@ -915,130 +1012,137 @@ class MobileMapTabState extends State<MobileMapTab>
           ),
 
           // 2b. Kullanıcı bir tarihî konuma yaklaştığında çıkan AR Kamerayı Aç bildirimi
-          if (_userLocation != null)
-            Builder(
-              builder: (context) {
-                ArTarget? closestAr;
-                for (final place in widget.places) {
-                  if (!place.arEnabled) continue;
-                  final candidate = ArTarget.fromCoordinates(
-                    place: place,
-                    userLocation: _userLocation!,
-                  );
-                  if (candidate.isWithinTriggerRadius &&
-                      (closestAr == null ||
-                          candidate.distanceMeters <
-                              closestAr.distanceMeters)) {
-                    closestAr = candidate;
-                  }
+          ...(() {
+            ArTarget? closestAr;
+            if (_userLocation != null) {
+              for (final place in widget.places) {
+                if (!place.arEnabled) continue;
+                if (_dismissedArPlaceIds.contains(place.id)) continue;
+                final candidate = ArTarget.fromCoordinates(
+                  place: place,
+                  userLocation: _userLocation!,
+                );
+                if (candidate.isWithinTriggerRadius &&
+                    (closestAr == null ||
+                        candidate.distanceMeters < closestAr.distanceMeters)) {
+                  closestAr = candidate;
                 }
-                if (closestAr == null) return const SizedBox.shrink();
-                final arTarget = closestAr;
-                return Positioned(
+              }
+            }
+            final hasProximityBanner = closestAr != null && selected == null;
+            return <Widget>[
+              // 3. Sağ alt kompakt ikon butonları + Ana Menü butonu (detay paneli kapalıyken)
+              if (selected == null)
+                Positioned(
+                  right: 12,
+                  bottom: hasProximityBanner ? 96 : 18,
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        _MobileMapCircleButton(
+                          key: const ValueKey('mobile_map_live_location_toggle'),
+                          icon: _isTrackingLiveLocation
+                              ? Icons.my_location_rounded
+                              : Icons.location_searching_rounded,
+                          tooltip: _isTrackingLiveLocation
+                              ? 'Canlı Konum Takibini Durdur'
+                              : 'Canlı Konum & AR Yakınlaşma Takibi',
+                          active: _isTrackingLiveLocation,
+                          onTap: _toggleLiveLocationTracking,
+                        ),
+                        const SizedBox(height: 10),
+                        if (widget.onOpenArMenu != null) ...[
+                          _MobileMapCircleButton(
+                            key: const ValueKey('mobile_map_ar_button'),
+                            icon: Icons.view_in_ar_rounded,
+                            tooltip: 'AR Kamera & Deneme Menüsü',
+                            active: false,
+                            onTap: widget.onOpenArMenu!,
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        if (themeController != null) ...[
+                          _MobileMapCircleButton(
+                            key: const ValueKey('mobile_map_theme_toggle'),
+                            icon: isDark
+                                ? Icons.light_mode_rounded
+                                : Icons.dark_mode_rounded,
+                            tooltip: isDark
+                                ? 'Gündüz Moduna Geç'
+                                : 'Karanlık Moda Geç',
+                            active: false,
+                            iconColorOverride:
+                                isDark ? AppColors.skyBlue : null,
+                            onTap: themeController.toggleTheme,
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        _MobileMapCircleButton(
+                          key: const ValueKey('mobile_map_layer_toggle'),
+                          icon: _layerMode == MapLayerMode.satellite
+                              ? Icons.map_rounded
+                              : Icons.satellite_alt_rounded,
+                          tooltip: _layerMode == MapLayerMode.satellite
+                              ? 'Sokak Haritası'
+                              : 'Kuş Bakışı (Uydu)',
+                          active: _layerMode == MapLayerMode.satellite,
+                          onTap: () => setState(() {
+                            _layerMode = _layerMode == MapLayerMode.satellite
+                                ? MapLayerMode.street
+                                : MapLayerMode.satellite;
+                          }),
+                        ),
+                        const SizedBox(height: 10),
+                        _MobileMapCircleButton(
+                          key: const ValueKey('mobile_map_route_toggle'),
+                          icon: Icons.route_rounded,
+                          tooltip:
+                              _showRoute ? 'Rotayı Gizle' : 'Adım Adım Rota',
+                          active: _showRoute,
+                          onTap: () => setState(() {
+                            _showRoute = !_showRoute;
+                            _ensureWalkingRoute();
+                          }),
+                        ),
+                        const SizedBox(height: 10),
+                        _MobileMapCircleButton(
+                          key: const ValueKey('mobile_map_recenter'),
+                          icon: Icons.center_focus_strong_rounded,
+                          tooltip: 'Çanakkale merkezine dön',
+                          active: false,
+                          onTap: () =>
+                              _animatedMapMove(canakkaleCenter, _initialZoom),
+                        ),
+                        if (widget.onOpenMainMenu != null) ...[
+                          const SizedBox(height: 10),
+                          _MobileMapHomeButton(onTap: widget.onOpenMainMenu!),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              if (hasProximityBanner)
+                Positioned(
                   left: 12,
                   right: 12,
-                  bottom: selected == null ? 92 : 120,
+                  bottom: 18,
                   child: SafeArea(
                     top: false,
                     child: ArProximityBanner(
-                      target: arTarget,
-                      onOpenArCamera: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => ArCameraScreen(
-                              places: widget.places,
-                              initialPlace: arTarget.place,
-                              simulationMode: false,
-                            ),
-                          ),
-                        );
-                      },
+                      key: const ValueKey('mobile_map_ar_proximity_banner'),
+                      target: closestAr,
+                      onOpenArCamera: () => _openArForPlace(closestAr!.place),
+                      onDismiss: () => setState(
+                        () => _dismissedArPlaceIds.add(closestAr!.place.id),
+                      ),
                     ),
                   ),
-                );
-              },
-            ),
-
-          // 3. Sağ alt kompakt ikon butonları + Ana Menü butonu (detay paneli kapalıyken)
-          if (selected == null)
-            Positioned(
-              right: 12,
-              bottom: 18,
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (widget.onOpenArMenu != null) ...[
-                      _MobileMapCircleButton(
-                        key: const ValueKey('mobile_map_ar_button'),
-                        icon: Icons.view_in_ar_rounded,
-                        tooltip: 'AR Kamera & Deneme Menüsü',
-                        active: false,
-                        onTap: widget.onOpenArMenu!,
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    if (themeController != null) ...[
-                      _MobileMapCircleButton(
-                        key: const ValueKey('mobile_map_theme_toggle'),
-                        icon: isDark
-                            ? Icons.light_mode_rounded
-                            : Icons.dark_mode_rounded,
-                        tooltip: isDark
-                            ? 'Gündüz Moduna Geç'
-                            : 'Karanlık Moda Geç',
-                        active: false,
-                        iconColorOverride:
-                            isDark ? AppColors.skyBlue : null,
-                        onTap: themeController.toggleTheme,
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    _MobileMapCircleButton(
-                      key: const ValueKey('mobile_map_layer_toggle'),
-                      icon: _layerMode == MapLayerMode.satellite
-                          ? Icons.map_rounded
-                          : Icons.satellite_alt_rounded,
-                      tooltip: _layerMode == MapLayerMode.satellite
-                          ? 'Sokak Haritası'
-                          : 'Kuş Bakışı (Uydu)',
-                      active: _layerMode == MapLayerMode.satellite,
-                      onTap: () => setState(() {
-                        _layerMode = _layerMode == MapLayerMode.satellite
-                            ? MapLayerMode.street
-                            : MapLayerMode.satellite;
-                      }),
-                    ),
-                    const SizedBox(height: 10),
-                    _MobileMapCircleButton(
-                      key: const ValueKey('mobile_map_route_toggle'),
-                      icon: Icons.route_rounded,
-                      tooltip: _showRoute ? 'Rotayı Gizle' : 'Adım Adım Rota',
-                      active: _showRoute,
-                      onTap: () => setState(() {
-                        _showRoute = !_showRoute;
-                        _ensureWalkingRoute();
-                      }),
-                    ),
-                    const SizedBox(height: 10),
-                    _MobileMapCircleButton(
-                      key: const ValueKey('mobile_map_recenter'),
-                      icon: Icons.center_focus_strong_rounded,
-                      tooltip: 'Çanakkale merkezine dön',
-                      active: false,
-                      onTap: () =>
-                          _animatedMapMove(canakkaleCenter, _initialZoom),
-                    ),
-                    if (widget.onOpenMainMenu != null) ...[
-                      const SizedBox(height: 10),
-                      _MobileMapHomeButton(onTap: widget.onOpenMainMenu!),
-                    ],
-                  ],
                 ),
-              ),
-            ),
+            ];
+          })(),
 
           // 4. Seçili durak için takılmasız, 3 duraklı detay sheet'i
           if (selected != null)
@@ -1063,6 +1167,9 @@ class MobileMapTabState extends State<MobileMapTab>
                   onPrevious: () => _stepToAdjacentPlace(-1),
                   onNext: () => _stepToAdjacentPlace(1),
                   onFocusMap: () => _animatedMapMove(selected.coordinates, 17.2),
+                  onOpenAr: selected.arEnabled
+                      ? () => _openArForPlace(selected)
+                      : null,
                   onDeleteCustomPlace: selected.isLocalCustom &&
                           widget.onDeleteCustomPlace != null
                       ? () => widget.onDeleteCustomPlace!(selected)

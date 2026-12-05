@@ -54,6 +54,8 @@ class _MobileAppShellState extends State<MobileAppShell> {
   List<HistoricalPlace> _customPlaces = const [];
   List<HistoricalPlace> _places = const [];
   bool _isLoading = true;
+  bool _isOfflineCache = false;
+  bool _offlineBannerDismissed = false;
   String? _errorMessage;
 
   @override
@@ -163,6 +165,10 @@ class _MobileAppShellState extends State<MobileAppShell> {
         _serverPlaces = serverPlaces;
         _customPlaces = customPlaces;
         _places = _mergeAndSort(serverPlaces, customPlaces);
+        _isOfflineCache = _apiService.lastFetchFromCache;
+        if (!_isOfflineCache) {
+          _offlineBannerDismissed = false;
+        }
         _isLoading = false;
       });
       final route = widget.navigationController?.current;
@@ -259,61 +265,142 @@ class _MobileAppShellState extends State<MobileAppShell> {
     final palette = context.palette;
 
     return Scaffold(
-      body: IndexedStack(
-        index: _selectedIndex,
+      body: Stack(
         children: [
-          MobileDiscoverTab(
-            places: _places,
-            isLoading: _isLoading,
-            errorMessage: _errorMessage,
-            authController: widget.authController,
-            onRefresh: _loadPlaces,
-            onOpenMap: () => _selectTab(1),
-            onStartRoute: _startGuidedRoute,
-            onOpenNearby: () =>
-                _openPlacesTab(mode: MobilePlacesMode.nearby),
-            onOpenArMenu: _openArTestMenu,
-            onOpenCategoryOnMap: _openCategoryOnMap,
-            onSelectPlace: (place) => _openPlaceOnMap(place),
-            onOpenAllPlaces: () =>
-                _openPlacesTab(mode: MobilePlacesMode.all),
-            onOpenProfile: () => _selectTab(3),
+          IndexedStack(
+            index: _selectedIndex,
+            children: [
+              MobileDiscoverTab(
+                places: _places,
+                isLoading: _isLoading,
+                errorMessage: _errorMessage,
+                authController: widget.authController,
+                onRefresh: _loadPlaces,
+                onOpenMap: () => _selectTab(1),
+                onStartRoute: _startGuidedRoute,
+                onOpenNearby: () =>
+                    _openPlacesTab(mode: MobilePlacesMode.nearby),
+                onOpenArMenu: _openArTestMenu,
+                onOpenCategoryOnMap: _openCategoryOnMap,
+                onSelectPlace: (place) => _openPlaceOnMap(place),
+                onOpenAllPlaces: () =>
+                    _openPlacesTab(mode: MobilePlacesMode.all),
+                onOpenProfile: () => _selectTab(3),
+              ),
+              MobileMapTab(
+                key: _mapTabKey,
+                places: _places,
+                isLoading: _isLoading,
+                errorMessage: _errorMessage,
+                onRetry: _loadPlaces,
+                enableNetworkTiles: widget.enableNetworkTiles,
+                walkingRouteService: widget.walkingRouteService,
+                locationService: _locationService,
+                onDeleteCustomPlace: _deleteCustomPlace,
+                onOpenMainMenu: () => _selectTab(0),
+                onOpenArMenu: _openArTestMenu,
+                onSelectedPlaceChanged: (placeId, {required replace}) {
+                  widget.navigationController?.setSelectedMapPlace(
+                    placeId,
+                    replace: replace,
+                  );
+                },
+              ),
+              MobilePlacesTab(
+                places: _places,
+                isLoading: _isLoading,
+                errorMessage: _errorMessage,
+                locationService: _locationService,
+                mode: _placesMode,
+                onModeChanged: (mode) =>
+                    _selectTab(2, nearbyMode: mode == MobilePlacesMode.nearby),
+                onRefresh: _loadPlaces,
+                onSelectPlace: (place, {userLocation}) => _openPlaceOnMap(
+                  place,
+                  userLocation: userLocation,
+                ),
+              ),
+              MobileProfileTab(
+                authController: widget.authController,
+              ),
+            ],
           ),
-          MobileMapTab(
-            key: _mapTabKey,
-            places: _places,
-            isLoading: _isLoading,
-            errorMessage: _errorMessage,
-            onRetry: _loadPlaces,
-            enableNetworkTiles: widget.enableNetworkTiles,
-            walkingRouteService: widget.walkingRouteService,
-            onDeleteCustomPlace: _deleteCustomPlace,
-            onOpenMainMenu: () => _selectTab(0),
-            onOpenArMenu: _openArTestMenu,
-            onSelectedPlaceChanged: (placeId, {required replace}) {
-              widget.navigationController?.setSelectedMapPlace(
-                placeId,
-                replace: replace,
-              );
-            },
-          ),
-          MobilePlacesTab(
-            places: _places,
-            isLoading: _isLoading,
-            errorMessage: _errorMessage,
-            locationService: _locationService,
-            mode: _placesMode,
-            onModeChanged: (mode) =>
-                _selectTab(2, nearbyMode: mode == MobilePlacesMode.nearby),
-            onRefresh: _loadPlaces,
-            onSelectPlace: (place, {userLocation}) => _openPlaceOnMap(
-              place,
-              userLocation: userLocation,
+          if (_isOfflineCache && !_offlineBannerDismissed)
+            Positioned(
+              left: 12,
+              right: 12,
+              top: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Material(
+                    key: const ValueKey('mobile_offline_cache_banner'),
+                    color: AppColors.navy.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(12),
+                    elevation: 4,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.cloud_off_rounded,
+                            color: AppColors.skyBlue,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Çevrimdışı mod — son kaydedilen duraklar gösteriliyor.',
+                              style: TextStyle(
+                                color: AppColors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 26,
+                            ),
+                            tooltip: 'Yenile',
+                            onPressed: _loadPlaces,
+                            icon: const Icon(
+                              Icons.refresh_rounded,
+                              color: AppColors.skyBlue,
+                              size: 16,
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 26,
+                            ),
+                            tooltip: 'Gizle',
+                            onPressed: () => setState(
+                              () => _offlineBannerDismissed = true,
+                            ),
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: AppColors.softSky,
+                              size: 16,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-          MobileProfileTab(
-            authController: widget.authController,
-          ),
         ],
       ),
       // Harita sekmesindeyken en alttaki sekme çubuğu gizlenir;

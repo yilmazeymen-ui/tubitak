@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../models/ar_target.dart';
 import '../../models/historical_place.dart';
@@ -11,6 +13,9 @@ import '../../services/ar_sensor_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/ar_math.dart';
 import '../../widgets/ar_direction_arrow.dart';
+import '../../widgets/ar_memory_preview_dialog.dart';
+import '../../widgets/ar_multi_target_layer.dart';
+import '../../widgets/ar_radar_strip.dart';
 import '../../widgets/ar_time_window_overlay.dart';
 
 /// Canlı kamera görüntüsü üzerinde konum ve pusula tabanlı AR tanıtım ekranı.
@@ -18,6 +23,8 @@ import '../../widgets/ar_time_window_overlay.dart';
 /// - Fiziksel mobil cihazda canlı arka kamera + GPS + pusula ile çalışır.
 /// - Kamera/sensör erişimi olmayan veya deneme amaçlı açılan durumlarda
 ///   simülasyon arka planı ve yön/mesafe kaydırıcılarıyla kesintisiz çalışır.
+/// - Uygulama yaşam döngüsünü (`WidgetsBindingObserver`) dinleyerek arka planda
+///   kamerayı ve sensörleri güvenle duraklatır, dönüşte yeniden başlatır.
 class ArCameraScreen extends StatefulWidget {
   const ArCameraScreen({
     super.key,
@@ -25,7 +32,10 @@ class ArCameraScreen extends StatefulWidget {
     this.initialPlace,
     this.simulationMode = false,
     this.initialSimulatedDistanceMeters = 45.0,
+    this.nearbyPinRadiusMeters = 300.0,
     this.enableHardwareCamera = true,
+    this.sensorController,
+    this.onSaveMemoryFile,
   });
 
   final List<HistoricalPlace> places;
@@ -33,22 +43,47 @@ class ArCameraScreen extends StatefulWidget {
   final bool simulationMode;
   final double initialSimulatedDistanceMeters;
 
+  /// Çoklu AR pinleri ve radar şeridinde gösterilecek maksimum yakınlık yarıçapı (metre).
+  final double nearbyPinRadiusMeters;
+
   /// Widget testlerinde donanım kamerasını başlatmamak için `false` verilebilir.
   final bool enableHardwareCamera;
+
+  /// İsteğe bağlı harici sensör denetleyicisi (özellikle yaşam döngüsü testleri için).
+  final ArSensorController? sensorController;
+
+  /// Testlerde AR anısı kaydetme işlemini geçersiz kılmak için isteğe bağlı kanca.
+  final Future<bool> Function(String fileName, Uint8List bytes)?
+      onSaveMemoryFile;
 
   @override
   State<ArCameraScreen> createState() => _ArCameraScreenState();
 }
 
-class _ArCameraScreenState extends State<ArCameraScreen> {
+class _ArCameraScreenState extends State<ArCameraScreen>
+    with WidgetsBindingObserver {
   late final ArSensorController _sensorController;
+  late final bool _ownsSensorController;
+
+  final GlobalKey _captureBoundaryKey = GlobalKey();
+  final TransformationController _timeWindowTransformController =
+      TransformationController();
 
   CameraController? _cameraController;
   bool _cameraReady = false;
+  bool _isCameraInitializing = false;
+  int _cameraEpoch = 0;
   String? _cameraStatusNote;
 
   bool _showTimeWindow = false;
+  ArTimeWindowMode _timeWindowMode = ArTimeWindowMode.blend;
   double _timeWindowOpacity = 0.48;
+  double _timeWindowSplitPosition = 0.5;
+  bool _timeWindowSepia = true;
+  int _timeWindowPhotoIndex = 0;
+  bool _isTimeWindowTransformed = false;
+  bool _isCapturingMemory = false;
+
   late bool _showSimulationPanel;
 
   static const double _horizontalFovDegrees = 50.0;
@@ -57,27 +92,72 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _showSimulationPanel = false;
-    _sensorController = ArSensorController(
-      places: widget.places,
-      initialSimulationMode: widget.simulationMode,
-      initialTargetPlaceId: widget.initialPlace?.id,
-    );
+    _ownsSensorController = widget.sensorController == null;
+    _sensorController = widget.sensorController ??
+        ArSensorController(
+          places: widget.places,
+          initialSimulationMode: widget.simulationMode,
+          initialTargetPlaceId: widget.initialPlace?.id,
+        );
 
-    if (widget.simulationMode && widget.places.isNotEmpty) {
-      final target = widget.initialPlace ?? widget.places.first;
-      _sensorController.simulateNearPlace(
-        target,
-        distanceMeters: widget.initialSimulatedDistanceMeters,
-      );
-    } else {
-      unawaited(_sensorController.startSensors());
+    if (_ownsSensorController) {
+      if (widget.simulationMode && widget.places.isNotEmpty) {
+        final target = widget.initialPlace ?? widget.places.first;
+        _sensorController.simulateNearPlace(
+          target,
+          distanceMeters: widget.initialSimulatedDistanceMeters,
+        );
+      } else {
+        unawaited(_sensorController.startSensors());
+      }
     }
 
     if (widget.enableHardwareCamera) {
       unawaited(_initCamera());
     } else {
       _cameraStatusNote = 'Simülasyon kamera arka planı aktif';
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        _sensorController.pauseSensors();
+        unawaited(_releaseCamera());
+      case AppLifecycleState.resumed:
+        unawaited(_sensorController.resumeSensors());
+        if (widget.enableHardwareCamera &&
+            _cameraController == null &&
+            !_isCameraInitializing) {
+          unawaited(_initCamera());
+        }
+    }
+  }
+
+  Future<void> _releaseCamera() async {
+    _cameraEpoch++;
+    final controller = _cameraController;
+    _cameraController = null;
+    _isCameraInitializing = false;
+    if (mounted && _cameraReady) {
+      setState(() {
+        _cameraReady = false;
+      });
+    } else {
+      _cameraReady = false;
+    }
+    if (controller != null) {
+      try {
+        await controller.dispose();
+      } catch (_) {
+        // Arka plana geçişte kamera zaten serbest bırakılmış olabilir.
+      }
     }
   }
 
@@ -96,10 +176,17 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
       return;
     }
 
+    final epoch = ++_cameraEpoch;
+    _isCameraInitializing = true;
+
     try {
       final cameras = await availableCameras();
+      if (!mounted || epoch != _cameraEpoch) {
+        _isCameraInitializing = false;
+        return;
+      }
       if (cameras.isEmpty) {
-        if (!mounted) return;
+        _isCameraInitializing = false;
         setState(() {
           _cameraReady = false;
           _cameraStatusNote =
@@ -119,17 +206,20 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
         enableAudio: false,
       );
       await controller.initialize();
-      if (!mounted) {
+      if (!mounted || epoch != _cameraEpoch) {
         await controller.dispose();
+        _isCameraInitializing = false;
         return;
       }
+      _isCameraInitializing = false;
       setState(() {
         _cameraController = controller;
         _cameraReady = true;
         _cameraStatusNote = null;
       });
     } catch (_) {
-      if (!mounted) return;
+      _isCameraInitializing = false;
+      if (!mounted || epoch != _cameraEpoch) return;
       setState(() {
         _cameraReady = false;
         _cameraStatusNote =
@@ -140,9 +230,97 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cameraEpoch++;
     _cameraController?.dispose();
-    _sensorController.dispose();
+    _cameraController = null;
+    _timeWindowTransformController.dispose();
+    if (_ownsSensorController) {
+      _sensorController.dispose();
+    }
     super.dispose();
+  }
+
+  void _resetTimeWindowTransform() {
+    _timeWindowTransformController.value = Matrix4.identity();
+    if (_isTimeWindowTransformed) {
+      setState(() => _isTimeWindowTransformed = false);
+    }
+  }
+
+  void _handleTimeWindowTransformChanged() {
+    final isIdentity = _timeWindowTransformController.value.isIdentity();
+    if (_isTimeWindowTransformed != !isIdentity) {
+      setState(() => _isTimeWindowTransformed = !isIdentity);
+    }
+  }
+
+  void _selectTargetInPlace(ArTarget target) {
+    final changed = _sensorController.activeTarget?.place.id != target.place.id;
+    _sensorController.selectTarget(target.place.id);
+    if (changed) {
+      _timeWindowPhotoIndex = 0;
+      _timeWindowTransformController.value = Matrix4.identity();
+      setState(() {
+        _isTimeWindowTransformed = false;
+        if (target.place.timeWindowPhotos.isEmpty) {
+          _showTimeWindow = false;
+        }
+      });
+    }
+  }
+
+  Future<void> _captureArMemory(
+    HistoricalPlace? place,
+    PlacePhoto? activeArchivePhoto,
+  ) async {
+    if (_isCapturingMemory) return;
+    setState(() => _isCapturingMemory = true);
+
+    try {
+      // Filigranın çizilmesi ve kontrol tutamacının gizlenmesi için 1 kare bekle
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+
+      final renderObject = _captureBoundaryKey.currentContext?.findRenderObject();
+      if (renderObject is! RenderRepaintBoundary) {
+        throw StateError('AR görüntüsü yakalanamadı.');
+      }
+
+      final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+      final pixelRatio = dpr.clamp(1.0, 2.5).toDouble();
+      final image = await renderObject.toImage(pixelRatio: pixelRatio);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+
+      if (byteData == null) {
+        throw StateError('PNG verisi üretilemedi.');
+      }
+      final pngBytes = byteData.buffer.asUint8List();
+
+      if (!mounted) return;
+      setState(() => _isCapturingMemory = false);
+
+      await showDialog<void>(
+        context: context,
+        builder: (_) => ArMemoryPreviewDialog(
+          imageBytes: pngBytes,
+          place: place,
+          timeWindowActive: _showTimeWindow && activeArchivePhoto != null,
+          archiveCaption: activeArchivePhoto?.displayCaption,
+          onSaveFile: widget.onSaveMemoryFile,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isCapturingMemory = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('AR anısı yakalanırken bir sorun oluştu.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   void _openFullPlaceDetails(HistoricalPlace place) {
@@ -286,13 +464,12 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                       )
                     : null,
                 onTap: () {
-                  _sensorController.selectTarget(item.place.id);
-                  if (_sensorController.simulationMode) {
+                  _selectTargetInPlace(item);
+                  if (_sensorController.simulationMode &&
+                      item.distanceMeters > widget.nearbyPinRadiusMeters) {
                     _sensorController.simulateNearPlace(
                       item.place,
-                      distanceMeters: item.distanceMeters > 0
-                          ? item.distanceMeters.clamp(15.0, 120.0)
-                          : 45.0,
+                      distanceMeters: 45.0,
                     );
                   }
                   Navigator.of(sheetContext).pop();
@@ -313,56 +490,137 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
         listenable: _sensorController,
         builder: (context, _) {
           final target = _sensorController.activeTarget;
+          final targets = _sensorController.targets;
           final heading = _sensorController.headingDegrees;
           final pitch = _sensorController.pitchDegrees;
           final fastHeading = _sensorController.fastHeadingDegrees;
           final fastPitch = _sensorController.fastPitchDegrees;
-          final archivePhoto = target?.place.historicalOverlayPhoto;
+          final archivePhotos = target?.place.timeWindowPhotos ?? const [];
+          final safePhotoIndex = archivePhotos.isEmpty
+              ? 0
+              : _timeWindowPhotoIndex.clamp(0, archivePhotos.length - 1);
+          final archivePhoto =
+              archivePhotos.isNotEmpty ? archivePhotos[safePhotoIndex] : null;
 
           return Stack(
             fit: StackFit.expand,
             children: [
-              // 1. Arka Plan: Canlı Kamera veya Simülasyon HUD Görünümü
-              if (_cameraReady && _cameraController != null)
-                FittedBox(
-                  fit: BoxFit.cover,
-                  child: SizedBox(
-                    width: _cameraController!.value.previewSize?.height ?? 720,
-                    height: _cameraController!.value.previewSize?.width ?? 1280,
-                    child: CameraPreview(_cameraController!),
-                  ),
-                )
-              else
-                _SimulatedCameraBackdrop(
-                  headingDegrees: heading,
-                  pitchDegrees: pitch,
-                  statusNote: _cameraStatusNote,
-                ),
+              // Yakalanabilir AR sahnesi (Anı Yakala bu sınırın içini PNG'ye çevirir)
+              RepaintBoundary(
+                key: _captureBoundaryKey,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // 1. Arka Plan: Canlı Kamera veya Simülasyon HUD Görünümü
+                    if (_cameraReady && _cameraController != null)
+                      FittedBox(
+                        fit: BoxFit.cover,
+                        child: SizedBox(
+                          width:
+                              _cameraController!.value.previewSize?.height ??
+                                  720,
+                          height:
+                              _cameraController!.value.previewSize?.width ??
+                                  1280,
+                          child: CameraPreview(_cameraController!),
+                        ),
+                      )
+                    else
+                      _SimulatedCameraBackdrop(
+                        headingDegrees: heading,
+                        pitchDegrees: pitch,
+                        statusNote:
+                            _isCapturingMemory ? null : _cameraStatusNote,
+                      ),
 
-              // 2. Zaman Penceresi (Eski arşiv fotoğrafı yarı şeffaf bindirme)
-              if (_showTimeWindow && archivePhoto != null)
-                ArTimeWindowOverlay(
-                  photo: archivePhoto,
-                  opacity: _timeWindowOpacity,
-                  onOpacityChanged: (val) =>
-                      setState(() => _timeWindowOpacity = val),
-                  onClose: () => setState(() => _showTimeWindow = false),
-                ),
+                    // 2. Zaman Penceresi Görsel Katmanı (Şeffaflık / Eski-Yeni Perde + Yakınlaştırma)
+                    if (_showTimeWindow && archivePhoto != null)
+                      ArTimeWindowCanvas(
+                        photo: archivePhoto,
+                        mode: _timeWindowMode,
+                        opacity: _timeWindowOpacity,
+                        splitPosition: _timeWindowSplitPosition,
+                        sepiaEnabled: _timeWindowSepia,
+                        transformationController:
+                            _timeWindowTransformController,
+                        onSplitPositionChanged: (val) =>
+                            setState(() => _timeWindowSplitPosition = val),
+                        onTransformChanged: _handleTimeWindowTransformChanged,
+                        isCapturing: _isCapturingMemory,
+                      ),
 
-              // 3. Konuma Sabitlenmiş AR Bilgi Kartı (Nokta seri, metin kutusu ağır yumuşatmalı)
-              if (target != null)
-                _ArAnchoredPlaceCard(
-                  target: target,
-                  pinHeadingDegrees: fastHeading,
-                  pinPitchDegrees: fastPitch,
-                  cardHeadingDegrees: heading,
-                  cardPitchDegrees: pitch,
-                  horizontalFovDegrees: _horizontalFovDegrees,
-                  verticalFovDegrees: _verticalFovDegrees,
-                  onOpenDetails: () => _openFullPlaceDetails(target.place),
-                ),
+                    // 3. Yakındaki Tüm İkincil AR Hedef Pin'leri (Mesafeye göre ölçeklenir)
+                    if (targets.length > 1)
+                      ArMultiTargetLayer(
+                        targets: targets,
+                        activeTargetId: target?.place.id,
+                        headingDegrees: fastHeading,
+                        pitchDegrees: fastPitch,
+                        horizontalFovDegrees: _horizontalFovDegrees,
+                        verticalFovDegrees: _verticalFovDegrees,
+                        nearbyRadiusMeters: widget.nearbyPinRadiusMeters,
+                        onSelectTarget: _selectTargetInPlace,
+                      ),
 
-              // 4. Sade üst bar: Geri + Hedef Adı (+ simülasyon modundaysa kontrol butonu)
+                    // 4. Aktif Hedefin Konuma Sabitlenmiş AR Bilgi Kartı
+                    if (target != null)
+                      _ArAnchoredPlaceCard(
+                        target: target,
+                        pinHeadingDegrees: fastHeading,
+                        pinPitchDegrees: fastPitch,
+                        cardHeadingDegrees: heading,
+                        cardPitchDegrees: pitch,
+                        horizontalFovDegrees: _horizontalFovDegrees,
+                        verticalFovDegrees: _verticalFovDegrees,
+                        onOpenDetails: () =>
+                            _openFullPlaceDetails(target.place),
+                      ),
+
+                    // 5. Anı Yakala filigranı (yalnızca yakalama anında görünür)
+                    if (_isCapturingMemory)
+                      Positioned(
+                        left: 16,
+                        bottom: 18,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.navy.withValues(alpha: 0.84),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.softSky.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.view_in_ar_rounded,
+                                color: AppColors.softSky,
+                                size: 15,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                target != null
+                                    ? 'Adım Adım Çanakkale • ${target.place.name}'
+                                    : 'Adım Adım Çanakkale • AR Anısı',
+                                style: const TextStyle(
+                                  color: AppColors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+
+              // 6. Üst Bar + 360° Radar Şeridi
               Positioned(
                 top: 0,
                 left: 0,
@@ -371,45 +629,55 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                   bottom: false,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: Row(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        _HudCircleButton(
-                          icon: Icons.arrow_back_rounded,
-                          tooltip: 'Geri Dön',
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _CompassHeaderPill(
-                            targetName: target?.place.name ?? 'Durak yok',
-                            onTapTarget: _sensorController.targets.length > 1
-                                ? () => _openTargetPicker(
-                                      _sensorController.targets,
-                                      target,
-                                    )
-                                : null,
-                          ),
-                        ),
-                        if (widget.simulationMode) ...[
-                          const SizedBox(width: 10),
-                          _HudCircleButton(
-                            key: const ValueKey('ar_sim_panel_toggle'),
-                            icon: Icons.tune_rounded,
-                            tooltip: 'Simülasyon Kontrolleri',
-                            active: _showSimulationPanel,
-                            onPressed: () => setState(
-                              () =>
-                                  _showSimulationPanel = !_showSimulationPanel,
+                        Row(
+                          children: [
+                            _HudCircleButton(
+                              icon: Icons.arrow_back_rounded,
+                              tooltip: 'Geri Dön',
+                              onPressed: () => Navigator.of(context).pop(),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _CompassHeaderPill(
+                                targetName: target?.place.name ?? 'Durak yok',
+                                onTapTarget: targets.length > 1
+                                    ? () => _openTargetPicker(targets, target)
+                                    : null,
+                              ),
+                            ),
+                            if (widget.simulationMode) ...[
+                              const SizedBox(width: 10),
+                              _HudCircleButton(
+                                key: const ValueKey('ar_sim_panel_toggle'),
+                                icon: Icons.tune_rounded,
+                                tooltip: 'Simülasyon Kontrolleri',
+                                active: _showSimulationPanel,
+                                onPressed: () => setState(
+                                  () => _showSimulationPanel =
+                                      !_showSimulationPanel,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ArRadarStrip(
+                          headingDegrees: heading,
+                          targets: targets,
+                          activeTarget: target,
+                          radarRadiusMeters: widget.nearbyPinRadiusMeters,
+                          onSelectTarget: _selectTargetInPlace,
+                        ),
                       ],
                     ),
                   ),
                 ),
               ),
 
-              // 5. Alt Bölüm: Yön Pusulası (+ opsiyonel Zaman Penceresi)
+              // 7. Alt Bölüm: Simülasyon / Zaman Penceresi Kontrolleri + Yön Pusulası + Aksiyonlar
               Positioned(
                 left: 14,
                 right: 14,
@@ -442,25 +710,77 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                           ),
                           const SizedBox(height: 10),
                         ],
+                        if (_showTimeWindow && archivePhotos.isNotEmpty) ...[
+                          ArTimeWindowControlsPanel(
+                            photos: archivePhotos,
+                            currentIndex: safePhotoIndex,
+                            mode: _timeWindowMode,
+                            opacity: _timeWindowOpacity,
+                            splitPosition: _timeWindowSplitPosition,
+                            sepiaEnabled: _timeWindowSepia,
+                            isTransformed: _isTimeWindowTransformed,
+                            onPhotoIndexChanged: (nextIdx) {
+                              _timeWindowTransformController.value =
+                                  Matrix4.identity();
+                              setState(() {
+                                _timeWindowPhotoIndex = nextIdx;
+                                _isTimeWindowTransformed = false;
+                              });
+                            },
+                            onModeChanged: (nextMode) =>
+                                setState(() => _timeWindowMode = nextMode),
+                            onOpacityChanged: (val) =>
+                                setState(() => _timeWindowOpacity = val),
+                            onSplitPositionChanged: (val) =>
+                                setState(() => _timeWindowSplitPosition = val),
+                            onSepiaChanged: (val) =>
+                                setState(() => _timeWindowSepia = val),
+                            onResetTransform: _resetTimeWindowTransform,
+                            onClose: () =>
+                                setState(() => _showTimeWindow = false),
+                            onCaptureMemory: () =>
+                                _captureArMemory(target?.place, archivePhoto),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         if (target != null)
                           ArDirectionArrow(
                             target: target,
                             headingDegrees: heading,
                           ),
-                        if (archivePhoto != null) ...[
-                          const SizedBox(height: 10),
-                          _ArBottomActionChip(
-                            key: const ValueKey('ar_time_window_toggle'),
-                            icon: Icons.history_rounded,
-                            label: _showTimeWindow
-                                ? 'Zaman Penceresi Açık'
-                                : 'Zaman Penceresi',
-                            active: _showTimeWindow,
-                            onTap: () => setState(
-                              () => _showTimeWindow = !_showTimeWindow,
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            if (archivePhoto != null)
+                              _ArBottomActionChip(
+                                key: const ValueKey('ar_time_window_toggle'),
+                                icon: Icons.history_rounded,
+                                label: _showTimeWindow
+                                    ? 'Zaman Penceresi Açık'
+                                    : 'Zaman Penceresi',
+                                active: _showTimeWindow,
+                                onTap: () => setState(() {
+                                  _showTimeWindow = !_showTimeWindow;
+                                  if (_showTimeWindow) {
+                                    _showSimulationPanel = false;
+                                  }
+                                }),
+                              ),
+                            _ArBottomActionChip(
+                              key: const ValueKey('ar_capture_memory_button'),
+                              icon: Icons.photo_camera_rounded,
+                              label: _isCapturingMemory
+                                  ? 'Yakalanıyor...'
+                                  : 'Anı Yakala',
+                              active: false,
+                              onTap: () =>
+                                  _captureArMemory(target?.place, archivePhoto),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -590,7 +910,7 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
             alignment: isAbove ? Alignment.topCenter : Alignment.bottomCenter,
             child: Padding(
               padding: EdgeInsets.only(
-                top: isAbove ? 116 : 0,
+                top: isAbove ? 136 : 0,
                 bottom: isAbove ? 0 : 196,
               ),
               child: Container(
@@ -616,12 +936,16 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
                       size: 20,
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      '${ArMath.verticalInstructionLabel(relativePitch)} • ${target.place.name}',
-                      style: const TextStyle(
-                        color: AppColors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: Text(
+                        '${ArMath.verticalInstructionLabel(relativePitch)} • ${target.place.name}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -644,7 +968,7 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
             .clamp(18.0, math.max(18.0, width - cardWidth - 18.0))
             .toDouble();
         final cardTop = (smoothY - estimatedCardHeight - 28.0)
-            .clamp(82.0, math.max(82.0, height - 255.0))
+            .clamp(132.0, math.max(132.0, height - 255.0))
             .toDouble();
 
         final anchorX = cardLeft + cardWidth / 2.0;

@@ -67,20 +67,18 @@ class ArProximityBanner extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        isSimulated
-                            ? 'AR YAKINLAŞMA (SİMÜLASYON)'
-                            : 'KONUMA YAKLAŞTINIZ',
-                        style: const TextStyle(
-                          color: AppColors.softSky,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    isSimulated
+                        ? 'AR YAKINLAŞMA (SİMÜLASYON)'
+                        : 'KONUMA YAKLAŞTINIZ',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.softSky,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -120,6 +118,8 @@ class ArProximityBanner extends StatelessWidget {
             if (onDismiss != null) ...[
               const SizedBox(width: 2),
               IconButton(
+                key: const ValueKey('ar_proximity_dismiss_button'),
+                tooltip: 'Bildirimi Kapat',
                 visualDensity: VisualDensity.compact,
                 onPressed: onDismiss,
                 icon: const Icon(

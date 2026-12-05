@@ -300,6 +300,80 @@ class AdminApiService {
     return CityItem.fromJson(_decodeMap(response));
   }
 
+  // --- Denetim Kayıtları (Audit Logs) ---
+
+  Future<PagedAuditLogsResult> fetchAuditLogs({
+    int page = 1,
+    int pageSize = 25,
+    String? category,
+    String? level,
+    String? search,
+  }) async {
+    final query = <String, String>{
+      'page': '$page',
+      'pageSize': '$pageSize',
+    };
+    if (category != null && category.trim().isNotEmpty) {
+      query['category'] = category.trim();
+    }
+    if (level != null && level.trim().isNotEmpty) {
+      query['level'] = level.trim();
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+
+    final uri = Uri.parse('$baseUrl/api/admin/logs')
+        .replace(queryParameters: query);
+    final response = await _send(() => _client.get(uri, headers: _authHeaders));
+    return PagedAuditLogsResult.fromJson(_decodeMap(response));
+  }
+
+  Future<AdminAuditLogSummary> fetchAuditLogSummary({
+    int recentLimit = 10,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/logs/summary')
+        .replace(queryParameters: {'recentLimit': '$recentLimit'});
+    final response = await _send(() => _client.get(uri, headers: _authHeaders));
+    return AdminAuditLogSummary.fromJson(_decodeMap(response));
+  }
+
+  Future<AdminAuditLogDetail> fetchAuditLogDetail(int id) async {
+    final uri = Uri.parse('$baseUrl/api/admin/logs/$id');
+    final response = await _send(() => _client.get(uri, headers: _authHeaders));
+    return AdminAuditLogDetail.fromJson(_decodeMap(response));
+  }
+
+  Future<Uint8List> exportAuditLogsCsv({
+    String? category,
+    String? level,
+    String? search,
+  }) async {
+    final query = <String, String>{};
+    if (category != null && category.trim().isNotEmpty) {
+      query['category'] = category.trim();
+    }
+    if (level != null && level.trim().isNotEmpty) {
+      query['level'] = level.trim();
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+
+    final uri = Uri.parse('$baseUrl/api/admin/logs/export')
+        .replace(queryParameters: query.isEmpty ? null : query);
+    final response = await _send(
+      () => _client.get(
+        uri,
+        headers: {
+          'Accept': 'text/csv, application/json',
+          'Authorization': 'Bearer $token',
+        },
+      ),
+    );
+    return response.bodyBytes;
+  }
+
   // --- Yardımcılar ---
 
   Future<http.Response> _send(Future<http.Response> Function() fn) async {
