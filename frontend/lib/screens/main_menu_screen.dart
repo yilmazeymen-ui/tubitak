@@ -926,13 +926,15 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
     final activeSlide = slides[safeIndex];
     final minHeight = isWide ? 540.0 : 450.0;
 
+    final palette = context.palette;
+
     return Container(
       width: double.infinity,
       constraints: BoxConstraints(minHeight: minHeight),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.deepSea,
         border: Border(
-          bottom: BorderSide(color: Color(0xFF154784), width: 1),
+          bottom: BorderSide(color: palette.border, width: 1),
         ),
       ),
       clipBehavior: Clip.hardEdge,
@@ -1520,7 +1522,7 @@ class _EditorialHeritageSplitBand extends StatelessWidget {
     final featurePlace = _pickFeaturePlace();
     final accent = palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
     final bandBg = palette.isDark
-        ? const Color(0xFF041A38)
+        ? palette.pageBg
         : AppColors.softSky.withValues(alpha: 0.55);
 
     final photoPane = MouseRegion(
@@ -1725,7 +1727,7 @@ class _EditorialFooter extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: palette.isDark
-            ? const Color(0xFF041A38)
+            ? palette.pageBg
             : AppColors.softSky.withValues(alpha: 0.45),
         border: Border(
           top: BorderSide(color: palette.border, width: 1),

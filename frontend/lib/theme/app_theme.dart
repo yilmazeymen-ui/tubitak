@@ -1,27 +1,27 @@
 import 'package:flutter/material.dart';
 
-/// flutter.dev esinli modern mavi tonları ve ferah beyaz renk paleti.
+/// Ege Zümrüdü ve Çam Yeşili temelli modern, ferah renk paleti.
 class AppColors {
-  static const Color primaryBlue = Color(0xFF027DFD); // Flutter vivid blue
-  static const Color deepBlue = Color(0xFF0553B1); // Flutter royal blue
-  static const Color navy = Color(0xFF042B59); // Flutter deep navy
-  static const Color deepSea = Color(0xFF041E42);
-  static const Color skyBlue = Color(0xFF13B9FD); // Flutter sky accent
-  static const Color softSky = Color(0xFFEAF4FF); // Light blue tint
-  static const Color iceSurface = Color(0xFFF5F9FF); // Clean subtle surface
+  static const Color primaryBlue = Color(0xFF059669); // Canlı Ege zümrüdü
+  static const Color deepBlue = Color(0xFF047857); // Derin çam zümrüdü
+  static const Color navy = Color(0xFF0B3D2E); // Derin orman / çam yeşili
+  static const Color deepSea = Color(0xFF06291F); // Gece çam yeşili
+  static const Color skyBlue = Color(0xFF34D399); // Ferah nane / parlak zümrüt
+  static const Color softSky = Color(0xFFE8F8F1); // Yumuşak nane yüzeyi
+  static const Color iceSurface = Color(0xFFF3FBF7); // Ferah açık yeşil-beyaz zemin
   static const Color white = Color(0xFFFFFFFF);
   static const Color cardSurface = Color(0xFFFFFFFF);
-  static const Color ink = Color(0xFF0F1F38);
-  static const Color mutedInk = Color(0xFF4A607A);
-  static const Color border = Color(0xFFD6E5F7);
+  static const Color ink = Color(0xFF0B261D);
+  static const Color mutedInk = Color(0xFF466B5E);
+  static const Color border = Color(0xFFCBE8DC);
 
-  // Harita kategorileri için uyumlu renk paleti
-  static const Color cobalt = Color(0xFF1D4ED8);
+  // Harita kategorileri için yeşil paletle uyumlu ayırt edici renkler
+  static const Color cobalt = Color(0xFF0F766E);
   static const Color oceanTeal = Color(0xFF0284C7);
-  static const Color coastalTeal = Color(0xFF0D9488);
-  static const Color indigo = Color(0xFF3B5BDB);
-  static const Color heritageViolet = Color(0xFF6D28D9);
-  static const Color stoneSlate = Color(0xFF475569);
+  static const Color coastalTeal = Color(0xFF10B981);
+  static const Color indigo = Color(0xFF2E7D32);
+  static const Color heritageViolet = Color(0xFF6D4C7D);
+  static const Color stoneSlate = Color(0xFF4B635B);
   static const Color errorRed = Color(0xFFD93025);
 }
 
@@ -94,42 +94,42 @@ class AppPalette extends ThemeExtension<AppPalette> {
     primary: AppColors.primaryBlue,
     skyAccent: AppColors.skyBlue,
     chipSelectedBg: AppColors.navy,
-    navBarBg: AppColors.navy,
-    navBarBorder: AppColors.deepSea,
+    navBarBg: AppColors.deepSea,
+    navBarBorder: Color(0xFF0F4636),
     heroGradientStart: AppColors.navy,
     heroGradientEnd: AppColors.deepBlue,
     menuBgTop: AppColors.white,
     menuBgMid: AppColors.iceSurface,
     menuBgBottom: AppColors.softSky,
-    mapPlaceholderBg: Color(0xFFDCE6EE),
-    shadowColor: AppColors.deepBlue,
+    mapPlaceholderBg: Color(0xFFD8ECE3),
+    shadowColor: AppColors.deepSea,
     errorColor: AppColors.errorRed,
     successColor: Color(0xFF15803D),
   );
 
   static const AppPalette dark = AppPalette(
     isDark: true,
-    scaffoldBg: Color(0xFF03152E), // Derin Ege gece laciverti (#041E42 ailesi)
-    pageBg: Color(0xFF041A38),
-    cardSurface: Color(0xFF06254E), // Marka laciverti kart yüzeyi (#042B59 uyumlu)
-    elevatedSurface: Color(0xFF0B356B), // Yükseltilmiş kraliyet laciverti
-    heading: AppColors.white, // Logodaki net beyaz başlık
-    ink: AppColors.softSky, // #EAF4FF ferah açık mavi-beyaz gövde metni
-    mutedInk: Color(0xFF9AC5F4), // Marka mavisi tonlu ikincil metin
-    border: Color(0xFF154784), // Belirgin okyanus mavisi çerçeve
-    accentText: AppColors.skyBlue, // #13B9FD marka gök mavisi vurgu
-    primary: AppColors.primaryBlue, // #027DFD birebir ana marka mavisi
-    skyAccent: AppColors.skyBlue, // #13B9FD birebir gök mavisi
-    chipSelectedBg: AppColors.primaryBlue,
-    navBarBg: AppColors.deepSea, // #041E42 üst/alt marka laciverti
-    navBarBorder: Color(0xFF113E75),
-    heroGradientStart: AppColors.navy, // #042B59 imza hero başlangıcı
-    heroGradientEnd: AppColors.deepBlue, // #0553B1 imza hero bitişi
-    menuBgTop: Color(0xFF03152E),
-    menuBgMid: AppColors.deepSea, // #041E42
-    menuBgBottom: Color(0xFF062958), // Alt kısımda yumuşak marka laciverti parıltısı
-    mapPlaceholderBg: Color(0xFF041A36),
-    shadowColor: Color(0xFF020B1A),
+    scaffoldBg: Color(0xFF041A14), // Derin gece çam yeşili
+    pageBg: Color(0xFF06241B), // Koyu orman yeşili bölüm zemini
+    cardSurface: Color(0xFF093125), // Zümrüt-çam kart yüzeyi
+    elevatedSurface: Color(0xFF0F4535), // Yükseltilmiş çam yeşili
+    heading: AppColors.white, // Net beyaz başlık
+    ink: AppColors.softSky, // #E8F8F1 ferah nane-beyaz gövde metni
+    mutedInk: Color(0xFF9CD4BE), // Ferah adaçayı/nane ikincil metin
+    border: Color(0xFF185A46), // Belirgin zümrüt-çam ince çizgi
+    accentText: AppColors.skyBlue, // #34D399 parlak zümrüt vurgu
+    primary: Color(0xFF10B981), // Canlı zümrüt ana aksiyon
+    skyAccent: AppColors.skyBlue, // #34D399 ferah nane vurgusu
+    chipSelectedBg: Color(0xFF10B981),
+    navBarBg: AppColors.deepSea, // #06291F üst/alt çam yeşili
+    navBarBorder: Color(0xFF134B3A),
+    heroGradientStart: AppColors.navy, // #0B3D2E derin orman yeşili
+    heroGradientEnd: AppColors.deepBlue, // #047857 derin zümrüt
+    menuBgTop: Color(0xFF041A14),
+    menuBgMid: AppColors.deepSea, // #06291F
+    menuBgBottom: Color(0xFF093326),
+    mapPlaceholderBg: Color(0xFF06241B),
+    shadowColor: Color(0xFF020D0A),
     errorColor: Color(0xFFFF6B63),
     successColor: Color(0xFF34D399),
   );
