@@ -1094,49 +1094,7 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 16),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 660),
-                  child: Text(
-                    'Çanakkale\'nin kadim mirası Truva Atı, Saat Kulesi, Yalı Camii, '
-                    'Aynalı Çarşı ve Çimenlik Kalesi\'ni; özgün görseller, tarihçe '
-                    'metinleri ve etkileşimli harita ile adım adım geleceğe taşıyoruz.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: palette.mutedInk,
-                      fontSize: isWide ? 15.5 : 13.5,
-                      height: 1.65,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // Sembol şeridi
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  alignment: WrapAlignment.center,
-                  children: PlaceSymbolType.values.map((symbol) {
-                    return Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: palette.elevatedSurface,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: palette.border),
-                      ),
-                      alignment: Alignment.center,
-                      child: PlaceSymbol(
-                        type: symbol,
-                        size: 20,
-                        color: palette.isDark
-                            ? palette.skyAccent
-                            : AppColors.primaryBlue,
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 26),
 
                 // Aşağıdan yukarıya kayarak gelen ana flutter.dev tarzı pill butonlar
                 Wrap(
