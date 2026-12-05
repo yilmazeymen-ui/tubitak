@@ -99,7 +99,7 @@ class ArMath {
   /// `-1.0` üst kenar, `0.0` ekran ortası, `+1.0` alt kenar.
   static double projectVerticalNormalized(
     double relativePitchDegrees, {
-    double verticalFovDegrees = 74.0,
+    double verticalFovDegrees = 62.0,
   }) {
     final halfFov = verticalFovDegrees / 2.0;
     if (halfFov <= 0) return 0.0;

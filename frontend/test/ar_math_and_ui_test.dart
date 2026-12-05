@@ -156,7 +156,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(ArCameraScreen), findsOneWidget);
-        expect(find.text('AR Simülasyon Kontrolleri'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('ar_sim_panel_toggle')),
+          findsOneWidget,
+        );
         expect(find.byKey(const ValueKey('ar_time_window_toggle')),
             findsOneWidget);
       },
@@ -181,7 +184,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Hedefe Çevir ile kart görüş alanına tam ortalanmalı
+        // Simülasyon kontrollerini aç ve Hedefe Çevir ile kartı ortala
+        await tester.tap(find.byKey(const ValueKey('ar_sim_panel_toggle')));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Hedefe Çevir'));
         await tester.pumpAndSettle();
 

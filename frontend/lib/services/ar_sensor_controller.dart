@@ -22,19 +22,37 @@ class ArSensorController extends ChangeNotifier {
   })  : _places = places.where((p) => p.arEnabled).toList(growable: false),
         _simulationMode = initialSimulationMode,
         _headingDegrees = initialHeadingDegrees,
+        _headingStage1 = initialHeadingDegrees,
         _pitchDegrees = initialPitchDegrees,
+        _pitchStage1 = initialPitchDegrees,
         _userLocation = initialSimulatedLocation,
         _activeTargetId = initialTargetPlaceId {
     _recomputeTargets();
   }
 
-  static const double _pitchSmoothingAlpha = 0.18;
+  // 1. kademe (seri — nokta/pin için)
+  static const double _pitchFastSlowAlpha = 0.08;
+  static const double _pitchFastHighAlpha = 0.20;
+  static const double _pitchFastDeadband = 0.20;
+
+  static const double _headingFastSlowAlpha = 0.10;
+  static const double _headingFastHighAlpha = 0.24;
+  static const double _headingFastDeadband = 0.25;
+
+  // 2. kademe (ağır yumuşatma — metin kutusu için)
+  static const double _pitchCardAlpha = 0.08;
+  static const double _pitchCardDeadband = 0.45;
+
+  static const double _headingCardAlpha = 0.09;
+  static const double _headingCardDeadband = 0.65;
 
   List<HistoricalPlace> _places;
   bool _simulationMode;
   LatLng? _userLocation;
   double _headingDegrees;
+  double _headingStage1;
   double _pitchDegrees;
+  double _pitchStage1;
   bool _hasCompassData = false;
   bool _hasPitchData = false;
   String? _activeTargetId;
@@ -51,6 +69,11 @@ class ArSensorController extends ChangeNotifier {
   LatLng? get userLocation => _userLocation;
   double get headingDegrees => _headingDegrees;
   double get pitchDegrees => _pitchDegrees;
+
+  /// Nokta (pin) için daha seri tepki veren 1. kademe pusula ve eğim açıları.
+  double get fastHeadingDegrees =>
+      _simulationMode ? _headingDegrees : _headingStage1;
+  double get fastPitchDegrees => _simulationMode ? _pitchDegrees : _pitchStage1;
   bool get hasCompassData => _hasCompassData || _simulationMode;
   bool get hasPitchData => _hasPitchData || _simulationMode;
   String? get statusMessage => _statusMessage;
@@ -113,13 +136,34 @@ class ArSensorController extends ChangeNotifier {
           ).clamp(-85.0, 85.0).toDouble();
 
           if (!_hasPitchData) {
+            _pitchStage1 = rawPitch;
             _pitchDegrees = rawPitch;
             _hasPitchData = true;
-          } else {
-            _pitchDegrees = _pitchDegrees +
-                _pitchSmoothingAlpha * (rawPitch - _pitchDegrees);
+            _safeNotify();
+            return;
           }
-          _safeNotify();
+
+          var changed = false;
+
+          // 1. kademe: Nokta (pin) için önceki seri ayarlar
+          final delta1 = rawPitch - _pitchStage1;
+          if (delta1.abs() >= _pitchFastDeadband) {
+            final alpha1 = delta1.abs() > 3.5
+                ? _pitchFastHighAlpha
+                : _pitchFastSlowAlpha;
+            _pitchStage1 += alpha1 * delta1;
+            changed = true;
+          }
+
+          // 2. kademe: Metin kutusu için güçlü yumuşatma
+          final delta2 = _pitchStage1 - _pitchDegrees;
+          if (delta2.abs() >= _pitchCardDeadband) {
+            final alpha2 = delta2.abs() > 6.0 ? 0.20 : _pitchCardAlpha;
+            _pitchDegrees += alpha2 * delta2;
+            changed = true;
+          }
+
+          if (changed) _safeNotify();
         },
         onError: (_) {},
       );
@@ -146,11 +190,47 @@ class ArSensorController extends ChangeNotifier {
       }
       _compassSubscription = events.listen(
         (event) {
+          if (_simulationMode) return;
           final heading = event.heading;
           if (heading == null || heading.isNaN) return;
-          _hasCompassData = true;
-          _headingDegrees = (heading + 360.0) % 360.0;
-          _safeNotify();
+          final normalized = (heading + 360.0) % 360.0;
+
+          if (!_hasCompassData) {
+            _hasCompassData = true;
+            _headingStage1 = normalized;
+            _headingDegrees = normalized;
+            _safeNotify();
+            return;
+          }
+
+          var changed = false;
+
+          // 1. kademe: Nokta (pin) için önceki seri ayarlar
+          final delta1 = ArMath.normalizeRelativeAngle(
+            normalized,
+            _headingStage1,
+          );
+          if (delta1.abs() >= _headingFastDeadband) {
+            final alpha1 = delta1.abs() > 4.0
+                ? _headingFastHighAlpha
+                : _headingFastSlowAlpha;
+            _headingStage1 = (_headingStage1 + alpha1 * delta1 + 360.0) % 360.0;
+            changed = true;
+          }
+
+          // 2. kademe: Metin kutusu için güçlü yumuşatma
+          final delta2 = ArMath.normalizeRelativeAngle(
+            _headingStage1,
+            _headingDegrees,
+          );
+          if (delta2.abs() >= _headingCardDeadband) {
+            final alpha2 = delta2.abs() > 8.0 ? 0.22 : _headingCardAlpha;
+            _headingDegrees =
+                (_headingDegrees + alpha2 * delta2 + 360.0) % 360.0;
+            changed = true;
+          }
+
+          if (changed) _safeNotify();
         },
         onError: (_) {
           _statusMessage = 'Pusula verisi okunamadı.';
@@ -203,6 +283,8 @@ class ArSensorController extends ChangeNotifier {
       ).listen(
         (position) {
           if (_simulationMode) return;
+          // Mevcut bir konum varken kapalı alanda oluşan yüksek sapmalı GPS sıçramalarını yok say.
+          if (_userLocation != null && position.accuracy > 60.0) return;
           _userLocation = LatLng(position.latitude, position.longitude);
           _recomputeTargets();
           _safeNotify();

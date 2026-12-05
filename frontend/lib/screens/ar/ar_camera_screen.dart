@@ -51,13 +51,13 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
   double _timeWindowOpacity = 0.48;
   late bool _showSimulationPanel;
 
-  static const double _horizontalFovDegrees = 62.0;
-  static const double _verticalFovDegrees = 74.0;
+  static const double _horizontalFovDegrees = 50.0;
+  static const double _verticalFovDegrees = 62.0;
 
   @override
   void initState() {
     super.initState();
-    _showSimulationPanel = widget.simulationMode;
+    _showSimulationPanel = false;
     _sensorController = ArSensorController(
       places: widget.places,
       initialSimulationMode: widget.simulationMode,
@@ -315,6 +315,8 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
           final target = _sensorController.activeTarget;
           final heading = _sensorController.headingDegrees;
           final pitch = _sensorController.pitchDegrees;
+          final fastHeading = _sensorController.fastHeadingDegrees;
+          final fastPitch = _sensorController.fastPitchDegrees;
           final archivePhoto = target?.place.historicalOverlayPhoto;
 
           return Stack(
@@ -347,18 +349,20 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                   onClose: () => setState(() => _showTimeWindow = false),
                 ),
 
-              // 3. Konuma Sabitlenmiş AR Bilgi Kartı (Yatay + Dikey 2B FOV projeksiyonu)
+              // 3. Konuma Sabitlenmiş AR Bilgi Kartı (Nokta seri, metin kutusu ağır yumuşatmalı)
               if (target != null)
                 _ArAnchoredPlaceCard(
                   target: target,
-                  headingDegrees: heading,
-                  pitchDegrees: pitch,
+                  pinHeadingDegrees: fastHeading,
+                  pinPitchDegrees: fastPitch,
+                  cardHeadingDegrees: heading,
+                  cardPitchDegrees: pitch,
                   horizontalFovDegrees: _horizontalFovDegrees,
                   verticalFovDegrees: _verticalFovDegrees,
                   onOpenDetails: () => _openFullPlaceDetails(target.place),
                 ),
 
-              // 4. Üst Kontrol Barı + Pusula Şeridi
+              // 4. Sade üst bar: Geri + Hedef Adı (+ simülasyon modundaysa kontrol butonu)
               Positioned(
                 top: 0,
                 left: 0,
@@ -367,63 +371,35 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                   bottom: false,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            _HudCircleButton(
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: 'Geri Dön',
-                              onPressed: () => Navigator.of(context).pop(),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _CompassHeaderPill(
-                                headingDegrees: heading,
-                                pitchDegrees: pitch,
-                                targetName: target?.place.name ?? 'Durak yok',
-                                isSimulated: _sensorController.simulationMode,
-                                onTapTarget: _sensorController.targets.length > 1
-                                    ? () => _openTargetPicker(
-                                          _sensorController.targets,
-                                          target,
-                                        )
-                                    : null,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            _HudCircleButton(
-                              icon: _showSimulationPanel
-                                  ? Icons.tune_rounded
-                                  : Icons.science_outlined,
-                              tooltip: 'Simülasyon Kontrolleri',
-                              active: _showSimulationPanel,
-                              onPressed: () => setState(
-                                () => _showSimulationPanel =
-                                    !_showSimulationPanel,
-                              ),
-                            ),
-                          ],
+                        _HudCircleButton(
+                          icon: Icons.arrow_back_rounded,
+                          tooltip: 'Geri Dön',
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
-                        if (_sensorController.statusMessage != null) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.navy.withValues(alpha: 0.72),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              _sensorController.statusMessage!,
-                              style: const TextStyle(
-                                color: AppColors.softSky,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _CompassHeaderPill(
+                            targetName: target?.place.name ?? 'Durak yok',
+                            onTapTarget: _sensorController.targets.length > 1
+                                ? () => _openTargetPicker(
+                                      _sensorController.targets,
+                                      target,
+                                    )
+                                : null,
+                          ),
+                        ),
+                        if (widget.simulationMode) ...[
+                          const SizedBox(width: 10),
+                          _HudCircleButton(
+                            key: const ValueKey('ar_sim_panel_toggle'),
+                            icon: Icons.tune_rounded,
+                            tooltip: 'Simülasyon Kontrolleri',
+                            active: _showSimulationPanel,
+                            onPressed: () => setState(
+                              () =>
+                                  _showSimulationPanel = !_showSimulationPanel,
                             ),
                           ),
                         ],
@@ -433,7 +409,7 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                 ),
               ),
 
-              // 5. Alt Bölüm: Simülasyon Kaydırıcıları + Dinamik Yön Oku + Aksiyonlar
+              // 5. Alt Bölüm: Yön Pusulası (+ opsiyonel Zaman Penceresi)
               Positioned(
                 left: 14,
                 right: 14,
@@ -441,7 +417,7 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                 child: SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(bottom: 14),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -471,35 +447,20 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                             target: target,
                             headingDegrees: heading,
                           ),
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (archivePhoto != null)
-                              _ArBottomActionChip(
-                                key: const ValueKey('ar_time_window_toggle'),
-                                icon: Icons.history_rounded,
-                                label: _showTimeWindow
-                                    ? 'Zaman Penceresi Açık'
-                                    : 'Zaman Penceresi',
-                                active: _showTimeWindow,
-                                onTap: () => setState(
-                                  () => _showTimeWindow = !_showTimeWindow,
-                                ),
-                              ),
-                            if (archivePhoto != null && target != null)
-                              const SizedBox(width: 8),
-                            if (target != null)
-                              _ArBottomActionChip(
-                                key: const ValueKey('ar_details_button'),
-                                icon: Icons.menu_book_rounded,
-                                label: 'Tarihçe',
-                                active: false,
-                                onTap: () =>
-                                    _openFullPlaceDetails(target.place),
-                              ),
-                          ],
-                        ),
+                        if (archivePhoto != null) ...[
+                          const SizedBox(height: 10),
+                          _ArBottomActionChip(
+                            key: const ValueKey('ar_time_window_toggle'),
+                            icon: Icons.history_rounded,
+                            label: _showTimeWindow
+                                ? 'Zaman Penceresi Açık'
+                                : 'Zaman Penceresi',
+                            active: _showTimeWindow,
+                            onTap: () => setState(
+                              () => _showTimeWindow = !_showTimeWindow,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -516,30 +477,43 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
 class _ArAnchoredPlaceCard extends StatelessWidget {
   const _ArAnchoredPlaceCard({
     required this.target,
-    required this.headingDegrees,
-    required this.pitchDegrees,
+    required this.pinHeadingDegrees,
+    required this.pinPitchDegrees,
+    required this.cardHeadingDegrees,
+    required this.cardPitchDegrees,
     required this.horizontalFovDegrees,
     required this.verticalFovDegrees,
     required this.onOpenDetails,
   });
 
   final ArTarget target;
-  final double headingDegrees;
-  final double pitchDegrees;
+  final double pinHeadingDegrees;
+  final double pinPitchDegrees;
+  final double cardHeadingDegrees;
+  final double cardPitchDegrees;
   final double horizontalFovDegrees;
   final double verticalFovDegrees;
   final VoidCallback onOpenDetails;
 
   @override
   Widget build(BuildContext context) {
-    final relativeAngle = target.relativeAngle(headingDegrees);
+    final relativeAngle = target.relativeAngle(pinHeadingDegrees);
     final normalizedX = ArMath.projectHorizontalNormalized(
       relativeAngle,
       horizontalFovDegrees: horizontalFovDegrees,
     );
-    final relativePitch = target.relativePitch(pitchDegrees);
+    final relativePitch = target.relativePitch(pinPitchDegrees);
     final normalizedY = ArMath.projectVerticalNormalized(
       relativePitch,
+      verticalFovDegrees: verticalFovDegrees,
+    );
+
+    final cardNormalizedX = ArMath.projectHorizontalNormalized(
+      target.relativeAngle(cardHeadingDegrees),
+      horizontalFovDegrees: horizontalFovDegrees,
+    );
+    final cardNormalizedY = ArMath.projectVerticalNormalized(
+      target.relativePitch(cardPitchDegrees),
       verticalFovDegrees: verticalFovDegrees,
     );
 
@@ -585,12 +559,12 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
                           target.place.name,
                           style: const TextStyle(
                             color: AppColors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         Text(
-                          '${target.formattedDistance} • ${relativeAngle.abs().round()}°',
+                          target.formattedDistance,
                           style: const TextStyle(
                             color: AppColors.softSky,
                             fontSize: 11,
@@ -643,7 +617,7 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      '${ArMath.verticalInstructionLabel(relativePitch)} • ${target.place.name} (${target.place.arHeightMeters.toStringAsFixed(0)} m)',
+                      '${ArMath.verticalInstructionLabel(relativePitch)} • ${target.place.name}',
                       style: const TextStyle(
                         color: AppColors.white,
                         fontSize: 12,
@@ -657,149 +631,119 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
           );
         }
 
-        final cardWidth = math.min(286.0, width - 32.0);
-        final centerX = (width / 2.0) + normalizedX * (width * 0.42);
-        final left = (centerX - cardWidth / 2.0)
-            .clamp(16.0, math.max(16.0, width - cardWidth - 16.0))
+        // 1. Nokta (pin) ekranın tamamında seri sensörle serbestçe hareket eder.
+        final pinX = (width / 2.0) + normalizedX * (width * 0.50);
+        final pinY = (height * 0.50) + normalizedY * (height * 0.50);
+
+        // 2. Metin kutusu ağır yumuşatmalı açılarla ve kenarlarda kısıtlı hareket eder.
+        final smoothX = (width / 2.0) + cardNormalizedX * (width * 0.50);
+        final smoothY = (height * 0.50) + cardNormalizedY * (height * 0.50);
+        final cardWidth = math.min(264.0, width - 36.0);
+        const estimatedCardHeight = 86.0;
+        final cardLeft = (smoothX - cardWidth / 2.0)
+            .clamp(18.0, math.max(18.0, width - cardWidth - 18.0))
             .toDouble();
-        final centerY = (height * 0.34) + normalizedY * (height * 0.24);
-        final maxTop = math.max(104.0, height - 300.0);
-        final top = centerY.clamp(104.0, maxTop).toDouble();
+        final cardTop = (smoothY - estimatedCardHeight - 28.0)
+            .clamp(82.0, math.max(82.0, height - 255.0))
+            .toDouble();
+
+        final anchorX = cardLeft + cardWidth / 2.0;
+        final anchorY = cardTop + estimatedCardHeight;
+        final dotColor = target.place.category.color;
 
         return Stack(
           children: [
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 120),
-              curve: Curves.easeOut,
-              left: left,
-              top: top,
+            // Metin kutusunun altından serbest noktaya uzanan dinamik bağlantı çizgisi
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _ArTetherLinePainter(
+                    start: Offset(anchorX, anchorY),
+                    end: Offset(pinX, pinY),
+                    color: AppColors.softSky.withValues(alpha: 0.72),
+                  ),
+                ),
+              ),
+            ),
+
+            // Serbest hareket eden hedef noktası (pin)
+            Positioned(
+              left: pinX - 9,
+              top: pinY - 9,
+              child: IgnorePointer(
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: dotColor,
+                    border: Border.all(color: AppColors.white, width: 2.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: dotColor.withValues(alpha: 0.75),
+                        blurRadius: 12,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // Kenarlarda kısıtlı kalan, her zaman okunaklı metin kutusu
+            Positioned(
+              left: cardLeft,
+              top: cardTop,
               width: cardWidth,
               child: GestureDetector(
                 onTap: onOpenDetails,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.navy.withValues(alpha: 0.84),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: target.place.category.color
-                              .withValues(alpha: 0.85),
-                          width: 1.5,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.navy.withValues(alpha: 0.84),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: dotColor.withValues(alpha: 0.85),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.36),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        target.place.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.white,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.38),
-                            blurRadius: 18,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: target.place.category.color
-                                      .withValues(alpha: 0.28),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  '${target.place.yearLabel} • ${target.formattedDistance} • ${target.place.arHeightMeters.toStringAsFixed(0)}m',
-                                  style: const TextStyle(
-                                    color: AppColors.softSky,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const Spacer(),
-                              const Icon(
-                                Icons.view_in_ar_rounded,
-                                color: AppColors.softSky,
-                                size: 18,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            target.place.name,
-                            style: const TextStyle(
-                              color: AppColors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            target.place.effectiveArGuide,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: AppColors.white.withValues(alpha: 0.88),
-                              fontSize: 12.5,
-                              height: 1.35,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'Tam tarihçe için dokunun',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: AppColors.softSky,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              SizedBox(width: 4),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                color: AppColors.softSky,
-                                size: 14,
-                              ),
-                            ],
-                          ),
-                        ],
+                      const SizedBox(height: 4),
+                      Text(
+                        target.place.effectiveArGuide,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.white.withValues(alpha: 0.88),
+                          fontSize: 12,
+                          height: 1.32,
+                        ),
                       ),
-                    ),
-                    // AR pin bağlantı çizgisi + hedef noktası
-                    Container(
-                      width: 2,
-                      height: 22,
-                      color: AppColors.softSky.withValues(alpha: 0.75),
-                    ),
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: target.place.category.color,
-                        border: Border.all(color: AppColors.white, width: 2.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: target.place.category.color
-                                .withValues(alpha: 0.7),
-                            blurRadius: 10,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -808,6 +752,33 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
       },
     );
   }
+}
+
+class _ArTetherLinePainter extends CustomPainter {
+  const _ArTetherLinePainter({
+    required this.start,
+    required this.end,
+    required this.color,
+  });
+
+  final Offset start;
+  final Offset end;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(start, end, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ArTetherLinePainter oldDelegate) =>
+      oldDelegate.start != start ||
+      oldDelegate.end != end ||
+      oldDelegate.color != color;
 }
 
 class _SimulatedCameraBackdrop extends StatelessWidget {
@@ -921,84 +892,49 @@ class _ArHudGridPainter extends CustomPainter {
 
 class _CompassHeaderPill extends StatelessWidget {
   const _CompassHeaderPill({
-    required this.headingDegrees,
-    required this.pitchDegrees,
     required this.targetName,
-    required this.isSimulated,
     this.onTapTarget,
   });
 
-  final double headingDegrees;
-  final double pitchDegrees;
   final String targetName;
-  final bool isSimulated;
   final VoidCallback? onTapTarget;
 
   @override
   Widget build(BuildContext context) {
-    final cardinal = ArMath.cardinalDirectionLabel(headingDegrees);
-    final pitchSign = pitchDegrees >= 0 ? '+' : '';
     return GestureDetector(
       onTap: onTapTarget,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: AppColors.navy.withValues(alpha: 0.78),
-          borderRadius: BorderRadius.circular(18),
+          color: AppColors.navy.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: AppColors.softSky.withValues(alpha: 0.4),
+            color: AppColors.softSky.withValues(alpha: 0.35),
           ),
         ),
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.primaryBlue.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(10),
-              ),
+            Flexible(
               child: Text(
-                '${headingDegrees.round()}° $cardinal • $pitchSign${pitchDegrees.round()}°',
+                targetName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: AppColors.white,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    targetName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    isSimulated ? 'Simülasyon Modu' : 'Canlı AR Rehber',
-                    style: const TextStyle(
-                      color: AppColors.softSky,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (onTapTarget != null)
+            if (onTapTarget != null) ...[
+              const SizedBox(width: 6),
               const Icon(
                 Icons.swap_horiz_rounded,
                 color: AppColors.softSky,
                 size: 18,
               ),
+            ],
           ],
         ),
       ),
@@ -1182,6 +1118,7 @@ class _SimulationControlsCard extends StatelessWidget {
 
 class _HudCircleButton extends StatelessWidget {
   const _HudCircleButton({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
