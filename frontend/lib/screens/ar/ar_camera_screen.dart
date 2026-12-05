@@ -52,6 +52,7 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
   late bool _showSimulationPanel;
 
   static const double _horizontalFovDegrees = 62.0;
+  static const double _verticalFovDegrees = 74.0;
 
   @override
   void initState() {
@@ -313,6 +314,7 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
         builder: (context, _) {
           final target = _sensorController.activeTarget;
           final heading = _sensorController.headingDegrees;
+          final pitch = _sensorController.pitchDegrees;
           final archivePhoto = target?.place.historicalOverlayPhoto;
 
           return Stack(
@@ -331,6 +333,7 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
               else
                 _SimulatedCameraBackdrop(
                   headingDegrees: heading,
+                  pitchDegrees: pitch,
                   statusNote: _cameraStatusNote,
                 ),
 
@@ -344,12 +347,14 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                   onClose: () => setState(() => _showTimeWindow = false),
                 ),
 
-              // 3. Konuma Sabitlenmiş AR Bilgi Kartı (Yatay FOV projeksiyonu)
+              // 3. Konuma Sabitlenmiş AR Bilgi Kartı (Yatay + Dikey 2B FOV projeksiyonu)
               if (target != null)
                 _ArAnchoredPlaceCard(
                   target: target,
                   headingDegrees: heading,
+                  pitchDegrees: pitch,
                   horizontalFovDegrees: _horizontalFovDegrees,
+                  verticalFovDegrees: _verticalFovDegrees,
                   onOpenDetails: () => _openFullPlaceDetails(target.place),
                 ),
 
@@ -376,6 +381,7 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                             Expanded(
                               child: _CompassHeaderPill(
                                 headingDegrees: heading,
+                                pitchDegrees: pitch,
                                 targetName: target?.place.name ?? 'Durak yok',
                                 isSimulated: _sensorController.simulationMode,
                                 onTapTarget: _sensorController.targets.length > 1
@@ -442,14 +448,21 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                         if (_showSimulationPanel && target != null) ...[
                           _SimulationControlsCard(
                             headingDegrees: heading,
+                            pitchDegrees: pitch,
                             distanceMeters: target.distanceMeters,
                             targetBearingDegrees: target.bearingDegrees,
                             onHeadingChanged:
                                 _sensorController.setSimulatedHeading,
+                            onPitchChanged: _sensorController.setSimulatedPitch,
                             onDistanceChanged: _sensorController
                                 .setSimulatedDistanceToActiveTarget,
-                            onAlignToTarget: () => _sensorController
-                                .setSimulatedHeading(target.bearingDegrees),
+                            onAlignToTarget: () {
+                              _sensorController
+                                  .setSimulatedHeading(target.bearingDegrees);
+                              _sensorController.setSimulatedPitch(
+                                target.elevationAngleDegrees(),
+                              );
+                            },
                           ),
                           const SizedBox(height: 10),
                         ],
@@ -504,13 +517,17 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
   const _ArAnchoredPlaceCard({
     required this.target,
     required this.headingDegrees,
+    required this.pitchDegrees,
     required this.horizontalFovDegrees,
+    required this.verticalFovDegrees,
     required this.onOpenDetails,
   });
 
   final ArTarget target;
   final double headingDegrees;
+  final double pitchDegrees;
   final double horizontalFovDegrees;
+  final double verticalFovDegrees;
   final VoidCallback onOpenDetails;
 
   @override
@@ -520,14 +537,21 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
       relativeAngle,
       horizontalFovDegrees: horizontalFovDegrees,
     );
-    final inView = normalizedX.abs() <= 1.08;
+    final relativePitch = target.relativePitch(pitchDegrees);
+    final normalizedY = ArMath.projectVerticalNormalized(
+      relativePitch,
+      verticalFovDegrees: verticalFovDegrees,
+    );
+
+    final inHorizontalView = normalizedX.abs() <= 1.08;
+    final inVerticalView = normalizedY.abs() <= 1.08;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final height = constraints.maxHeight;
 
-        if (!inView) {
+        if (!inHorizontalView) {
           final isRight = relativeAngle > 0;
           return Align(
             alignment: isRight ? Alignment.centerRight : Alignment.centerLeft,
@@ -586,14 +610,61 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
           );
         }
 
+        if (!inVerticalView) {
+          final isAbove = relativePitch > 0;
+          return Align(
+            alignment: isAbove ? Alignment.topCenter : Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.only(
+                top: isAbove ? 116 : 0,
+                bottom: isAbove ? 0 : 196,
+              ),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.navy.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: AppColors.softSky.withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isAbove
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.softSky,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${ArMath.verticalInstructionLabel(relativePitch)} • ${target.place.name} (${target.place.arHeightMeters.toStringAsFixed(0)} m)',
+                      style: const TextStyle(
+                        color: AppColors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
         final cardWidth = math.min(286.0, width - 32.0);
         final centerX = (width / 2.0) + normalizedX * (width * 0.42);
         final left = (centerX - cardWidth / 2.0)
             .clamp(16.0, math.max(16.0, width - cardWidth - 16.0))
             .toDouble();
-        final top = (height * 0.24)
-            .clamp(112.0, math.max(112.0, height * 0.36))
-            .toDouble();
+        final centerY = (height * 0.34) + normalizedY * (height * 0.24);
+        final maxTop = math.max(104.0, height - 300.0);
+        final top = centerY.clamp(104.0, maxTop).toDouble();
 
         return Stack(
           children: [
@@ -643,7 +714,7 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
-                                  '${target.place.yearLabel} • ${target.formattedDistance}',
+                                  '${target.place.yearLabel} • ${target.formattedDistance} • ${target.place.arHeightMeters.toStringAsFixed(0)}m',
                                   style: const TextStyle(
                                     color: AppColors.softSky,
                                     fontSize: 11,
@@ -742,10 +813,12 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
 class _SimulatedCameraBackdrop extends StatelessWidget {
   const _SimulatedCameraBackdrop({
     required this.headingDegrees,
+    required this.pitchDegrees,
     this.statusNote,
   });
 
   final double headingDegrees;
+  final double pitchDegrees;
   final String? statusNote;
 
   @override
@@ -766,7 +839,10 @@ class _SimulatedCameraBackdrop extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           CustomPaint(
-            painter: _ArHudGridPainter(headingDegrees: headingDegrees),
+            painter: _ArHudGridPainter(
+              headingDegrees: headingDegrees,
+              pitchDegrees: pitchDegrees,
+            ),
           ),
           if (statusNote != null)
             Align(
@@ -791,13 +867,20 @@ class _SimulatedCameraBackdrop extends StatelessWidget {
 }
 
 class _ArHudGridPainter extends CustomPainter {
-  const _ArHudGridPainter({required this.headingDegrees});
+  const _ArHudGridPainter({
+    required this.headingDegrees,
+    required this.pitchDegrees,
+  });
 
   final double headingDegrees;
+  final double pitchDegrees;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final horizonY = size.height * 0.56;
+    final pitchOffsetPx = (pitchDegrees / 45.0) * (size.height * 0.22);
+    final horizonY = (size.height * 0.56 + pitchOffsetPx)
+        .clamp(size.height * 0.2, size.height * 0.85)
+        .toDouble();
     final linePaint = Paint()
       ..color = AppColors.softSky.withValues(alpha: 0.12)
       ..strokeWidth = 1.0;
@@ -832,18 +915,21 @@ class _ArHudGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ArHudGridPainter oldDelegate) =>
-      oldDelegate.headingDegrees != headingDegrees;
+      oldDelegate.headingDegrees != headingDegrees ||
+      oldDelegate.pitchDegrees != pitchDegrees;
 }
 
 class _CompassHeaderPill extends StatelessWidget {
   const _CompassHeaderPill({
     required this.headingDegrees,
+    required this.pitchDegrees,
     required this.targetName,
     required this.isSimulated,
     this.onTapTarget,
   });
 
   final double headingDegrees;
+  final double pitchDegrees;
   final String targetName;
   final bool isSimulated;
   final VoidCallback? onTapTarget;
@@ -851,6 +937,7 @@ class _CompassHeaderPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cardinal = ArMath.cardinalDirectionLabel(headingDegrees);
+    final pitchSign = pitchDegrees >= 0 ? '+' : '';
     return GestureDetector(
       onTap: onTapTarget,
       child: Container(
@@ -871,10 +958,10 @@ class _CompassHeaderPill extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
-                '${headingDegrees.round()}° $cardinal',
+                '${headingDegrees.round()}° $cardinal • $pitchSign${pitchDegrees.round()}°',
                 style: const TextStyle(
                   color: AppColors.white,
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -922,17 +1009,21 @@ class _CompassHeaderPill extends StatelessWidget {
 class _SimulationControlsCard extends StatelessWidget {
   const _SimulationControlsCard({
     required this.headingDegrees,
+    required this.pitchDegrees,
     required this.distanceMeters,
     required this.targetBearingDegrees,
     required this.onHeadingChanged,
+    required this.onPitchChanged,
     required this.onDistanceChanged,
     required this.onAlignToTarget,
   });
 
   final double headingDegrees;
+  final double pitchDegrees;
   final double distanceMeters;
   final double targetBearingDegrees;
   final ValueChanged<double> onHeadingChanged;
+  final ValueChanged<double> onPitchChanged;
   final ValueChanged<double> onDistanceChanged;
   final VoidCallback onAlignToTarget;
 
@@ -1005,6 +1096,40 @@ class _SimulationControlsCard extends StatelessWidget {
                 width: 44,
                 child: Text(
                   '${headingDegrees.round()}°',
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(
+                    color: AppColors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              const SizedBox(
+                width: 58,
+                child: Text(
+                  'Eğim',
+                  style: TextStyle(color: AppColors.softSky, fontSize: 11),
+                ),
+              ),
+              Expanded(
+                child: Slider(
+                  key: const ValueKey('ar_sim_pitch_slider'),
+                  value: pitchDegrees.clamp(-45.0, 60.0),
+                  min: -45,
+                  max: 60,
+                  activeColor: const Color(0xFF818CF8),
+                  inactiveColor: Colors.white24,
+                  onChanged: onPitchChanged,
+                ),
+              ),
+              SizedBox(
+                width: 44,
+                child: Text(
+                  '${pitchDegrees >= 0 ? '+' : ''}${pitchDegrees.round()}°',
                   textAlign: TextAlign.end,
                   style: const TextStyle(
                     color: AppColors.white,

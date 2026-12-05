@@ -20,7 +20,8 @@ public record AdminCreatePlaceRequest(
     string? Status = null,
     bool IsAnonymous = false,
     IReadOnlyList<string>? Sources = null,
-    IReadOnlyList<ExternalPhotoInput>? ExternalPhotos = null
+    IReadOnlyList<ExternalPhotoInput>? ExternalPhotos = null,
+    double? ArHeightMeters = null
 );
 
 public record AdminUpdatePlaceRequest(
@@ -40,7 +41,8 @@ public record AdminUpdatePlaceRequest(
     bool IsAnonymous,
     int? StopNumber = null,
     string? Status = null,
-    IReadOnlyList<string>? Sources = null
+    IReadOnlyList<string>? Sources = null,
+    double? ArHeightMeters = null
 );
 
 public record AdminAddExternalPhotoRequest(

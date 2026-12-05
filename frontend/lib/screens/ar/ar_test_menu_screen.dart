@@ -10,8 +10,7 @@ import '../../utils/ar_math.dart';
 import '../../widgets/ar_proximity_banner.dart';
 import 'ar_camera_screen.dart';
 
-/// AR sistemini masaüstünde, emülatörde veya sahada hızlıca test etmek için
-/// hazırlanmış sade AR Deneme Menüsü.
+/// Sadeleştirilmiş AR Deneme Menüsü.
 class ArTestMenuScreen extends StatefulWidget {
   const ArTestMenuScreen({
     super.key,
@@ -31,16 +30,91 @@ class ArTestMenuScreen extends StatefulWidget {
 }
 
 class _ArTestMenuScreenState extends State<ArTestMenuScreen> {
+  static const List<double> _distancePresets = [15.0, 40.0, 100.0];
+  static const List<double> _roomHeightPresets = [1.5, 4.0, 10.0];
+
   ArTarget? _activeProximityTarget;
   bool _isSimulatedProximity = false;
   double _simulatedDistanceMeters = 40.0;
+  double _roomHeightMeters = 1.5;
 
   bool _isScanningGps = false;
+  bool _isPlacingRoomPoint = false;
   String? _gpsMessage;
   List<ArTarget> _gpsNearbyTargets = const [];
+  HistoricalPlace? _roomTestPlace;
 
-  List<HistoricalPlace> get _arPlaces =>
-      widget.places.where((p) => p.arEnabled).toList(growable: false);
+  List<HistoricalPlace> get _arPlaces => [
+        ?_roomTestPlace,
+        ...widget.places.where((p) => p.arEnabled),
+      ];
+
+  Future<void> _placeArInMyRoom() async {
+    setState(() {
+      _isPlacingRoomPoint = true;
+      _gpsMessage = null;
+    });
+
+    final locationService = widget.locationService ?? const LocationService();
+    LatLng userOrigin;
+    bool usedSimulation = false;
+
+    try {
+      userOrigin = await locationService.getCurrentLocation();
+    } catch (_) {
+      usedSimulation = true;
+      userOrigin = const LatLng(40.149612, 26.402049);
+    }
+
+    // Mevcut konumun 5 metre kuzeyine geçici deneme noktası yerleştir
+    final roomCoords = ArMath.offsetPoint(
+      userOrigin,
+      distanceMeters: 5.0,
+      bearingDegrees: 0.0,
+    );
+
+    final roomPlace = HistoricalPlace(
+      id: 'room_ar_test_point',
+      stopNumber: 0,
+      name: 'Deneme Noktası',
+      subtitle: 'Geçici AR Konumu',
+      category: PlaceCategory.monument,
+      era: HistoricalEra.republic,
+      yearLabel: 'Test',
+      coordinates: roomCoords,
+      symbolType: PlaceSymbolType.trojanHorse,
+      imageFolder: '',
+      photos: const [],
+      summary: 'AR kamera ve yön okunu test etmek için oluşturulan geçici nokta.',
+      history:
+          'Mevcut konumunuzun 5 metre kuzeyine yerleştirilmiştir. Kamerayı kuzeye çevirerek yön okunu ve bilgi kartını test edebilirsiniz.',
+      culturalNote: 'Geçici test noktasıdır; uygulama kapatıldığında silinir.',
+      address: 'Mevcut Konum (+5 m Kuzey)',
+      sources: const [],
+      isLocalCustom: true,
+      arEnabled: true,
+      arTriggerRadiusMeters: 50,
+      arHeightMeters: _roomHeightMeters,
+      arShortGuide:
+          'Geçici deneme noktası. Kamerayı kuzeye çevirerek yön okunu ve bilgi kartını test edin.',
+    );
+
+    final target = ArTarget.fromCoordinates(
+      place: roomPlace,
+      userLocation: userOrigin,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _isPlacingRoomPoint = false;
+      _roomTestPlace = roomPlace;
+      _activeProximityTarget = target;
+      _isSimulatedProximity = usedSimulation;
+      _gpsMessage = usedSimulation
+          ? 'Konum alınamadı; deneme noktası simülasyon modunda (5 m) oluşturuldu.'
+          : 'Deneme noktası 5 m kuzeyinize eklendi. "AR Aç" ile deneyebilirsiniz.';
+    });
+  }
 
   void _simulateApproach(HistoricalPlace place, {double? distanceMeters}) {
     final dist = distanceMeters ?? _simulatedDistanceMeters;
@@ -94,13 +168,12 @@ class _ArTestMenuScreenState extends State<ArTestMenuScreen> {
           _activeProximityTarget = closestWithin.first;
           _isSimulatedProximity = false;
           _gpsMessage =
-              'Yakınınızda ${closestWithin.length} AR noktası tespit edildi!';
+              'Yakınınızda ${closestWithin.length} AR noktası bulundu.';
         } else if (targets.isNotEmpty) {
           _gpsMessage =
-              'En yakın durak: ${targets.first.place.name} (${targets.first.formattedDistance}). '
-              'Test etmek için aşağıdan yakınlaşma simülasyonu başlatabilirsiniz.';
+              'En yakın: ${targets.first.place.name} (${targets.first.formattedDistance})';
         } else {
-          _gpsMessage = 'Yakında AR destekli tarihî durak bulunamadı.';
+          _gpsMessage = 'Yakında AR destekli durak bulunamadı.';
         }
       });
     } on LocationLookupException catch (e) {
@@ -113,8 +186,7 @@ class _ArTestMenuScreenState extends State<ArTestMenuScreen> {
       if (!mounted) return;
       setState(() {
         _isScanningGps = false;
-        _gpsMessage =
-            'Konum alınamadı. Aşağıdaki listeden simülasyon ile deneyebilirsiniz.';
+        _gpsMessage = 'Konum alınamadı.';
       });
     }
   }
@@ -150,6 +222,15 @@ class _ArTestMenuScreenState extends State<ArTestMenuScreen> {
     );
   }
 
+  String? _gpsDistanceFor(String placeId) {
+    for (final target in _gpsNearbyTargets) {
+      if (target.place.id == placeId) {
+        return target.formattedDistance;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -160,24 +241,43 @@ class _ArTestMenuScreenState extends State<ArTestMenuScreen> {
       appBar: AppBar(
         title: const Text(
           'AR Deneme Menüsü',
-          style: TextStyle(fontWeight: FontWeight.w800),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         ),
         actions: [
+          IconButton(
+            key: const ValueKey('ar_test_scan_gps_button'),
+            tooltip: 'Gerçek GPS ile Tara',
+            onPressed: _isScanningGps ? null : _scanWithRealGps,
+            icon: _isScanningGps
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.my_location_rounded),
+          ),
           if (places.isNotEmpty)
-            TextButton.icon(
-              onPressed: () => _openArCamera(
-                place: _activeProximityTarget?.place ?? places.first,
-                simulationMode: false,
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilledButton.icon(
+                onPressed: () => _openArCamera(
+                  place: _activeProximityTarget?.place ?? places.first,
+                  simulationMode: false,
+                ),
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                icon: const Icon(Icons.camera_alt_rounded, size: 16),
+                label: const Text('Canlı AR'),
               ),
-              icon: const Icon(Icons.camera_alt_rounded, size: 18),
-              label: const Text('Canlı AR'),
             ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          // 1. Aktif Yakınlaşma Bildirimi (konuma yaklaşınca çıkan buton önizlemesi)
+          // 1. Yakınlaşma bildirimi (yalnızca bir durak simüle edildiğinde veya yakındaysa)
           if (_activeProximityTarget != null) ...[
             ArProximityBanner(
               key: const ValueKey('ar_test_proximity_banner'),
@@ -190,327 +290,225 @@ class _ArTestMenuScreenState extends State<ArTestMenuScreen> {
               ),
               onDismiss: () => setState(() => _activeProximityTarget = null),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
           ],
 
-          // 2. Üst Bilgi & Gerçek GPS Tarama Kartı
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  palette.heroGradientStart,
-                  palette.heroGradientEnd,
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+          // 2. GPS bilgi mesajı (yalnızca tarama sonucu varsa)
+          if (_gpsMessage != null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: palette.cardSurface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: palette.border),
               ),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.view_in_ar_rounded,
-                      color: AppColors.softSky,
-                      size: 24,
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Canlı AR Rehber & Simülasyon',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Konuma yaklaştığınızda çıkan "AR Aç" butonunu, hedefe dönen AR yön okunu ve Zaman Penceresi arşiv bindirmesini buradan anında deneyebilirsiniz.',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.86),
-                    fontSize: 13,
-                    height: 1.4,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: palette.primary,
                   ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        key: const ValueKey('ar_test_scan_gps_button'),
-                        onPressed: _isScanningGps ? null : _scanWithRealGps,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.skyBlue,
-                          foregroundColor: AppColors.deepSea,
-                        ),
-                        icon: _isScanningGps
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.my_location_rounded, size: 18),
-                        label: Text(
-                          _isScanningGps
-                              ? 'Konum Taranıyor...'
-                              : 'Gerçek GPS ile Tara',
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (_gpsMessage != null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                  const SizedBox(width: 8),
+                  Expanded(
                     child: Text(
                       _gpsMessage!,
-                      style: const TextStyle(
-                        color: AppColors.softSky,
-                        fontSize: 12,
+                      style: TextStyle(
+                        color: palette.heading,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 ],
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // 3. Simülasyon Yaklaşma Mesafesi Ayarı
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-            decoration: BoxDecoration(
-              color: palette.cardSurface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: palette.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.straighten_rounded,
-                      color: palette.primary,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Simülasyon Mesafesi',
-                      style: TextStyle(
-                        color: palette.heading,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '${_simulatedDistanceMeters.round()} m',
-                      style: TextStyle(
-                        color: palette.primary,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
-                ),
-                Slider(
-                  value: _simulatedDistanceMeters,
-                  min: 10,
-                  max: 140,
-                  divisions: 26,
-                  onChanged: (val) =>
-                      setState(() => _simulatedDistanceMeters = val),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // 4. Durak Listesi
-          Text(
-            'Deneme Yapılacak Tarihî Duraklar (${places.length})',
-            style: TextStyle(
-              color: palette.heading,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          if (places.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: palette.cardSurface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: palette.border),
               ),
-              child: Text(
-                'Henüz AR destekli durak yüklenmedi. Harita veya Keşfet ekranından durakların yüklenmesini bekleyin.',
-                style: TextStyle(color: palette.mutedInk, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // 3. Odama AR Noktası Koy butonu + mesafe seçici
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('ar_place_in_room_button'),
+              onPressed: _isPlacingRoomPoint ? null : _placeArInMyRoom,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: _isPlacingRoomPoint
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.add_location_alt_rounded, size: 20),
+              label: Text(
+                _isPlacingRoomPoint
+                    ? 'Konum Alınıyor...'
+                    : (_roomTestPlace == null
+                        ? 'Deneme Noktası Ekle (5 m)'
+                        : 'Deneme Noktasını Güncelle'),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // 4. Tek satırlık sade simülasyon mesafe ve yükseklik seçici
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              Text(
+                'Mesafe:',
+                style: TextStyle(
+                  color: palette.mutedInk,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              for (final preset in _distancePresets)
+                ChoiceChip(
+                  label: Text('${preset.round()} m'),
+                  selected: _simulatedDistanceMeters == preset,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) =>
+                      setState(() => _simulatedDistanceMeters = preset),
+                ),
+              const SizedBox(width: 8),
+              Text(
+                'Yükseklik:',
+                style: TextStyle(
+                  color: palette.mutedInk,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              for (final h in _roomHeightPresets)
+                ChoiceChip(
+                  label: Text(
+                    h == h.roundToDouble() ? '${h.round()} m' : '$h m',
+                  ),
+                  selected: _roomHeightMeters == h,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => setState(() => _roomHeightMeters = h),
+                ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // 4. Sade durak listesi
+          if (places.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Center(
+                child: Text(
+                  'Henüz AR destekli durak yüklenmedi.',
+                  style: TextStyle(color: palette.mutedInk, fontSize: 13.5),
+                ),
               ),
             )
           else
-            for (final place in places) ...[
-              _ArTestPlaceCard(
-                place: place,
-                gpsDistanceLabel: _gpsDistanceFor(place.id),
-                simulatedDistanceMeters: _simulatedDistanceMeters,
-                isSimulatedActive: _activeProximityTarget?.place.id == place.id,
-                onSimulateNear: () => _simulateApproach(place),
-                onOpenArDirectly: () => _openArCamera(
-                  place: place,
-                  simulationMode: true,
-                ),
+            Material(
+              color: palette.cardSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: palette.border),
               ),
-              const SizedBox(height: 10),
-            ],
-        ],
-      ),
-    );
-  }
+              clipBehavior: Clip.antiAlias,
+              child: ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: places.length,
+                separatorBuilder: (_, _) =>
+                    Divider(height: 1, color: palette.border),
+                itemBuilder: (context, index) {
+                  final place = places[index];
+                  final gpsDist = _gpsDistanceFor(place.id);
+                  final isSelected =
+                      _activeProximityTarget?.place.id == place.id;
 
-  String? _gpsDistanceFor(String placeId) {
-    for (final target in _gpsNearbyTargets) {
-      if (target.place.id == placeId) {
-        return target.formattedDistance;
-      }
-    }
-    return null;
-  }
-}
-
-class _ArTestPlaceCard extends StatelessWidget {
-  const _ArTestPlaceCard({
-    required this.place,
-    required this.simulatedDistanceMeters,
-    required this.isSimulatedActive,
-    required this.onSimulateNear,
-    required this.onOpenArDirectly,
-    this.gpsDistanceLabel,
-  });
-
-  final HistoricalPlace place;
-  final String? gpsDistanceLabel;
-  final double simulatedDistanceMeters;
-  final bool isSimulatedActive;
-  final VoidCallback onSimulateNear;
-  final VoidCallback onOpenArDirectly;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: palette.cardSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isSimulatedActive ? palette.primary : palette.border,
-          width: isSimulatedActive ? 1.8 : 1.0,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: place.category.color,
-                child: Text(
-                  '${place.stopNumber}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+                  return ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
+                    selected: isSelected,
+                    leading: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: place.category.color,
+                      child: Text(
+                        '${place.stopNumber}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    title: Text(
                       place.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: palette.heading,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
                       ),
                     ),
-                    Text(
-                      '${place.era.label} • Tetikleme: ${place.arTriggerRadiusMeters} m'
-                      '${gpsDistanceLabel != null ? ' • GPS: $gpsDistanceLabel' : ''}',
+                    subtitle: Text(
+                      gpsDist != null
+                          ? '${place.yearLabel} • GPS: $gpsDist'
+                          : '${place.yearLabel} • ${place.category.label}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: palette.mutedInk,
-                        fontSize: 11.5,
+                        fontSize: 12,
                       ),
                     ),
-                  ],
-                ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: ValueKey('ar_simulate_${place.id}'),
+                          tooltip:
+                              'Yaklaş (${_simulatedDistanceMeters.round()} m)',
+                          onPressed: () => _simulateApproach(place),
+                          icon: Icon(
+                            Icons.near_me_rounded,
+                            size: 20,
+                            color: isSelected
+                                ? palette.primary
+                                : palette.mutedInk,
+                          ),
+                        ),
+                        IconButton(
+                          key: ValueKey('ar_open_direct_${place.id}'),
+                          tooltip: 'AR Kamerayı Aç',
+                          onPressed: () => _openArCamera(
+                            place: place,
+                            simulationMode: true,
+                          ),
+                          icon: Icon(
+                            Icons.view_in_ar_rounded,
+                            size: 22,
+                            color: palette.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    onTap: () => _simulateApproach(place),
+                  );
+                },
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            place.effectiveArGuide,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: palette.mutedInk,
-              fontSize: 12.5,
-              height: 1.35,
             ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: ValueKey('ar_simulate_${place.id}'),
-                  onPressed: onSimulateNear,
-                  icon: const Icon(Icons.near_me_rounded, size: 16),
-                  label: Text(
-                    'Yaklaş (${simulatedDistanceMeters.round()} m)',
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  key: ValueKey('ar_open_direct_${place.id}'),
-                  onPressed: onOpenArDirectly,
-                  icon: const Icon(Icons.view_in_ar_rounded, size: 16),
-                  label: const Text(
-                    'AR Kamerayı Aç',
-                    style: TextStyle(fontSize: 12.5),
-                  ),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );

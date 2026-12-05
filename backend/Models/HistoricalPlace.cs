@@ -20,6 +20,7 @@ public class HistoricalPlace
 
     public bool ArEnabled { get; set; } = true;
     public int ArTriggerRadiusMeters { get; set; } = 150;
+    public double ArHeightMeters { get; set; } = 2.0;
     public string? ArShortGuide { get; set; }
 
     public int CityId { get; set; }

@@ -8,6 +8,9 @@ class ArMath {
 
   static const double _earthRadiusMeters = 6371000.0;
 
+  /// Telefonun yerden ortalama tutulma (göz/el) yüksekliği (metre).
+  static const double defaultObserverHeightMeters = 1.5;
+
   /// İki WGS84 koordinatı arasındaki Haversine mesafesini metre cinsinden döndürür.
   static double calculateDistanceMeters(LatLng from, LatLng to) {
     final phi1 = _degToRad(from.latitude);
@@ -63,6 +66,55 @@ class ArMath {
     final halfFov = horizontalFovDegrees / 2.0;
     if (halfFov <= 0) return 0.0;
     return relativeAngleDegrees / halfFov;
+  }
+
+  /// Hedefin yerden yüksekliği ([targetHeightMeters]) ve yatay mesafesine ([distanceMeters])
+  /// göre gözlemciden ([observerHeightMeters]) hedefe dikey bakış açısını (`-90..+90` derece) döndürür.
+  /// Pozitif değerler hedefin ufuk çizgisinin üstünde olduğunu gösterir.
+  static double calculateElevationAngleDegrees({
+    required double targetHeightMeters,
+    required double distanceMeters,
+    double observerHeightMeters = defaultObserverHeightMeters,
+  }) {
+    final deltaH = targetHeightMeters - observerHeightMeters;
+    final safeDistance = math.max(distanceMeters, 0.5);
+    return _radToDeg(math.atan2(deltaH, safeDistance));
+  }
+
+  /// İvmeölçer `(ax, ay, az)` vektöründen arka kameranın dikey eğim açısını (`pitch`, derece) hesaplar.
+  /// - `0°`: Telefon dik, kamera tam ufka bakıyor
+  /// - `+90°`: Kamera tam gökyüzüne bakıyor
+  /// - `-90°`: Kamera tam zemine bakıyor
+  static double calculatePitchFromAccelerometer({
+    required double ax,
+    required double ay,
+    required double az,
+  }) {
+    final horizontalMagnitude = math.sqrt(ax * ax + ay * ay);
+    return _radToDeg(math.atan2(-az, horizontalMagnitude));
+  }
+
+  /// Dikey bağıl açıyı (`hedefAçısı - telefonPitch`) dikey kamera görüş alanına
+  /// ([verticalFovDegrees]) göre normalize ekran y konumuna çevirir:
+  /// `-1.0` üst kenar, `0.0` ekran ortası, `+1.0` alt kenar.
+  static double projectVerticalNormalized(
+    double relativePitchDegrees, {
+    double verticalFovDegrees = 74.0,
+  }) {
+    final halfFov = verticalFovDegrees / 2.0;
+    if (halfFov <= 0) return 0.0;
+    return -relativePitchDegrees / halfFov;
+  }
+
+  /// Dikey açı farkına göre kısa yönlendirme etiketi döndürür.
+  static String verticalInstructionLabel(double relativePitchDegrees) {
+    if (relativePitchDegrees > 14.0) {
+      return 'Yukarı bakın';
+    }
+    if (relativePitchDegrees < -14.0) {
+      return 'Aşağı bakın';
+    }
+    return 'Dikey hizalı';
   }
 
   /// Verilen noktadan belirli bir [bearingDegrees] ve [distanceMeters] uzaklıkta

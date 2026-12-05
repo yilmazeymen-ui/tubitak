@@ -181,7 +181,12 @@ public static class AdminEndpoints
                 Summary = request.Summary.Trim(),
                 History = request.History?.Trim() ?? string.Empty,
                 CulturalNote = request.CulturalNote?.Trim() ?? string.Empty,
-                Address = request.Address.Trim()
+                Address = request.Address.Trim(),
+                ArHeightMeters = request.ArHeightMeters.HasValue &&
+                                 !double.IsNaN(request.ArHeightMeters.Value) &&
+                                 !double.IsInfinity(request.ArHeightMeters.Value)
+                    ? Math.Clamp(request.ArHeightMeters.Value, 0.0, 500.0)
+                    : 2.0
             };
 
             if (request.Sources is { Count: > 0 })
@@ -320,6 +325,13 @@ public static class AdminEndpoints
             if (request.StopNumber.HasValue && request.StopNumber.Value >= 0)
             {
                 place.StopNumber = request.StopNumber.Value;
+            }
+
+            if (request.ArHeightMeters.HasValue &&
+                !double.IsNaN(request.ArHeightMeters.Value) &&
+                !double.IsInfinity(request.ArHeightMeters.Value))
+            {
+                place.ArHeightMeters = Math.Clamp(request.ArHeightMeters.Value, 0.0, 500.0);
             }
 
             SubmissionLimits.TryNormalizeSymbolType(request.SymbolType, out var normalizedSymbolType);

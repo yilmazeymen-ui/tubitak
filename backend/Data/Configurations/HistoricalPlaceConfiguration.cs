@@ -94,6 +94,11 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
             .HasDefaultValue(150)
             .IsRequired();
 
+        builder.Property(p => p.ArHeightMeters)
+            .HasColumnName("ar_height_meters")
+            .HasDefaultValue(2.0)
+            .IsRequired();
+
         builder.Property(p => p.ArShortGuide)
             .HasColumnName("ar_short_guide")
             .HasMaxLength(600);
@@ -188,6 +193,7 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
                 Address = "Cevat Paşa Mah., Kayserili Ahmet Paşa Cd. (Kordon Boyu), Merkez / Çanakkale",
                 ArEnabled = true,
                 ArTriggerRadiusMeters = 150,
+                ArHeightMeters = 8.0,
                 ArShortGuide = "Kamerayı Kordon'daki dev tahta ata çevirin: 2004 yapımı Troy filminden Çanakkale'ye armağan edilen bu simge, 5.000 yıllık Troya mirasını sahile taşır."
             },
             new HistoricalPlace
@@ -213,6 +219,7 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
                 Address = "Kemalpaşa Mah., Saat Kulesi Meydanı, Merkez / Çanakkale",
                 ArEnabled = true,
                 ArTriggerRadiusMeters = 150,
+                ArHeightMeters = 12.0,
                 ArShortGuide = "1897'den beri İskele Meydanı'na bakan beş katlı Saat Kulesi'ne odaklanın. Zaman Penceresi ile 19. yüzyıl sonu görünümünü canlı karşılaştırabilirsiniz."
             },
             new HistoricalPlace
@@ -238,6 +245,7 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
                 Address = "Kemalpaşa Mah., Çarşı Caddesi çevresi, Merkez / Çanakkale",
                 ArEnabled = true,
                 ArTriggerRadiusMeters = 120,
+                ArHeightMeters = 10.0,
                 ArShortGuide = "1854 tarihli Yalı Camii, Osmanlı kent planlamasında cami-çarşı-meydan ekseninin tam merkezinde yer alır."
             },
             new HistoricalPlace
@@ -263,6 +271,7 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
                 Address = "Kemalpaşa Mah., Çarşı Cd., Merkez / Çanakkale",
                 ArEnabled = true,
                 ArTriggerRadiusMeters = 120,
+                ArHeightMeters = 5.0,
                 ArShortGuide = "Çanakkale Türküsü'ne ilham veren 1890 yapımı Aynalı Çarşı girişindesiniz. Zaman Penceresi ile tarihî bedesten dokusunu inceleyin."
             },
             new HistoricalPlace
@@ -288,6 +297,7 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
                 Address = "Fevzipaşa Mah., Çanakkale Deniz Müzesi Komutanlığı, Merkez / Çanakkale",
                 ArEnabled = true,
                 ArTriggerRadiusMeters = 180,
+                ArHeightMeters = 9.0,
                 ArShortGuide = "1462'de Fatih Sultan Mehmet'in yaptırdığı Kale-i Sultaniye'nin surlarına bakıyorsunuz; 1915 Boğaz savunmasının kilit noktasıdır."
             }
         );

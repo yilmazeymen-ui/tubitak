@@ -284,6 +284,7 @@ class HistoricalPlace {
     this.isLocalCustom = false,
     this.arEnabled = true,
     this.arTriggerRadiusMeters = 150,
+    this.arHeightMeters = 2.0,
     this.arShortGuide,
   });
 
@@ -321,6 +322,7 @@ class HistoricalPlace {
       arEnabled: json['arEnabled'] as bool? ?? true,
       arTriggerRadiusMeters:
           (json['arTriggerRadiusMeters'] as num?)?.toInt() ?? 150,
+      arHeightMeters: (json['arHeightMeters'] as num?)?.toDouble() ?? 2.0,
       arShortGuide: json['arShortGuide'] as String?,
     );
   }
@@ -350,6 +352,9 @@ class HistoricalPlace {
 
   /// Kullanıcının "AR Kamerayı Aç" bildirimi alacağı yaklaşma mesafesi (metre).
   final int arTriggerRadiusMeters;
+
+  /// Konumun yerden hedef yüksekliği (metre). Dikey AR açısı hesabında kullanılır.
+  final double arHeightMeters;
 
   /// AR kamerası üzerinde gösterilecek kısa rehber metni (boşsa summary kullanılır).
   final String? arShortGuide;
@@ -390,6 +395,7 @@ class HistoricalPlace {
         'isLocalCustom': isLocalCustom,
         'arEnabled': arEnabled,
         'arTriggerRadiusMeters': arTriggerRadiusMeters,
+        'arHeightMeters': arHeightMeters,
         if (arShortGuide != null) 'arShortGuide': arShortGuide,
       };
 }

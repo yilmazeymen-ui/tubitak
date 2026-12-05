@@ -157,7 +157,8 @@ public record AdminSubmissionDto(
     string CulturalNote,
     string Address,
     IReadOnlyList<SubmissionPhotoDto> Photos,
-    IReadOnlyList<string> Sources
+    IReadOnlyList<string> Sources,
+    double ArHeightMeters = 2.0
 )
 {
     public static AdminSubmissionDto FromEntity(HistoricalPlace place) =>
@@ -197,6 +198,7 @@ public record AdminSubmissionDto(
             Sources: place.Sources
                 .OrderBy(s => s.SortOrder)
                 .Select(s => s.Name)
-                .ToList()
+                .ToList(),
+            ArHeightMeters: place.ArHeightMeters
         );
 }

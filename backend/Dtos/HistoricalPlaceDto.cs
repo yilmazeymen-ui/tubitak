@@ -32,6 +32,7 @@ public record HistoricalPlaceDto(
     string? ContributorName,
     bool ArEnabled = true,
     int ArTriggerRadiusMeters = 150,
+    double ArHeightMeters = 2.0,
     string? ArShortGuide = null
 )
 {
@@ -73,6 +74,7 @@ public record HistoricalPlaceDto(
                     : (place.SubmittedByUser?.DisplayName ?? place.SubmittedByDisplayName)),
             ArEnabled: place.ArEnabled,
             ArTriggerRadiusMeters: place.ArTriggerRadiusMeters,
+            ArHeightMeters: place.ArHeightMeters,
             ArShortGuide: place.ArShortGuide
         );
 }

@@ -61,4 +61,22 @@ class ArTarget {
 
   double relativeAngle(double headingDegrees) =>
       ArMath.normalizeRelativeAngle(bearingDegrees, headingDegrees);
+
+  /// Gözlemcinin (~1.5 m) hedef yüksekliğine bakış açısı (derece).
+  double elevationAngleDegrees({
+    double observerHeightMeters = ArMath.defaultObserverHeightMeters,
+  }) =>
+      ArMath.calculateElevationAngleDegrees(
+        targetHeightMeters: place.arHeightMeters,
+        distanceMeters: distanceMeters,
+        observerHeightMeters: observerHeightMeters,
+      );
+
+  /// Hedef dikey açısı ile telefonun mevcut eğimi arasındaki fark (`+` yukarı, `-` aşağı).
+  double relativePitch(
+    double phonePitchDegrees, {
+    double observerHeightMeters = ArMath.defaultObserverHeightMeters,
+  }) =>
+      elevationAngleDegrees(observerHeightMeters: observerHeightMeters) -
+      phonePitchDegrees;
 }

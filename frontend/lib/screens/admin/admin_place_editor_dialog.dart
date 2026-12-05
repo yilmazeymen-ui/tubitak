@@ -41,6 +41,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
   late final TextEditingController _yearLabelController;
   late final TextEditingController _latController;
   late final TextEditingController _lngController;
+  late final TextEditingController _arHeightController;
   late final TextEditingController _summaryController;
   late final TextEditingController _historyController;
   late final TextEditingController _culturalNoteController;
@@ -105,6 +106,9 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     _lngController = TextEditingController(
       text: _selectedLocation.longitude.toStringAsFixed(6),
     );
+    _arHeightController = TextEditingController(
+      text: (p?.arHeightMeters ?? 2.0).toStringAsFixed(1),
+    );
     _summaryController = TextEditingController(text: p?.summary ?? '');
     _historyController = TextEditingController(text: p?.history ?? '');
     _culturalNoteController = TextEditingController(text: p?.culturalNote ?? '');
@@ -132,6 +136,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     _yearLabelController.dispose();
     _latController.dispose();
     _lngController.dispose();
+    _arHeightController.dispose();
     _summaryController.dispose();
     _historyController.dispose();
     _culturalNoteController.dispose();
@@ -425,6 +430,15 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
         .toList();
 
     final stopNumber = int.tryParse(_stopNumberController.text.trim());
+    final arHeight = double.tryParse(
+      _arHeightController.text.trim().replaceAll(',', '.'),
+    );
+    if (arHeight == null || arHeight < 0 || arHeight > 500) {
+      setState(
+        () => _errorMessage = 'AR yüksekliği 0 ile 500 metre arasında olmalıdır.',
+      );
+      return;
+    }
 
     setState(() {
       _isSaving = true;
@@ -450,6 +464,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
         'status': _status,
         'stopNumber': ?stopNumber,
         'sources': sources,
+        'arHeightMeters': arHeight,
       };
 
       AdminPlaceItem savedPlace;
@@ -786,6 +801,29 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                                   double.tryParse((v ?? '').replaceAll(',', '.')) == null
                                       ? 'Geçersiz'
                                       : null,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: 145,
+                            child: TextFormField(
+                              controller: _arHeightController,
+                              keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              decoration: const InputDecoration(
+                                labelText: 'AR Yüksekliği (m)',
+                                hintText: 'Örn: 12.0',
+                              ),
+                              validator: (v) {
+                                final parsed = double.tryParse(
+                                  (v ?? '').trim().replaceAll(',', '.'),
+                                );
+                                if (parsed == null || parsed < 0 || parsed > 500) {
+                                  return '0–500 m';
+                                }
+                                return null;
+                              },
                             ),
                           ),
                         ],

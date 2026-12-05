@@ -172,6 +172,7 @@ class AdminPlaceItem {
     required this.address,
     required this.photos,
     required this.sources,
+    this.arHeightMeters = 2.0,
   });
 
   factory AdminPlaceItem.fromJson(Map<String, dynamic> json) {
@@ -216,6 +217,7 @@ class AdminPlaceItem {
           .map((e) => AdminPhotoItem.fromJson(e as Map<String, dynamic>))
           .toList(),
       sources: sourcesJson.map((e) => e.toString()).toList(),
+      arHeightMeters: (json['arHeightMeters'] as num?)?.toDouble() ?? 2.0,
     );
   }
 
@@ -249,6 +251,7 @@ class AdminPlaceItem {
   final String address;
   final List<AdminPhotoItem> photos;
   final List<String> sources;
+  final double arHeightMeters;
 }
 
 class AdminUserItem {

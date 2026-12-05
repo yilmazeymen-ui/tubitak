@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/models/historical_place.dart';
 import 'package:frontend/screens/ar/ar_camera_screen.dart';
 import 'package:frontend/screens/ar/ar_test_menu_screen.dart';
+import 'package:frontend/services/location_service.dart';
 import 'package:frontend/theme/app_theme.dart';
 import 'package:frontend/utils/ar_math.dart';
 import 'package:latlong2/latlong.dart';
@@ -78,6 +79,40 @@ void main() {
         ArMath.projectHorizontalNormalized(-15, horizontalFovDegrees: 60),
         closeTo(-0.5, 0.001),
       );
+    });
+
+    test('calculates elevation angle, accelerometer pitch, and vertical projection', () {
+      // 1.5 m göz hizasından 12 m yükseklikteki ve 10 m uzaktaki hedef: atan2(10.5, 10) ≈ 46.4°
+      final elev = ArMath.calculateElevationAngleDegrees(
+        targetHeightMeters: 12.0,
+        distanceMeters: 10.0,
+      );
+      expect(elev, closeTo(46.397, 0.05));
+
+      // Dik tutulan telefon (uygun ufuk bakışı): ax=0, ay=9.8, az=0 => 0°
+      expect(
+        ArMath.calculatePitchFromAccelerometer(ax: 0, ay: 9.8, az: 0),
+        closeTo(0.0, 0.01),
+      );
+      // Yukarı bakan kamera (az < 0) => pozitif pitch (+45°)
+      expect(
+        ArMath.calculatePitchFromAccelerometer(ax: 0, ay: 7.0, az: -7.0),
+        closeTo(45.0, 0.01),
+      );
+      // Yere bakan kamera (az > 0) => negatif pitch (-45°)
+      expect(
+        ArMath.calculatePitchFromAccelerometer(ax: 0, ay: 7.0, az: 7.0),
+        closeTo(-45.0, 0.01),
+      );
+
+      // Hedef üstte (+37°) ve vFOV=74° => üst kenar (-1.0)
+      expect(
+        ArMath.projectVerticalNormalized(37.0, verticalFovDegrees: 74.0),
+        closeTo(-1.0, 0.001),
+      );
+      expect(ArMath.verticalInstructionLabel(20.0), 'Yukarı bakın');
+      expect(ArMath.verticalInstructionLabel(-20.0), 'Aşağı bakın');
+      expect(ArMath.verticalInstructionLabel(5.0), 'Dikey hizalı');
     });
   });
 
@@ -162,6 +197,35 @@ void main() {
 
         expect(find.text('Zaman Penceresi Açık'), findsOneWidget);
         expect(find.text('Şeffaflık'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Odama AR Noktası Koy button creates a 5m room test point and shows proximity banner',
+      (tester) async {
+        final place = _samplePlace();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: ArTestMenuScreen(
+              places: [place],
+              locationService: LocationService(
+                positionProvider: () async => const LatLng(40.1500, 26.4000),
+              ),
+              enableHardwareCamera: false,
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const ValueKey('ar_place_in_room_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Deneme Noktası'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('ar_test_proximity_banner')),
+          findsOneWidget,
+        );
       },
     );
   });

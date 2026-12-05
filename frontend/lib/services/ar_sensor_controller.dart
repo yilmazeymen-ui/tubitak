@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import '../models/ar_target.dart';
 import '../models/historical_place.dart';
@@ -16,33 +17,42 @@ class ArSensorController extends ChangeNotifier {
     bool initialSimulationMode = false,
     LatLng? initialSimulatedLocation,
     double initialHeadingDegrees = 0.0,
+    double initialPitchDegrees = 0.0,
     String? initialTargetPlaceId,
   })  : _places = places.where((p) => p.arEnabled).toList(growable: false),
         _simulationMode = initialSimulationMode,
         _headingDegrees = initialHeadingDegrees,
+        _pitchDegrees = initialPitchDegrees,
         _userLocation = initialSimulatedLocation,
         _activeTargetId = initialTargetPlaceId {
     _recomputeTargets();
   }
 
+  static const double _pitchSmoothingAlpha = 0.18;
+
   List<HistoricalPlace> _places;
   bool _simulationMode;
   LatLng? _userLocation;
   double _headingDegrees;
+  double _pitchDegrees;
   bool _hasCompassData = false;
+  bool _hasPitchData = false;
   String? _activeTargetId;
   String? _statusMessage;
 
   List<ArTarget> _targets = const [];
 
   StreamSubscription<CompassEvent>? _compassSubscription;
+  StreamSubscription<AccelerometerEvent>? _accelerometerSubscription;
   StreamSubscription<Position>? _positionSubscription;
   bool _disposed = false;
 
   bool get simulationMode => _simulationMode;
   LatLng? get userLocation => _userLocation;
   double get headingDegrees => _headingDegrees;
+  double get pitchDegrees => _pitchDegrees;
   bool get hasCompassData => _hasCompassData || _simulationMode;
+  bool get hasPitchData => _hasPitchData || _simulationMode;
   String? get statusMessage => _statusMessage;
   List<ArTarget> get targets => _targets;
 
@@ -82,7 +92,40 @@ class ArSensorController extends ChangeNotifier {
     }
 
     _startCompassStream();
+    _startPitchStream();
     await _startLocationStream();
+  }
+
+  void _startPitchStream() {
+    _accelerometerSubscription?.cancel();
+    if (kIsWeb) return;
+
+    try {
+      _accelerometerSubscription = accelerometerEventStream(
+        samplingPeriod: SensorInterval.uiInterval,
+      ).listen(
+        (event) {
+          if (_simulationMode) return;
+          final rawPitch = ArMath.calculatePitchFromAccelerometer(
+            ax: event.x,
+            ay: event.y,
+            az: event.z,
+          ).clamp(-85.0, 85.0).toDouble();
+
+          if (!_hasPitchData) {
+            _pitchDegrees = rawPitch;
+            _hasPitchData = true;
+          } else {
+            _pitchDegrees = _pitchDegrees +
+                _pitchSmoothingAlpha * (rawPitch - _pitchDegrees);
+          }
+          _safeNotify();
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // İvmeölçer olmayan ortamlarda sessizce 0° (ufuk) kullanılır.
+    }
   }
 
   void _startCompassStream() {
@@ -180,6 +223,7 @@ class ArSensorController extends ChangeNotifier {
     _simulationMode = enabled;
     if (enabled) {
       _compassSubscription?.cancel();
+      _accelerometerSubscription?.cancel();
       _positionSubscription?.cancel();
       _statusMessage = 'Simülasyon modu etkin';
       if (_userLocation == null && _places.isNotEmpty) {
@@ -204,6 +248,7 @@ class ArSensorController extends ChangeNotifier {
   }) {
     _simulationMode = true;
     _compassSubscription?.cancel();
+    _accelerometerSubscription?.cancel();
     _positionSubscription?.cancel();
     _activeTargetId = place.id;
     _userLocation = ArMath.offsetPoint(
@@ -224,6 +269,11 @@ class ArSensorController extends ChangeNotifier {
 
   void setSimulatedHeading(double degrees) {
     _headingDegrees = ((degrees % 360.0) + 360.0) % 360.0;
+    _safeNotify();
+  }
+
+  void setSimulatedPitch(double degrees) {
+    _pitchDegrees = degrees.clamp(-75.0, 75.0).toDouble();
     _safeNotify();
   }
 
@@ -289,6 +339,7 @@ class ArSensorController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _compassSubscription?.cancel();
+    _accelerometerSubscription?.cancel();
     _positionSubscription?.cancel();
     super.dispose();
   }
