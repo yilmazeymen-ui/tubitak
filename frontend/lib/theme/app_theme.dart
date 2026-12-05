@@ -109,42 +109,45 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   static const AppPalette dark = AppPalette(
     isDark: true,
-    scaffoldBg: Color(0xFF0A1424),
-    pageBg: Color(0xFF0B1526),
-    cardSurface: Color(0xFF122036),
-    elevatedSurface: Color(0xFF1B2E4B),
-    heading: Color(0xFFF0F6FF),
-    ink: Color(0xFFE1ECF9),
-    mutedInk: Color(0xFF96B0CE),
-    border: Color(0xFF233A5A),
-    accentText: Color(0xFF56C7FF),
-    primary: Color(0xFF2B95FF),
-    skyAccent: Color(0xFF38C6FF),
-    chipSelectedBg: Color(0xFF2B95FF),
-    navBarBg: Color(0xFF07101E),
-    navBarBorder: Color(0xFF1B2E4B),
-    heroGradientStart: Color(0xFF0E2547),
-    heroGradientEnd: Color(0xFF14427D),
-    menuBgTop: Color(0xFF08111F),
-    menuBgMid: Color(0xFF0D1A2E),
-    menuBgBottom: Color(0xFF11233D),
-    mapPlaceholderBg: Color(0xFF101C2E),
-    shadowColor: Color(0xFF000000),
+    scaffoldBg: Color(0xFF03152E), // Derin Ege gece laciverti (#041E42 ailesi)
+    pageBg: Color(0xFF041A38),
+    cardSurface: Color(0xFF06254E), // Marka laciverti kart yüzeyi (#042B59 uyumlu)
+    elevatedSurface: Color(0xFF0B356B), // Yükseltilmiş kraliyet laciverti
+    heading: AppColors.white, // Logodaki net beyaz başlık
+    ink: AppColors.softSky, // #EAF4FF ferah açık mavi-beyaz gövde metni
+    mutedInk: Color(0xFF9AC5F4), // Marka mavisi tonlu ikincil metin
+    border: Color(0xFF154784), // Belirgin okyanus mavisi çerçeve
+    accentText: AppColors.skyBlue, // #13B9FD marka gök mavisi vurgu
+    primary: AppColors.primaryBlue, // #027DFD birebir ana marka mavisi
+    skyAccent: AppColors.skyBlue, // #13B9FD birebir gök mavisi
+    chipSelectedBg: AppColors.primaryBlue,
+    navBarBg: AppColors.deepSea, // #041E42 üst/alt marka laciverti
+    navBarBorder: Color(0xFF113E75),
+    heroGradientStart: AppColors.navy, // #042B59 imza hero başlangıcı
+    heroGradientEnd: AppColors.deepBlue, // #0553B1 imza hero bitişi
+    menuBgTop: Color(0xFF03152E),
+    menuBgMid: AppColors.deepSea, // #041E42
+    menuBgBottom: Color(0xFF062958), // Alt kısımda yumuşak marka laciverti parıltısı
+    mapPlaceholderBg: Color(0xFF041A36),
+    shadowColor: Color(0xFF020B1A),
     errorColor: Color(0xFFFF6B63),
-    successColor: Color(0xFF4ADE80),
+    successColor: Color(0xFF34D399),
   );
 
   /// Kategori rengi karanlık yüzeylerde okunaksız derecede koyuysa parlaklaştırır.
   Color readableAccent(Color color) {
     if (!isDark) return color;
+    if (color == AppColors.navy || color == AppColors.deepBlue) {
+      return AppColors.skyBlue;
+    }
     final lum = color.computeLuminance();
     if (lum < 0.08) {
-      return Color.lerp(color, Colors.white, 0.56) ?? color;
+      return Color.lerp(color, AppColors.softSky, 0.62) ?? color;
     }
     if (lum < 0.18) {
-      return Color.lerp(color, Colors.white, 0.36) ?? color;
+      return Color.lerp(color, AppColors.softSky, 0.42) ?? color;
     }
-    return Color.lerp(color, Colors.white, 0.16) ?? color;
+    return Color.lerp(color, AppColors.white, 0.18) ?? color;
   }
 
   static AppPalette of(BuildContext context) {

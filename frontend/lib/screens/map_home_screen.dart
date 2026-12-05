@@ -1403,7 +1403,7 @@ class _MapThemeIconButtonState extends State<_MapThemeIconButton> {
                   color: _isHovered
                       ? Colors.white
                       : (widget.isDark
-                          ? const Color(0xFFFFCA28)
+                          ? AppColors.skyBlue
                           : palette.heading),
                 ),
               ),

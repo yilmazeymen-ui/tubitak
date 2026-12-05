@@ -84,9 +84,13 @@ class MobileDiscoverTab extends StatelessWidget {
                         height: 40,
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: palette.cardSurface,
+                          color: AppColors.white,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: palette.border),
+                          border: Border.all(
+                            color: palette.isDark
+                                ? AppColors.skyBlue.withValues(alpha: 0.50)
+                                : palette.border,
+                          ),
                         ),
                         alignment: Alignment.center,
                         child: Image.asset(
@@ -147,7 +151,7 @@ class MobileDiscoverTab extends StatelessWidget {
                                   : Icons.dark_mode_rounded,
                               size: 18,
                               color: palette.isDark
-                                  ? const Color(0xFFFFCA28)
+                                  ? AppColors.skyBlue
                                   : palette.heading,
                             ),
                           ),
@@ -210,13 +214,16 @@ class MobileDiscoverTab extends StatelessWidget {
                       ),
                       borderRadius: BorderRadius.circular(22),
                       border: palette.isDark
-                          ? Border.all(color: palette.border)
+                          ? Border.all(
+                              color: AppColors.skyBlue.withValues(alpha: 0.34),
+                            )
                           : null,
                       boxShadow: [
                         BoxShadow(
-                          color: palette.shadowColor.withValues(
-                            alpha: palette.isDark ? 0.38 : 0.22,
-                          ),
+                          color: (palette.isDark
+                                  ? AppColors.primaryBlue
+                                  : palette.shadowColor)
+                              .withValues(alpha: palette.isDark ? 0.24 : 0.22),
                           blurRadius: 18,
                           offset: const Offset(0, 8),
                         ),
@@ -605,7 +612,11 @@ class _CompactStatChip extends StatelessWidget {
               borderRadius: BorderRadius.circular(9),
             ),
             alignment: Alignment.center,
-            child: Icon(icon, size: 16, color: palette.primary),
+            child: Icon(
+              icon,
+              size: 16,
+              color: palette.isDark ? AppColors.skyBlue : palette.primary,
+            ),
           ),
           const SizedBox(width: 8),
           Expanded(

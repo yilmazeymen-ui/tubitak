@@ -373,7 +373,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                   gradient: RadialGradient(
                     colors: [
                       AppColors.skyBlue.withValues(
-                        alpha: palette.isDark ? 0.14 : 0.22,
+                        alpha: palette.isDark ? 0.24 : 0.22,
                       ),
                       AppColors.skyBlue.withValues(alpha: 0.0),
                     ],
@@ -394,7 +394,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                   gradient: RadialGradient(
                     colors: [
                       AppColors.primaryBlue.withValues(
-                        alpha: palette.isDark ? 0.14 : 0.16,
+                        alpha: palette.isDark ? 0.24 : 0.16,
                       ),
                       AppColors.primaryBlue.withValues(alpha: 0.0),
                     ],
@@ -763,9 +763,7 @@ class _TopNavbar extends StatelessWidget {
                             ? Icons.light_mode_rounded
                             : Icons.dark_mode_rounded,
                         size: isWide ? 16 : 15,
-                        color: palette.isDark
-                            ? const Color(0xFFFFCA28)
-                            : AppColors.skyBlue,
+                        color: AppColors.skyBlue,
                       ),
                       if (showExpandedAuth) ...[
                         const SizedBox(width: 5),
@@ -942,12 +940,24 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
               Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: palette.cardSurface,
+                  color: palette.isDark ? null : palette.cardSurface,
+                  gradient: palette.isDark
+                      ? const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color(0xFF072B5B),
+                            Color(0xFF041E42),
+                          ],
+                        )
+                      : null,
                   borderRadius: BorderRadius.circular(28),
                   border: Border.all(
                     color: Color.lerp(
-                          palette.border,
-                          palette.primary.withValues(alpha: 0.72),
+                          palette.isDark
+                              ? AppColors.skyBlue.withValues(alpha: 0.28)
+                              : palette.border,
+                          AppColors.skyBlue.withValues(alpha: 0.85),
                           t,
                         ) ??
                         palette.border,
@@ -956,10 +966,10 @@ class _FlutterStyleHeroState extends State<_FlutterStyleHero>
                   boxShadow: [
                     BoxShadow(
                       color: Color.lerp(
-                            palette.shadowColor.withValues(
-                              alpha: palette.isDark ? 0.36 : 0.08,
-                            ),
-                            palette.primary.withValues(alpha: 0.24),
+                            palette.isDark
+                                ? AppColors.primaryBlue.withValues(alpha: 0.14)
+                                : palette.shadowColor.withValues(alpha: 0.08),
+                            AppColors.primaryBlue.withValues(alpha: 0.28),
                             t,
                           ) ??
                           palette.shadowColor.withValues(alpha: 0.08),

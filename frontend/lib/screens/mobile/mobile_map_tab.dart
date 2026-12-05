@@ -931,7 +931,7 @@ class MobileMapTabState extends State<MobileMapTab>
                             : 'Karanlık Moda Geç',
                         active: false,
                         iconColorOverride:
-                            isDark ? const Color(0xFFFFCA28) : null,
+                            isDark ? AppColors.skyBlue : null,
                         onTap: themeController.toggleTheme,
                       ),
                       const SizedBox(height: 10),

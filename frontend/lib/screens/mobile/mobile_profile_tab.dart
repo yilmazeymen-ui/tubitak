@@ -141,9 +141,13 @@ class MobileProfileTab extends StatelessWidget {
                         height: 42,
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: palette.pageBg,
+                          color: AppColors.white,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: palette.border),
+                          border: Border.all(
+                            color: palette.isDark
+                                ? AppColors.skyBlue.withValues(alpha: 0.50)
+                                : palette.border,
+                          ),
                         ),
                         alignment: Alignment.center,
                         child: Image.asset(
@@ -260,7 +264,7 @@ class _ThemeModeCard extends StatelessWidget {
                         ? Icons.dark_mode_rounded
                         : Icons.light_mode_rounded,
                     size: 20,
-                    color: isDark ? const Color(0xFFFFCA28) : palette.primary,
+                    color: isDark ? AppColors.skyBlue : palette.primary,
                   ),
                 ),
                 const SizedBox(width: 12),
