@@ -22,6 +22,9 @@ public class HistoricalPlace
     public int ArTriggerRadiusMeters { get; set; } = 150;
     public double ArHeightMeters { get; set; } = 2.0;
     public string? ArShortGuide { get; set; }
+    public int? ArAudioTrackId { get; set; }
+    public ArAudioTrack? ArAudioTrack { get; set; }
+    public bool ArAudioAutoPlay { get; set; } = true;
 
     public int CityId { get; set; }
     public City City { get; set; } = null!;
@@ -42,4 +45,5 @@ public class HistoricalPlace
 
     public ICollection<PlacePhoto> Photos { get; set; } = [];
     public ICollection<PlaceSource> Sources { get; set; } = [];
+    public ICollection<ArFocusCue> ArFocusCues { get; set; } = [];
 }

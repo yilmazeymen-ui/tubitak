@@ -103,6 +103,14 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
             .HasColumnName("ar_short_guide")
             .HasMaxLength(600);
 
+        builder.Property(p => p.ArAudioTrackId)
+            .HasColumnName("ar_audio_track_id");
+
+        builder.Property(p => p.ArAudioAutoPlay)
+            .HasColumnName("ar_audio_auto_play")
+            .HasDefaultValue(true)
+            .IsRequired();
+
         builder.Property(p => p.CityId)
             .HasColumnName("city_id")
             .IsRequired();
@@ -162,6 +170,11 @@ public class HistoricalPlaceConfiguration : IEntityTypeConfiguration<HistoricalP
         builder.HasOne(p => p.ReviewedByUser)
             .WithMany(u => u.ReviewedPlaces)
             .HasForeignKey(p => p.ReviewedByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(p => p.ArAudioTrack)
+            .WithMany(t => t.Places)
+            .HasForeignKey(p => p.ArAudioTrackId)
             .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(p => new { p.CityId, p.Status });

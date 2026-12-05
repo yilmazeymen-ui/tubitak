@@ -5,8 +5,10 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../models/ar_audio_guide.dart';
 import '../../models/ar_target.dart';
 import '../../models/historical_place.dart';
+import '../../services/ar_audio_guide_controller.dart';
 import '../../services/ar_sensor_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/ar_math.dart';
@@ -26,6 +28,7 @@ class ArCameraScreen extends StatefulWidget {
     this.simulationMode = false,
     this.initialSimulatedDistanceMeters = 45.0,
     this.enableHardwareCamera = true,
+    this.audioPlaybackAdapter,
   });
 
   final List<HistoricalPlace> places;
@@ -36,12 +39,16 @@ class ArCameraScreen extends StatefulWidget {
   /// Widget testlerinde donanım kamerasını başlatmamak için `false` verilebilir.
   final bool enableHardwareCamera;
 
+  /// Widget testlerinde ses oynatıcıyı enjekte etmek için opsiyonel adaptör.
+  final ArAudioPlaybackAdapter? audioPlaybackAdapter;
+
   @override
   State<ArCameraScreen> createState() => _ArCameraScreenState();
 }
 
 class _ArCameraScreenState extends State<ArCameraScreen> {
   late final ArSensorController _sensorController;
+  late final ArAudioGuideController _audioGuideController;
 
   CameraController? _cameraController;
   bool _cameraReady = false;
@@ -58,11 +65,15 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
   void initState() {
     super.initState();
     _showSimulationPanel = false;
+    _audioGuideController = ArAudioGuideController(
+      adapter: widget.audioPlaybackAdapter,
+    );
     _sensorController = ArSensorController(
       places: widget.places,
       initialSimulationMode: widget.simulationMode,
       initialTargetPlaceId: widget.initialPlace?.id,
     );
+    _sensorController.addListener(_onSensorUpdated);
 
     if (widget.simulationMode && widget.places.isNotEmpty) {
       final target = widget.initialPlace ?? widget.places.first;
@@ -74,11 +85,17 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
       unawaited(_sensorController.startSensors());
     }
 
+    _onSensorUpdated();
+
     if (widget.enableHardwareCamera) {
       unawaited(_initCamera());
     } else {
       _cameraStatusNote = 'Simülasyon kamera arka planı aktif';
     }
+  }
+
+  void _onSensorUpdated() {
+    _audioGuideController.onProximityUpdated(_sensorController.activeTarget);
   }
 
   Future<void> _initCamera() async {
@@ -140,6 +157,8 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
 
   @override
   void dispose() {
+    _sensorController.removeListener(_onSensorUpdated);
+    _audioGuideController.dispose();
     _cameraController?.dispose();
     _sensorController.dispose();
     super.dispose();
@@ -310,14 +329,26 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF071326),
       body: ListenableBuilder(
-        listenable: _sensorController,
+        listenable: Listenable.merge([_sensorController, _audioGuideController]),
         builder: (context, _) {
-          final target = _sensorController.activeTarget;
+          final baseTarget = _sensorController.activeTarget;
+          final activeCue = _audioGuideController.activeFocusCue;
+          final userLoc = _sensorController.userLocation;
+          final ArTarget? target =
+              (baseTarget != null && activeCue != null && userLoc != null)
+                  ? (ArTarget.fromFocusCue(
+                        cue: activeCue,
+                        hostPlace: baseTarget.place,
+                        userLocation: userLoc,
+                        allPlaces: widget.places,
+                      ) ??
+                      baseTarget)
+                  : baseTarget;
           final heading = _sensorController.headingDegrees;
           final pitch = _sensorController.pitchDegrees;
           final fastHeading = _sensorController.fastHeadingDegrees;
           final fastPitch = _sensorController.fastPitchDegrees;
-          final archivePhoto = target?.place.historicalOverlayPhoto;
+          final archivePhoto = baseTarget?.place.historicalOverlayPhoto;
 
           return Stack(
             fit: StackFit.expand,
@@ -381,11 +412,11 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: _CompassHeaderPill(
-                            targetName: target?.place.name ?? 'Durak yok',
+                            targetName: baseTarget?.place.name ?? 'Durak yok',
                             onTapTarget: _sensorController.targets.length > 1
                                 ? () => _openTargetPicker(
                                       _sensorController.targets,
-                                      target,
+                                      baseTarget,
                                     )
                                 : null,
                           ),
@@ -409,7 +440,27 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                 ),
               ),
 
-              // 5. Alt Bölüm: Yön Pusulası (+ opsiyonel Zaman Penceresi)
+              // 4b. Ses Rehberi Aktif Odak Banner'ı
+              if (activeCue != null)
+                Positioned(
+                  top: 0,
+                  left: 14,
+                  right: 14,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 62),
+                      child: _ArFocusCueBanner(
+                        key: const ValueKey('ar_focus_cue_banner'),
+                        cue: activeCue,
+                        onReturnToHost: () =>
+                            _audioGuideController.setFocusSyncEnabled(false),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // 5. Alt Bölüm: Yön Pusulası + Ses Rehberi Oynatıcısı (+ opsiyonel Zaman Penceresi)
               Positioned(
                 left: 14,
                 right: 14,
@@ -425,7 +476,8 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                           _SimulationControlsCard(
                             headingDegrees: heading,
                             pitchDegrees: pitch,
-                            distanceMeters: target.distanceMeters,
+                            distanceMeters:
+                                baseTarget?.distanceMeters ?? target.distanceMeters,
                             targetBearingDegrees: target.bearingDegrees,
                             onHeadingChanged:
                                 _sensorController.setSimulatedHeading,
@@ -439,6 +491,13 @@ class _ArCameraScreenState extends State<ArCameraScreen> {
                                 target.elevationAngleDegrees(),
                               );
                             },
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        if (_audioGuideController.hasAudioGuide) ...[
+                          _ArAudioGuideBar(
+                            key: const ValueKey('ar_audio_guide_bar'),
+                            controller: _audioGuideController,
                           ),
                           const SizedBox(height: 10),
                         ],
@@ -556,7 +615,7 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          target.place.name,
+                          target.displayName,
                           style: const TextStyle(
                             color: AppColors.white,
                             fontSize: 12.5,
@@ -617,7 +676,7 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      '${ArMath.verticalInstructionLabel(relativePitch)} • ${target.place.name}',
+                      '${ArMath.verticalInstructionLabel(relativePitch)} • ${target.displayName}',
                       style: const TextStyle(
                         color: AppColors.white,
                         fontSize: 12,
@@ -649,7 +708,9 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
 
         final anchorX = cardLeft + cardWidth / 2.0;
         final anchorY = cardTop + estimatedCardHeight;
-        final dotColor = target.place.category.color;
+        final dotColor = target.isFocusCueOverride
+            ? target.focusCue!.accentColor
+            : target.place.category.color;
 
         return Stack(
           children: [
@@ -721,8 +782,31 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (target.isFocusCueOverride) ...[
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.center_focus_strong_rounded,
+                              size: 13,
+                              color: dotColor,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'SESLİ REHBER ODAĞI',
+                              style: TextStyle(
+                                color: dotColor,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                      ],
                       Text(
-                        target.place.name,
+                        target.displayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -733,7 +817,7 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        target.place.effectiveArGuide,
+                        target.displayGuide,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1238,6 +1322,317 @@ class _DetailSection extends StatelessWidget {
               fontSize: 14,
               height: 1.5,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArFocusCueBanner extends StatelessWidget {
+  const _ArFocusCueBanner({
+    super.key,
+    required this.cue,
+    required this.onReturnToHost,
+  });
+
+  final ArFocusCue cue;
+  final VoidCallback onReturnToHost;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = cue.accentColor;
+    final instruction = cue.instructionText?.trim() ?? '';
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 260),
+      child: Container(
+        key: ValueKey('cue_${cue.id}_${cue.startSeconds}_${cue.title}'),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.navy.withValues(alpha: 0.88),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accent.withValues(alpha: 0.85), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: accent.withValues(alpha: 0.28),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.2),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.center_focus_strong_rounded,
+                color: accent,
+                size: 19,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Odak: ${cue.title}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (instruction.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      instruction,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.white.withValues(alpha: 0.86),
+                        fontSize: 11.5,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Ana mekana dön',
+              onPressed: onReturnToHost,
+              icon: const Icon(
+                Icons.close_rounded,
+                color: AppColors.softSky,
+                size: 18,
+              ),
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ArAudioGuideBar extends StatelessWidget {
+  const _ArAudioGuideBar({
+    super.key,
+    required this.controller,
+  });
+
+  final ArAudioGuideController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final track = controller.track;
+    if (track == null) return const SizedBox.shrink();
+
+    final duration = controller.durationSeconds;
+    final position = controller.positionSeconds;
+    final cues = controller.cues;
+    final activeCue = controller.activeFocusCue;
+    final progress = duration > 0 ? (position / duration).clamp(0.0, 1.0) : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+      decoration: BoxDecoration(
+        color: AppColors.navy.withValues(alpha: 0.86),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppColors.softSky.withValues(alpha: 0.35),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              InkWell(
+                onTap: controller.isLoading ? null : controller.togglePlayPause,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [AppColors.skyBlue, AppColors.primaryBlue],
+                    ),
+                  ),
+                  child: controller.isLoading
+                      ? const Padding(
+                          padding: EdgeInsets.all(9),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Icon(
+                          controller.isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      controller.errorMessage ??
+                          '${formatAudioSeconds(position)} / ${duration > 0 ? formatAudioSeconds(duration) : '--:--'}'
+                              '${cues.isNotEmpty ? ' • ${cues.length} odak noktası' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: controller.errorMessage != null
+                            ? const Color(0xFFFCA5A5)
+                            : AppColors.softSky,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (cues.isNotEmpty)
+                IconButton(
+                  tooltip: controller.focusSyncEnabled
+                      ? 'Otomatik odak takibi açık'
+                      : 'Otomatik odak takibini aç',
+                  onPressed: () => controller
+                      .setFocusSyncEnabled(!controller.focusSyncEnabled),
+                  icon: Icon(
+                    controller.focusSyncEnabled
+                        ? Icons.center_focus_strong_rounded
+                        : Icons.center_focus_weak_rounded,
+                    color: controller.focusSyncEnabled
+                        ? const Color(0xFFFBBF24)
+                        : Colors.white54,
+                    size: 19,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+              IconButton(
+                tooltip: controller.isMuted ? 'Sesi Aç' : 'Sessize Al',
+                onPressed: controller.toggleMute,
+                icon: Icon(
+                  controller.isMuted
+                      ? Icons.volume_off_rounded
+                      : Icons.volume_up_rounded,
+                  color: AppColors.softSky,
+                  size: 19,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final barWidth = constraints.maxWidth;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) {
+                  if (duration <= 0 || barWidth <= 0) return;
+                  final ratio =
+                      (details.localPosition.dx / barWidth).clamp(0.0, 1.0);
+                  controller.seekTo(ratio * duration);
+                },
+                child: SizedBox(
+                  height: 20,
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      Container(
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      FractionallySizedBox(
+                        widthFactor: progress,
+                        child: Container(
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: AppColors.skyBlue,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                      ),
+                      if (duration > 0)
+                        for (final cue in cues)
+                          Positioned(
+                            left: ((cue.startSeconds / duration)
+                                        .clamp(0.0, 1.0) *
+                                    (barWidth - 10))
+                                .toDouble(),
+                            child: GestureDetector(
+                              onTap: () => controller.jumpToCue(cue),
+                              child: Tooltip(
+                                message:
+                                    '${formatAudioSeconds(cue.startSeconds)} • ${cue.title}',
+                                child: Container(
+                                  width: activeCue?.id == cue.id &&
+                                          activeCue?.startSeconds ==
+                                              cue.startSeconds
+                                      ? 12
+                                      : 9,
+                                  height: activeCue?.id == cue.id &&
+                                          activeCue?.startSeconds ==
+                                              cue.startSeconds
+                                      ? 12
+                                      : 9,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: cue.accentColor,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
         ],
       ),

@@ -19,6 +19,137 @@ namespace backend.Migrations
                 .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("backend.Models.ArAudioTrack", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AudioUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("audio_url");
+
+                    b.Property<string>("ContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<double?>("DurationSeconds")
+                        .HasColumnType("double")
+                        .HasColumnName("duration_seconds");
+
+                    b.Property<long?>("FileSizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size_bytes");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.ToTable("ar_audio_tracks", (string)null);
+                });
+
+            modelBuilder.Entity("backend.Models.ArFocusCue", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccentColorHex")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("accent_color_hex");
+
+                    b.Property<double?>("EndSeconds")
+                        .HasColumnType("double")
+                        .HasColumnName("end_seconds");
+
+                    b.Property<double>("HeightMeters")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("double")
+                        .HasDefaultValue(2.0)
+                        .HasColumnName("height_meters");
+
+                    b.Property<string>("InstructionText")
+                        .HasMaxLength(400)
+                        .HasColumnType("varchar(400)")
+                        .HasColumnName("instruction_text");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double")
+                        .HasColumnName("latitude");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double")
+                        .HasColumnName("longitude");
+
+                    b.Property<string>("PlaceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("place_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int")
+                        .HasColumnName("sort_order");
+
+                    b.Property<double>("StartSeconds")
+                        .HasColumnType("double")
+                        .HasColumnName("start_seconds");
+
+                    b.Property<string>("TargetPlaceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("target_place_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("customPoint")
+                        .HasColumnName("target_type");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TargetPlaceId");
+
+                    b.HasIndex("PlaceId", "SortOrder");
+
+                    b.HasIndex("PlaceId", "StartSeconds");
+
+                    b.ToTable("ar_focus_cues", (string)null);
+                });
+
             modelBuilder.Entity("backend.Models.AuditLog", b =>
                 {
                     b.Property<long>("Id")
@@ -880,6 +1011,16 @@ namespace backend.Migrations
                         .HasColumnType("varchar(500)")
                         .HasColumnName("address");
 
+                    b.Property<bool>("ArAudioAutoPlay")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("ar_audio_auto_play");
+
+                    b.Property<int?>("ArAudioTrackId")
+                        .HasColumnType("int")
+                        .HasColumnName("ar_audio_track_id");
+
                     b.Property<bool>("ArEnabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint(1)")
@@ -1028,6 +1169,8 @@ namespace backend.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ArAudioTrackId");
+
                     b.HasIndex("ReviewedByUserId");
 
                     b.HasIndex("SubmittedByUserId");
@@ -1043,6 +1186,7 @@ namespace backend.Migrations
                         {
                             Id = "truva_ati",
                             Address = "Cevat Paşa Mah., Kayserili Ahmet Paşa Cd. (Kordon Boyu), Merkez / Çanakkale",
+                            ArAudioAutoPlay = true,
                             ArEnabled = true,
                             ArHeightMeters = 8.0,
                             ArShortGuide = "Kamerayı Kordon'daki dev tahta ata çevirin: 2004 yapımı Troy filminden Çanakkale'ye armağan edilen bu simge, 5.000 yıllık Troya mirasını sahile taşır.",
@@ -1069,6 +1213,7 @@ namespace backend.Migrations
                         {
                             Id = "saat_kulesi",
                             Address = "Kemalpaşa Mah., Saat Kulesi Meydanı, Merkez / Çanakkale",
+                            ArAudioAutoPlay = true,
                             ArEnabled = true,
                             ArHeightMeters = 12.0,
                             ArShortGuide = "1897'den beri İskele Meydanı'na bakan beş katlı Saat Kulesi'ne odaklanın. Zaman Penceresi ile 19. yüzyıl sonu görünümünü canlı karşılaştırabilirsiniz.",
@@ -1095,6 +1240,7 @@ namespace backend.Migrations
                         {
                             Id = "yali_camii",
                             Address = "Kemalpaşa Mah., Çarşı Caddesi çevresi, Merkez / Çanakkale",
+                            ArAudioAutoPlay = true,
                             ArEnabled = true,
                             ArHeightMeters = 10.0,
                             ArShortGuide = "1854 tarihli Yalı Camii, Osmanlı kent planlamasında cami-çarşı-meydan ekseninin tam merkezinde yer alır.",
@@ -1121,6 +1267,7 @@ namespace backend.Migrations
                         {
                             Id = "aynali_carsi",
                             Address = "Kemalpaşa Mah., Çarşı Cd., Merkez / Çanakkale",
+                            ArAudioAutoPlay = true,
                             ArEnabled = true,
                             ArHeightMeters = 5.0,
                             ArShortGuide = "Çanakkale Türküsü'ne ilham veren 1890 yapımı Aynalı Çarşı girişindesiniz. Zaman Penceresi ile tarihî bedesten dokusunu inceleyin.",
@@ -1147,6 +1294,7 @@ namespace backend.Migrations
                         {
                             Id = "cimenlik_kalesi",
                             Address = "Fevzipaşa Mah., Çanakkale Deniz Müzesi Komutanlığı, Merkez / Çanakkale",
+                            ArAudioAutoPlay = true,
                             ArEnabled = true,
                             ArHeightMeters = 9.0,
                             ArShortGuide = "1462'de Fatih Sultan Mehmet'in yaptırdığı Kale-i Sultaniye'nin surlarına bakıyorsunuz; 1915 Boğaz savunmasının kilit noktasıdır.",
@@ -1452,6 +1600,24 @@ namespace backend.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("backend.Models.ArFocusCue", b =>
+                {
+                    b.HasOne("backend.Models.HistoricalPlace", "Place")
+                        .WithMany("ArFocusCues")
+                        .HasForeignKey("PlaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("backend.Models.HistoricalPlace", "TargetPlace")
+                        .WithMany()
+                        .HasForeignKey("TargetPlaceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Place");
+
+                    b.Navigation("TargetPlace");
+                });
+
             modelBuilder.Entity("backend.Models.AuditLog", b =>
                 {
                     b.HasOne("backend.Models.User", "ActorUser")
@@ -1464,6 +1630,11 @@ namespace backend.Migrations
 
             modelBuilder.Entity("backend.Models.HistoricalPlace", b =>
                 {
+                    b.HasOne("backend.Models.ArAudioTrack", "ArAudioTrack")
+                        .WithMany("Places")
+                        .HasForeignKey("ArAudioTrackId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("backend.Models.City", "City")
                         .WithMany("Places")
                         .HasForeignKey("CityId")
@@ -1479,6 +1650,8 @@ namespace backend.Migrations
                         .WithMany("SubmittedPlaces")
                         .HasForeignKey("SubmittedByUserId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ArAudioTrack");
 
                     b.Navigation("City");
 
@@ -1509,6 +1682,11 @@ namespace backend.Migrations
                     b.Navigation("Place");
                 });
 
+            modelBuilder.Entity("backend.Models.ArAudioTrack", b =>
+                {
+                    b.Navigation("Places");
+                });
+
             modelBuilder.Entity("backend.Models.City", b =>
                 {
                     b.Navigation("Places");
@@ -1516,6 +1694,8 @@ namespace backend.Migrations
 
             modelBuilder.Entity("backend.Models.HistoricalPlace", b =>
                 {
+                    b.Navigation("ArFocusCues");
+
                     b.Navigation("Photos");
 
                     b.Navigation("Sources");

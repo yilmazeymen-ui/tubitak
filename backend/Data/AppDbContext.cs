@@ -10,6 +10,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<HistoricalPlace> HistoricalPlaces => Set<HistoricalPlace>();
     public DbSet<PlacePhoto> PlacePhotos => Set<PlacePhoto>();
     public DbSet<PlaceSource> PlaceSources => Set<PlaceSource>();
+    public DbSet<ArAudioTrack> ArAudioTracks => Set<ArAudioTrack>();
+    public DbSet<ArFocusCue> ArFocusCues => Set<ArFocusCue>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<EmailVerificationCode> EmailVerificationCodes => Set<EmailVerificationCode>();
 

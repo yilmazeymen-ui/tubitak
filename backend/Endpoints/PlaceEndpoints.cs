@@ -22,10 +22,14 @@ public static class PlaceEndpoints
         {
             var query = dbContext.HistoricalPlaces
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(p => p.City)
                 .Include(p => p.SubmittedByUser)
                 .Include(p => p.Photos)
                 .Include(p => p.Sources)
+                .Include(p => p.ArAudioTrack)
+                .Include(p => p.ArFocusCues)
+                    .ThenInclude(c => c.TargetPlace)
                 .Where(p => p.Status == ModerationStatus.Approved);
 
             if (cityId.HasValue)
@@ -81,10 +85,14 @@ public static class PlaceEndpoints
 
             var places = await dbContext.HistoricalPlaces
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(p => p.City)
                 .Include(p => p.SubmittedByUser)
                 .Include(p => p.Photos)
                 .Include(p => p.Sources)
+                .Include(p => p.ArAudioTrack)
+                .Include(p => p.ArFocusCues)
+                    .ThenInclude(c => c.TargetPlace)
                 .Where(p => p.Status == ModerationStatus.Approved && p.ArEnabled)
                 .ToListAsync(cancellationToken);
 
@@ -118,10 +126,14 @@ public static class PlaceEndpoints
         {
             var place = await dbContext.HistoricalPlaces
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(p => p.City)
                 .Include(p => p.SubmittedByUser)
                 .Include(p => p.Photos)
                 .Include(p => p.Sources)
+                .Include(p => p.ArAudioTrack)
+                .Include(p => p.ArFocusCues)
+                    .ThenInclude(c => c.TargetPlace)
                 .FirstOrDefaultAsync(
                     p => p.Id == id && p.Status == ModerationStatus.Approved,
                     cancellationToken);

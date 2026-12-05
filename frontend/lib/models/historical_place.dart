@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../config/api_config.dart';
 import '../theme/app_theme.dart';
+import 'ar_audio_guide.dart';
 
 enum PlaceCategory {
   mosque('Camiler', AppColors.oceanTeal),
@@ -286,6 +287,9 @@ class HistoricalPlace {
     this.arTriggerRadiusMeters = 150,
     this.arHeightMeters = 2.0,
     this.arShortGuide,
+    this.arAudioTrack,
+    this.arAudioAutoPlay = true,
+    this.arFocusCues = const [],
   });
 
   factory HistoricalPlace.fromJson(
@@ -294,6 +298,8 @@ class HistoricalPlace {
   }) {
     final photosJson = json['photos'] as List<dynamic>? ?? const [];
     final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
+    final arTrackJson = json['arAudioTrack'] as Map<String, dynamic>?;
+    final arCuesJson = json['arFocusCues'] as List<dynamic>? ?? const [];
 
     return HistoricalPlace(
       id: json['id'] as String,
@@ -324,6 +330,12 @@ class HistoricalPlace {
           (json['arTriggerRadiusMeters'] as num?)?.toInt() ?? 150,
       arHeightMeters: (json['arHeightMeters'] as num?)?.toDouble() ?? 2.0,
       arShortGuide: json['arShortGuide'] as String?,
+      arAudioTrack:
+          arTrackJson == null ? null : ArAudioTrack.fromJson(arTrackJson),
+      arAudioAutoPlay: json['arAudioAutoPlay'] as bool? ?? true,
+      arFocusCues: arCuesJson
+          .map((item) => ArFocusCue.fromJson(item as Map<String, dynamic>))
+          .toList(),
     );
   }
 
@@ -358,6 +370,15 @@ class HistoricalPlace {
 
   /// AR kamerası üzerinde gösterilecek kısa rehber metni (boşsa summary kullanılır).
   final String? arShortGuide;
+
+  /// Hedefe yaklaşınca otomatik başlatılabilecek AR ses rehberi.
+  final ArAudioTrack? arAudioTrack;
+
+  /// Tetikleme yarıçapına girildiğinde ses kaydının otomatik başlayıp başlamayacağı.
+  final bool arAudioAutoPlay;
+
+  /// Ses kaydının belirli saniyelerinde AR odağını kaydıran zaman çizelgesi noktaları.
+  final List<ArFocusCue> arFocusCues;
 
   String get effectiveArGuide {
     final trimmed = arShortGuide?.trim() ?? '';
@@ -397,5 +418,9 @@ class HistoricalPlace {
         'arTriggerRadiusMeters': arTriggerRadiusMeters,
         'arHeightMeters': arHeightMeters,
         if (arShortGuide != null) 'arShortGuide': arShortGuide,
+        if (arAudioTrack != null) 'arAudioTrack': arAudioTrack!.toJson(),
+        'arAudioAutoPlay': arAudioAutoPlay,
+        if (arFocusCues.isNotEmpty)
+          'arFocusCues': arFocusCues.map((c) => c.toJson()).toList(),
       };
 }

@@ -24,7 +24,9 @@ class ArDirectionArrow extends StatelessWidget {
     final instruction = ArMath.turnInstructionLabel(relativeAngle);
     final accentColor = isAligned
         ? const Color(0xFF22C55E)
-        : target.place.category.color;
+        : (target.isFocusCueOverride
+            ? target.focusCue!.accentColor
+            : target.place.category.color);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

@@ -173,6 +173,12 @@ class AdminPlaceItem {
     required this.photos,
     required this.sources,
     this.arHeightMeters = 2.0,
+    this.arEnabled = true,
+    this.arTriggerRadiusMeters = 150,
+    this.arShortGuide,
+    this.arAudioTrackId,
+    this.arAudioAutoPlay = true,
+    this.arFocusCueCount = 0,
   });
 
   factory AdminPlaceItem.fromJson(Map<String, dynamic> json) {
@@ -218,6 +224,13 @@ class AdminPlaceItem {
           .toList(),
       sources: sourcesJson.map((e) => e.toString()).toList(),
       arHeightMeters: (json['arHeightMeters'] as num?)?.toDouble() ?? 2.0,
+      arEnabled: json['arEnabled'] as bool? ?? true,
+      arTriggerRadiusMeters:
+          (json['arTriggerRadiusMeters'] as num?)?.toInt() ?? 150,
+      arShortGuide: json['arShortGuide'] as String?,
+      arAudioTrackId: (json['arAudioTrackId'] as num?)?.toInt(),
+      arAudioAutoPlay: json['arAudioAutoPlay'] as bool? ?? true,
+      arFocusCueCount: (json['arFocusCueCount'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -252,6 +265,12 @@ class AdminPlaceItem {
   final List<AdminPhotoItem> photos;
   final List<String> sources;
   final double arHeightMeters;
+  final bool arEnabled;
+  final int arTriggerRadiusMeters;
+  final String? arShortGuide;
+  final int? arAudioTrackId;
+  final bool arAudioAutoPlay;
+  final int arFocusCueCount;
 }
 
 class AdminUserItem {

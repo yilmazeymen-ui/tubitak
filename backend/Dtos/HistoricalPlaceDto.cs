@@ -33,7 +33,10 @@ public record HistoricalPlaceDto(
     bool ArEnabled = true,
     int ArTriggerRadiusMeters = 150,
     double ArHeightMeters = 2.0,
-    string? ArShortGuide = null
+    string? ArShortGuide = null,
+    ArAudioTrackDto? ArAudioTrack = null,
+    bool ArAudioAutoPlay = true,
+    IReadOnlyList<ArFocusCueDto>? ArFocusCues = null
 )
 {
     public static HistoricalPlaceDto FromEntity(HistoricalPlace place) =>
@@ -75,7 +78,14 @@ public record HistoricalPlaceDto(
             ArEnabled: place.ArEnabled,
             ArTriggerRadiusMeters: place.ArTriggerRadiusMeters,
             ArHeightMeters: place.ArHeightMeters,
-            ArShortGuide: place.ArShortGuide
+            ArShortGuide: place.ArShortGuide,
+            ArAudioTrack: place.ArAudioTrack is null ? null : ArAudioTrackDto.FromEntity(place.ArAudioTrack),
+            ArAudioAutoPlay: place.ArAudioAutoPlay,
+            ArFocusCues: place.ArFocusCues
+                .OrderBy(c => c.StartSeconds)
+                .ThenBy(c => c.SortOrder)
+                .Select(ArFocusCueDto.FromEntity)
+                .ToList()
         );
 }
 

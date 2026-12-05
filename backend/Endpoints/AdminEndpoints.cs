@@ -23,11 +23,13 @@ public static class AdminEndpoints
         {
             var query = dbContext.HistoricalPlaces
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Include(p => p.City)
                 .Include(p => p.SubmittedByUser)
                 .Include(p => p.ReviewedByUser)
                 .Include(p => p.Photos)
                 .Include(p => p.Sources)
+                .Include(p => p.ArFocusCues)
                 .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(status))

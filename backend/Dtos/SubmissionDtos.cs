@@ -158,7 +158,13 @@ public record AdminSubmissionDto(
     string Address,
     IReadOnlyList<SubmissionPhotoDto> Photos,
     IReadOnlyList<string> Sources,
-    double ArHeightMeters = 2.0
+    double ArHeightMeters = 2.0,
+    bool ArEnabled = true,
+    int ArTriggerRadiusMeters = 150,
+    string? ArShortGuide = null,
+    int? ArAudioTrackId = null,
+    bool ArAudioAutoPlay = true,
+    int ArFocusCueCount = 0
 )
 {
     public static AdminSubmissionDto FromEntity(HistoricalPlace place) =>
@@ -199,6 +205,12 @@ public record AdminSubmissionDto(
                 .OrderBy(s => s.SortOrder)
                 .Select(s => s.Name)
                 .ToList(),
-            ArHeightMeters: place.ArHeightMeters
+            ArHeightMeters: place.ArHeightMeters,
+            ArEnabled: place.ArEnabled,
+            ArTriggerRadiusMeters: place.ArTriggerRadiusMeters,
+            ArShortGuide: place.ArShortGuide,
+            ArAudioTrackId: place.ArAudioTrackId,
+            ArAudioAutoPlay: place.ArAudioAutoPlay,
+            ArFocusCueCount: place.ArFocusCues.Count
         );
 }

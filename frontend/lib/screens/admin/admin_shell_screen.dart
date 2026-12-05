@@ -4,6 +4,7 @@ import '../../models/admin_models.dart';
 import '../../services/admin_api_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/responsive_layout.dart';
+import 'admin_ar_studio_tab.dart';
 import 'admin_cities_tab.dart';
 import 'admin_map_tab.dart';
 import 'admin_places_tab.dart';
@@ -30,6 +31,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
 
   int _selectedIndex = 0;
   String? _initialPlaceStatusFilter;
+  String? _arStudioPlaceId;
 
   bool _isLoadingSummary = true;
   String? _summaryError;
@@ -95,6 +97,13 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
     });
   }
 
+  void _openArStudioForPlace(String? placeId) {
+    setState(() {
+      _arStudioPlaceId = placeId;
+      _selectedIndex = 3;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.sizeOf(context).width >= 900;
@@ -115,10 +124,18 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
           places: _places,
           isLoading: _isLoadingSummary,
           initialStatusFilter: _initialPlaceStatusFilter,
+          onOpenArStudio: _openArStudioForPlace,
           onDataChanged: _loadAllData,
           onUnauthorized: widget.onLogout,
         ),
-      3 => AdminUsersTab(
+      3 => AdminArStudioTab(
+          apiService: _apiService,
+          places: _places,
+          initialPlaceId: _arStudioPlaceId,
+          onDataChanged: _loadAllData,
+          onUnauthorized: widget.onLogout,
+        ),
+      4 => AdminUsersTab(
           apiService: _apiService,
           currentUserId: widget.session.user.id,
           users: _users,
@@ -255,6 +272,11 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                       label: Text('Mekanlar'),
                     ),
                     NavigationRailDestination(
+                      icon: Icon(Icons.spatial_audio_off_outlined),
+                      selectedIcon: Icon(Icons.spatial_audio_off_rounded),
+                      label: Text('AR Rehber'),
+                    ),
+                    NavigationRailDestination(
                       icon: Icon(Icons.people_outline_rounded),
                       selectedIcon: Icon(Icons.people_rounded),
                       label: Text('Kullanıcılar'),
@@ -295,6 +317,11 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                   icon: Icon(Icons.place_outlined),
                   selectedIcon: Icon(Icons.place_rounded),
                   label: 'Mekanlar',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.spatial_audio_off_outlined),
+                  selectedIcon: Icon(Icons.spatial_audio_off_rounded),
+                  label: 'AR Rehber',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.people_outline_rounded),
@@ -410,7 +437,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 value: '${_users.length}',
                 icon: Icons.people_rounded,
                 color: AppColors.primaryBlue,
-                onTap: () => setState(() => _selectedIndex = 3),
+                onTap: () => setState(() => _selectedIndex = 4),
               ),
               _StatCard(
                 width: statCardWidth,
@@ -418,7 +445,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 value: '$activeCitiesCount / ${_cities.length}',
                 icon: Icons.location_city_rounded,
                 color: AppColors.oceanTeal,
-                onTap: () => setState(() => _selectedIndex = 4),
+                onTap: () => setState(() => _selectedIndex = 5),
               ),
             ],
           ),
@@ -467,13 +494,18 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                           icon: const Icon(Icons.pending_actions_rounded, size: 18),
                           label: Text('Bekleyenleri İncele ($pendingCount)'),
                         ),
+                      FilledButton.icon(
+                        onPressed: () => _openArStudioForPlace(null),
+                        icon: const Icon(Icons.spatial_audio_off_rounded, size: 18),
+                        label: const Text('AR Ses & Odak Stüdyosu'),
+                      ),
                       OutlinedButton.icon(
-                        onPressed: () => setState(() => _selectedIndex = 3),
+                        onPressed: () => setState(() => _selectedIndex = 4),
                         icon: const Icon(Icons.manage_accounts_rounded, size: 18),
                         label: const Text('Kullanıcıları Yönet'),
                       ),
                       OutlinedButton.icon(
-                        onPressed: () => setState(() => _selectedIndex = 4),
+                        onPressed: () => setState(() => _selectedIndex = 5),
                         icon: const Icon(Icons.edit_location_alt_rounded, size: 18),
                         label: const Text('Şehirleri Düzenle'),
                       ),

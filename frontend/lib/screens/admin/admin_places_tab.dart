@@ -15,6 +15,7 @@ class AdminPlacesTab extends StatefulWidget {
     required this.places,
     required this.isLoading,
     this.initialStatusFilter,
+    this.onOpenArStudio,
     required this.onDataChanged,
     required this.onUnauthorized,
   });
@@ -24,6 +25,7 @@ class AdminPlacesTab extends StatefulWidget {
   final List<AdminPlaceItem> places;
   final bool isLoading;
   final String? initialStatusFilter;
+  final void Function(String placeId)? onOpenArStudio;
   final Future<void> Function() onDataChanged;
   final VoidCallback onUnauthorized;
 
@@ -335,6 +337,9 @@ class _AdminPlacesTabState extends State<AdminPlacesTab> {
                     place: place,
                     disabled: _isMutating,
                     onEdit: () => _openEditor(place: place),
+                    onOpenArStudio: widget.onOpenArStudio == null
+                        ? null
+                        : () => widget.onOpenArStudio!(place.id),
                     onApprove: () => _approve(place),
                     onReject: () => _reject(place),
                     onDelete: () => _delete(place),
@@ -353,6 +358,7 @@ class _PlaceAdminCard extends StatelessWidget {
     required this.place,
     required this.disabled,
     required this.onEdit,
+    this.onOpenArStudio,
     required this.onApprove,
     required this.onReject,
     required this.onDelete,
@@ -361,6 +367,7 @@ class _PlaceAdminCard extends StatelessWidget {
   final AdminPlaceItem place;
   final bool disabled;
   final VoidCallback onEdit;
+  final VoidCallback? onOpenArStudio;
   final VoidCallback onApprove;
   final VoidCallback onReject;
   final VoidCallback onDelete;
@@ -445,6 +452,21 @@ class _PlaceAdminCard extends StatelessWidget {
                         visualDensity: VisualDensity.compact,
                         label: Text('${place.photos.length} foto'),
                       ),
+                      if (place.arAudioTrackId != null ||
+                          place.arFocusCueCount > 0)
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: const Icon(
+                            Icons.spatial_audio_off_rounded,
+                            size: 15,
+                            color: AppColors.primaryBlue,
+                          ),
+                          label: Text(
+                            place.arFocusCueCount > 0
+                                ? 'AR Ses • ${place.arFocusCueCount} odak'
+                                : 'AR Sesli',
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -511,6 +533,12 @@ class _PlaceAdminCard extends StatelessWidget {
                     ),
                     icon: const Icon(Icons.block_rounded, size: 17),
                     label: const Text('Reddet'),
+                  ),
+                if (onOpenArStudio != null)
+                  OutlinedButton.icon(
+                    onPressed: disabled ? null : onOpenArStudio,
+                    icon: const Icon(Icons.spatial_audio_off_rounded, size: 17),
+                    label: const Text('AR Rehber'),
                   ),
                 OutlinedButton.icon(
                   onPressed: disabled ? null : onEdit,

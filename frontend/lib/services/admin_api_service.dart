@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
 import '../models/admin_models.dart';
+import '../models/ar_audio_guide.dart';
 
 class AdminApiException implements Exception {
   const AdminApiException(this.message, {this.statusCode});
@@ -298,6 +299,150 @@ class AdminApiService {
       ),
     );
     return CityItem.fromJson(_decodeMap(response));
+  }
+
+  // --- AR Ses Kütüphanesi & Odak Zaman Çizelgesi ---
+
+  Future<List<ArAudioTrack>> fetchAudioTracks() async {
+    final uri = Uri.parse('$baseUrl/api/admin/ar/audio-tracks');
+    final response = await _send(() => _client.get(uri, headers: _authHeaders));
+    final list = _decodeList(response);
+    return list
+        .map((e) => ArAudioTrack.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<ArAudioTrack> uploadAudioTrack({
+    required Uint8List bytes,
+    required String filename,
+    required String title,
+    String? description,
+    double? durationSeconds,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/ar/audio-tracks/upload');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Authorization'] = 'Bearer $token'
+      ..headers['Accept'] = 'application/json'
+      ..fields['title'] = title.trim();
+
+    if (description != null && description.trim().isNotEmpty) {
+      request.fields['description'] = description.trim();
+    }
+    if (durationSeconds != null && durationSeconds > 0) {
+      request.fields['durationSeconds'] = durationSeconds.toStringAsFixed(2);
+    }
+
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: filename,
+      ),
+    );
+
+    try {
+      final streamed = await _client.send(request).timeout(
+            const Duration(seconds: 60),
+          );
+      final response = await http.Response.fromStream(streamed);
+      _ensureSuccess(response);
+      return ArAudioTrack.fromJson(_decodeMap(response));
+    } on AdminApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const AdminApiException('Ses dosyası yüklenirken zaman aşımı oluştu.');
+    } on Exception {
+      throw AdminApiException('Sunucuya ($baseUrl) bağlanılamadı.');
+    }
+  }
+
+  Future<ArAudioTrack> addExternalAudioTrack({
+    required String title,
+    required String audioUrl,
+    String? description,
+    double? durationSeconds,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/ar/audio-tracks/external');
+    final response = await _send(
+      () => _client.post(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'title': title.trim(),
+          'audioUrl': audioUrl.trim(),
+          if (description != null && description.trim().isNotEmpty)
+            'description': description.trim(),
+          if (durationSeconds != null && durationSeconds > 0)
+            'durationSeconds': durationSeconds,
+        }),
+      ),
+    );
+    return ArAudioTrack.fromJson(_decodeMap(response));
+  }
+
+  Future<ArAudioTrack> updateAudioTrack(
+    int id, {
+    required String title,
+    String? description,
+    double? durationSeconds,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/ar/audio-tracks/$id');
+    final response = await _send(
+      () => _client.put(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'title': title.trim(),
+          'description':
+              description?.trim().isEmpty == true ? null : description?.trim(),
+          if (durationSeconds != null && durationSeconds > 0)
+            'durationSeconds': durationSeconds,
+        }),
+      ),
+    );
+    return ArAudioTrack.fromJson(_decodeMap(response));
+  }
+
+  Future<void> deleteAudioTrack(int id) async {
+    final uri = Uri.parse('$baseUrl/api/admin/ar/audio-tracks/$id');
+    await _send(() => _client.delete(uri, headers: _authHeaders));
+  }
+
+  Future<AdminArPlaceGuide> fetchPlaceArGuide(String placeId) async {
+    final uri = Uri.parse('$baseUrl/api/admin/ar/places/$placeId/guide');
+    final response = await _send(() => _client.get(uri, headers: _authHeaders));
+    return AdminArPlaceGuide.fromJson(_decodeMap(response));
+  }
+
+  Future<AdminArPlaceGuide> savePlaceArGuide(
+    String placeId, {
+    required bool arEnabled,
+    required int arTriggerRadiusMeters,
+    required double arHeightMeters,
+    String? arShortGuide,
+    int? arAudioTrackId,
+    required bool arAudioAutoPlay,
+    required List<ArFocusCue> focusCues,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/ar/places/$placeId/guide');
+    final response = await _send(
+      () => _client.put(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'arEnabled': arEnabled,
+          'arTriggerRadiusMeters': arTriggerRadiusMeters,
+          'arHeightMeters': arHeightMeters,
+          'arShortGuide': arShortGuide?.trim().isEmpty == true
+              ? null
+              : arShortGuide?.trim(),
+          'arAudioTrackId': arAudioTrackId,
+          'arAudioAutoPlay': arAudioAutoPlay,
+          'focusCues': focusCues.map((c) => c.toSaveInputJson()).toList(),
+        }),
+      ),
+    );
+    return AdminArPlaceGuide.fromJson(_decodeMap(response));
   }
 
   // --- Yardımcılar ---

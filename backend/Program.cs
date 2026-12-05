@@ -175,6 +175,7 @@ builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<LoginThrottleService>();
 builder.Services.AddSingleton<LocalPhotoStorageService>();
+builder.Services.AddSingleton<LocalAudioStorageService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<EmailVerificationService>();
 builder.Services.AddScoped<AuditLogService>();
@@ -336,6 +337,7 @@ app.MapCityEndpoints();
 app.MapPlaceEndpoints();
 app.MapSubmissionEndpoints();
 app.MapAdminEndpoints();
+app.MapAdminArEndpoints();
 app.MapAdminLogEndpoints();
 
 if (!EF.IsDesignTime)
