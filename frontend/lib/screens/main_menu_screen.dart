@@ -234,19 +234,29 @@ class _MainMenuScreenState extends State<MainMenuScreen>
           title: Row(
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppColors.skyBlue, AppColors.primaryBlue],
-                  ),
+                  color: AppColors.white,
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: palette.isDark
+                        ? AppColors.skyBlue.withValues(alpha: 0.45)
+                        : palette.border,
+                    width: 1.2,
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: const PlaceSymbol(
-                  type: PlaceSymbolType.trojanHorse,
-                  size: 24,
-                  color: Colors.white,
+                clipBehavior: Clip.antiAlias,
+                padding: const EdgeInsets.all(3),
+                child: Image.asset(
+                  'assets/images/app_icon.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                  errorBuilder: (_, _, _) => Icon(
+                    Icons.location_on_rounded,
+                    size: 24,
+                    color: palette.primary,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
