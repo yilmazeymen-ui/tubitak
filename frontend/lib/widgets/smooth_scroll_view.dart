@@ -22,7 +22,7 @@ class SmoothWheelScrollView extends StatefulWidget {
     required this.child,
     this.physics = const ClampingScrollPhysics(),
     this.padding,
-    this.smoothness = 8.5,
+    this.smoothness = 15.0,
     this.wheelMultiplier = 1.15,
     this.showScrollbar = true,
     this.enabled = true,
@@ -194,7 +194,7 @@ class ScrollRevealSection extends StatefulWidget {
     required this.scrollController,
     required this.child,
     this.offsetY = 26.0,
-    this.duration = const Duration(milliseconds: 760),
+    this.duration = const Duration(milliseconds: 420),
     this.triggerViewportFraction = 0.94,
   });
 
