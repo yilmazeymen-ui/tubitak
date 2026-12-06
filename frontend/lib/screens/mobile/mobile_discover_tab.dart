@@ -19,7 +19,6 @@ class MobileDiscoverTab extends StatelessWidget {
     required this.onOpenMap,
     required this.onStartRoute,
     required this.onOpenNearby,
-    this.onOpenArMenu,
     required this.onOpenCategoryOnMap,
     required this.onSelectPlace,
     required this.onOpenAllPlaces,
@@ -34,7 +33,6 @@ class MobileDiscoverTab extends StatelessWidget {
   final VoidCallback onOpenMap;
   final VoidCallback onStartRoute;
   final VoidCallback onOpenNearby;
-  final VoidCallback? onOpenArMenu;
   final ValueChanged<PlaceCategory> onOpenCategoryOnMap;
   final ValueChanged<HistoricalPlace> onSelectPlace;
   final VoidCallback onOpenAllPlaces;
@@ -290,18 +288,6 @@ class MobileDiscoverTab extends StatelessWidget {
                             ),
                           ],
                         ),
-                        if (onOpenArMenu != null) ...[
-                          const SizedBox(height: 10),
-                          SizedBox(
-                            width: double.infinity,
-                            child: _HeroQuickPill(
-                              key: const ValueKey('mobile_discover_ar_menu'),
-                              icon: Icons.view_in_ar_rounded,
-                              label: 'AR Kamera & Deneme Menüsü',
-                              onTap: onOpenArMenu!,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),

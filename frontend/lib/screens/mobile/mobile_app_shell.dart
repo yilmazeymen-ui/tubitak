@@ -249,6 +249,7 @@ class _MobileAppShellState extends State<MobileAppShell> {
   }
 
   void _openArTestMenu() {
+    if (widget.authController?.isAdminOrModerator != true) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ArTestMenuScreen(
@@ -280,7 +281,6 @@ class _MobileAppShellState extends State<MobileAppShell> {
                 onStartRoute: _startGuidedRoute,
                 onOpenNearby: () =>
                     _openPlacesTab(mode: MobilePlacesMode.nearby),
-                onOpenArMenu: _openArTestMenu,
                 onOpenCategoryOnMap: _openCategoryOnMap,
                 onSelectPlace: (place) => _openPlaceOnMap(place),
                 onOpenAllPlaces: () =>
@@ -298,7 +298,6 @@ class _MobileAppShellState extends State<MobileAppShell> {
                 locationService: _locationService,
                 onDeleteCustomPlace: _deleteCustomPlace,
                 onOpenMainMenu: () => _selectTab(0),
-                onOpenArMenu: _openArTestMenu,
                 onSelectedPlaceChanged: (placeId, {required replace}) {
                   widget.navigationController?.setSelectedMapPlace(
                     placeId,
@@ -322,6 +321,7 @@ class _MobileAppShellState extends State<MobileAppShell> {
               ),
               MobileProfileTab(
                 authController: widget.authController,
+                onOpenArTestMenu: _openArTestMenu,
               ),
             ],
           ),

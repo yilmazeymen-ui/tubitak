@@ -5,6 +5,7 @@ import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/ar_target.dart';
 import '../models/historical_place.dart';
@@ -46,6 +47,9 @@ class ArSensorController extends ChangeNotifier {
   static const double _headingCardAlpha = 0.09;
   static const double _headingCardDeadband = 0.65;
 
+  static const String _prefHeadingOffsetKey = 'ar_calibration_heading_offset';
+  static const String _prefPitchOffsetKey = 'ar_calibration_pitch_offset';
+
   List<HistoricalPlace> _places;
   bool _simulationMode;
   LatLng? _userLocation;
@@ -53,6 +57,8 @@ class ArSensorController extends ChangeNotifier {
   double _headingStage1;
   double _pitchDegrees;
   double _pitchStage1;
+  double _headingOffsetDegrees = 0.0;
+  double _pitchOffsetDegrees = 0.0;
   bool _hasCompassData = false;
   bool _hasPitchData = false;
   String? _activeTargetId;
@@ -69,13 +75,26 @@ class ArSensorController extends ChangeNotifier {
   bool get simulationMode => _simulationMode;
   bool get isPaused => _isPaused;
   LatLng? get userLocation => _userLocation;
-  double get headingDegrees => _headingDegrees;
-  double get pitchDegrees => _pitchDegrees;
+  double get headingOffsetDegrees => _headingOffsetDegrees;
+  double get pitchOffsetDegrees => _pitchOffsetDegrees;
+  bool get hasCalibrationOffset =>
+      _headingOffsetDegrees.abs() >= 0.5 || _pitchOffsetDegrees.abs() >= 0.5;
+
+  double get headingDegrees =>
+      (_headingDegrees + _headingOffsetDegrees + 360.0) % 360.0;
+  double get pitchDegrees =>
+      (_pitchDegrees + _pitchOffsetDegrees).clamp(-85.0, 85.0).toDouble();
 
   /// Nokta (pin) için daha seri tepki veren 1. kademe pusula ve eğim açıları.
   double get fastHeadingDegrees =>
-      _simulationMode ? _headingDegrees : _headingStage1;
-  double get fastPitchDegrees => _simulationMode ? _pitchDegrees : _pitchStage1;
+      ((_simulationMode ? _headingDegrees : _headingStage1) +
+              _headingOffsetDegrees +
+              360.0) %
+          360.0;
+  double get fastPitchDegrees =>
+      ((_simulationMode ? _pitchDegrees : _pitchStage1) + _pitchOffsetDegrees)
+          .clamp(-85.0, 85.0)
+          .toDouble();
   bool get hasCompassData => _hasCompassData || _simulationMode;
   bool get hasPitchData => _hasPitchData || _simulationMode;
   String? get statusMessage => _statusMessage;
@@ -409,6 +428,78 @@ class ArSensorController extends ChangeNotifier {
   void selectTarget(String placeId) {
     _activeTargetId = placeId;
     _safeNotify();
+  }
+
+  /// Daha önce kaydedilmiş pusula/eğim kalibrasyon sapmalarını yükler.
+  Future<void> loadSavedCalibration() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_disposed) return;
+      final savedHeading = prefs.getDouble(_prefHeadingOffsetKey) ?? 0.0;
+      final savedPitch = prefs.getDouble(_prefPitchOffsetKey) ?? 0.0;
+      _headingOffsetDegrees = savedHeading.clamp(-180.0, 180.0).toDouble();
+      _pitchOffsetDegrees = savedPitch.clamp(-35.0, 35.0).toDouble();
+      _safeNotify();
+    } catch (_) {
+      // Depolama erişilemezse varsayılan 0° kalibrasyon korunur.
+    }
+  }
+
+  Future<void> _persistCalibration() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_prefHeadingOffsetKey, _headingOffsetDegrees);
+      await prefs.setDouble(_prefPitchOffsetKey, _pitchOffsetDegrees);
+    } catch (_) {}
+  }
+
+  /// Kullanıcı kalibrasyon kaydırıcılarını güncellediğinde sapmaları uygular.
+  void setCalibrationOffsets({
+    double? headingOffsetDegrees,
+    double? pitchOffsetDegrees,
+    bool persist = true,
+  }) {
+    if (headingOffsetDegrees != null) {
+      _headingOffsetDegrees =
+          headingOffsetDegrees.clamp(-180.0, 180.0).toDouble();
+    }
+    if (pitchOffsetDegrees != null) {
+      _pitchOffsetDegrees = pitchOffsetDegrees.clamp(-35.0, 35.0).toDouble();
+    }
+    _safeNotify();
+    if (persist) {
+      unawaited(_persistCalibration());
+    }
+  }
+
+  /// Kameranın o an baktığı yönü seçili hedefe tek dokunuşla hizalar.
+  void alignCalibrationToTarget(ArTarget target, {bool persist = true}) {
+    final rawHeading = _simulationMode ? _headingDegrees : _headingStage1;
+    final rawPitch = _simulationMode ? _pitchDegrees : _pitchStage1;
+    final headingDiff = ArMath.normalizeRelativeAngle(
+      target.bearingDegrees,
+      rawHeading,
+    );
+    final pitchDiff = (target.elevationAngleDegrees() - rawPitch)
+        .clamp(-35.0, 35.0)
+        .toDouble();
+
+    _headingOffsetDegrees = headingDiff.clamp(-180.0, 180.0).toDouble();
+    _pitchOffsetDegrees = pitchDiff;
+    _safeNotify();
+    if (persist) {
+      unawaited(_persistCalibration());
+    }
+  }
+
+  /// Tüm pusula ve eğim kalibrasyon sapmalarını sıfırlar.
+  void resetCalibration({bool persist = true}) {
+    _headingOffsetDegrees = 0.0;
+    _pitchOffsetDegrees = 0.0;
+    _safeNotify();
+    if (persist) {
+      unawaited(_persistCalibration());
+    }
   }
 
   void _recomputeTargets() {

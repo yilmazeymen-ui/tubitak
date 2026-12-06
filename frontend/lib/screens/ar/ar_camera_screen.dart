@@ -14,6 +14,7 @@ import '../../services/ar_audio_guide_controller.dart';
 import '../../services/ar_sensor_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/ar_math.dart';
+import '../../widgets/ar_calibration_sheet.dart';
 import '../../widgets/ar_direction_arrow.dart';
 import '../../widgets/ar_memory_preview_dialog.dart';
 import '../../widgets/ar_multi_target_layer.dart';
@@ -35,6 +36,7 @@ class ArCameraScreen extends StatefulWidget {
     this.initialSimulatedDistanceMeters = 45.0,
     this.nearbyPinRadiusMeters = 300.0,
     this.enableHardwareCamera = true,
+    this.showDebugTools,
     this.audioPlaybackAdapter,
     this.sensorController,
     this.onSaveMemoryFile,
@@ -50,6 +52,9 @@ class ArCameraScreen extends StatefulWidget {
 
   /// Widget testlerinde donanım kamerasını başlatmamak için `false` verilebilir.
   final bool enableHardwareCamera;
+
+  /// Hata ayıklama çizgisi/butonlarının görünüp görünmeyeceği (varsayılan: simulationMode).
+  final bool? showDebugTools;
 
   /// Widget testlerinde ses oynatıcıyı enjekte etmek için opsiyonel adaptör.
   final ArAudioPlaybackAdapter? audioPlaybackAdapter;
@@ -89,9 +94,11 @@ class _ArCameraScreenState extends State<ArCameraScreen>
   int _timeWindowPhotoIndex = 0;
   bool _isTimeWindowTransformed = false;
   bool _isCapturingMemory = false;
-  bool _showDebugCornerLines = true;
+  late bool _showDebugCornerLines;
 
   late bool _showSimulationPanel;
+
+  bool get _debugToolsEnabled => widget.showDebugTools ?? widget.simulationMode;
 
   static const double _horizontalFovDegrees = 50.0;
   static const double _verticalFovDegrees = 62.0;
@@ -101,6 +108,7 @@ class _ArCameraScreenState extends State<ArCameraScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _showSimulationPanel = false;
+    _showDebugCornerLines = _debugToolsEnabled;
     _audioGuideController = ArAudioGuideController(
       adapter: widget.audioPlaybackAdapter,
     );
@@ -121,6 +129,7 @@ class _ArCameraScreenState extends State<ArCameraScreen>
           distanceMeters: widget.initialSimulatedDistanceMeters,
         );
       } else {
+        unawaited(_sensorController.loadSavedCalibration());
         unawaited(_sensorController.startSensors());
       }
     }
@@ -436,6 +445,22 @@ class _ArCameraScreenState extends State<ArCameraScreen>
     );
   }
 
+  void _openCalibrationMenu(ArTarget? target) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.navy.withValues(alpha: 0.94),
+      barrierColor: Colors.black.withValues(alpha: 0.25),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => ArCalibrationSheet(
+        sensorController: _sensorController,
+        activeTarget: target,
+      ),
+    );
+  }
+
   void _openTargetPicker(List<ArTarget> targets, ArTarget? active) {
     showModalBottomSheet<void>(
       context: context,
@@ -698,15 +723,25 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                         ),
                         const SizedBox(width: 10),
                         _HudCircleButton(
-                          key: const ValueKey('ar_debug_lines_toggle'),
-                          icon: Icons.bug_report_rounded,
-                          tooltip: 'Hata Ayıklama Çizgileri',
-                          active: _showDebugCornerLines,
-                          onPressed: () => setState(
-                            () => _showDebugCornerLines =
-                                !_showDebugCornerLines,
-                          ),
+                          key: const ValueKey('ar_calibration_button'),
+                          icon: Icons.compass_calibration_rounded,
+                          tooltip: 'AR Kalibrasyon',
+                          active: _sensorController.hasCalibrationOffset,
+                          onPressed: () => _openCalibrationMenu(target),
                         ),
+                        if (_debugToolsEnabled) ...[
+                          const SizedBox(width: 10),
+                          _HudCircleButton(
+                            key: const ValueKey('ar_debug_lines_toggle'),
+                            icon: Icons.bug_report_rounded,
+                            tooltip: 'Hata Ayıklama Çizgileri',
+                            active: _showDebugCornerLines,
+                            onPressed: () => setState(
+                              () => _showDebugCornerLines =
+                                  !_showDebugCornerLines,
+                            ),
+                          ),
+                        ],
                         if (widget.simulationMode) ...[
                           const SizedBox(width: 10),
                           _HudCircleButton(
@@ -2029,8 +2064,7 @@ class _ArAudioGuideBar extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       controller.errorMessage ??
-                          '${formatAudioSeconds(position)} / ${duration > 0 ? formatAudioSeconds(duration) : '--:--'}'
-                              '${cues.isNotEmpty ? ' • ${cues.length} odak noktası' : ''}',
+                          '${formatAudioSeconds(position)} / ${duration > 0 ? formatAudioSeconds(duration) : '--:--'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

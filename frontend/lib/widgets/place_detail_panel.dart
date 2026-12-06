@@ -20,6 +20,7 @@ class PlaceDetailPanel extends StatefulWidget {
     this.displayStopNumber,
     this.onDeleteCustomPlace,
     this.onOpenAr,
+    this.onListenAudio,
     this.scrollController,
     this.scrollPhysics,
     this.isBottomSheet = false,
@@ -36,6 +37,7 @@ class PlaceDetailPanel extends StatefulWidget {
   final int? displayStopNumber;
   final VoidCallback? onDeleteCustomPlace;
   final VoidCallback? onOpenAr;
+  final VoidCallback? onListenAudio;
   final ScrollController? scrollController;
   final ScrollPhysics? scrollPhysics;
   final bool isBottomSheet;
@@ -252,26 +254,71 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                       ),
                       if (widget.onOpenAr != null && place.arEnabled) ...[
                         const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.tonalIcon(
-                            key: const ValueKey('place_detail_open_ar_button'),
-                            onPressed: widget.onOpenAr,
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 11,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.tonalIcon(
+                                key: const ValueKey(
+                                  'place_detail_open_ar_button',
+                                ),
+                                onPressed: widget.onOpenAr,
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 11,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.view_in_ar_rounded,
+                                  size: 19,
+                                ),
+                                label: const Text(
+                                  'AR Anlatım',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
                               ),
                             ),
-                            icon: const Icon(Icons.view_in_ar_rounded, size: 19),
-                            label: const Text(
-                              'AR ile Yön Bul',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
+                            if (widget.onListenAudio != null &&
+                                place.arAudioTrack != null &&
+                                place.arAudioTrack!.audioUrl
+                                    .trim()
+                                    .isNotEmpty) ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'place_detail_listen_audio_button',
+                                  ),
+                                  onPressed: widget.onListenAudio,
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 11,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.headphones_rounded,
+                                    size: 19,
+                                  ),
+                                  label: const Text(
+                                    'Sesli Dinle',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ],
                       const SizedBox(height: 18),

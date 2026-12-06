@@ -20,6 +20,7 @@ class AuthController extends ChangeNotifier {
   bool get isInitialized => _isInitialized;
   bool get isLoggedIn => _session != null && !_session!.isExpired;
   bool get isAdmin => user?.isAdmin ?? false;
+  bool get isAdminOrModerator => user?.isAdminOrModerator ?? false;
 
   Future<void> restoreSession() async {
     final saved = await _authService.loadSavedSession();

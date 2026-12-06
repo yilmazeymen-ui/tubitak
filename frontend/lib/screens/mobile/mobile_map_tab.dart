@@ -9,12 +9,14 @@ import 'package:latlong2/latlong.dart';
 import '../../config/map_config.dart';
 import '../../models/ar_target.dart';
 import '../../models/historical_place.dart';
+import '../../services/ar_audio_guide_controller.dart';
 import '../../services/location_service.dart';
 import '../../services/theme_controller.dart';
 import '../../services/walking_route_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/place_clustering.dart';
 import '../../widgets/ar_proximity_banner.dart';
+import '../../widgets/map_audio_guide_player.dart';
 import '../../widgets/map_overlay_controls.dart';
 import '../../widgets/place_cluster_marker.dart';
 import '../../widgets/place_detail_panel.dart';
@@ -35,9 +37,9 @@ class MobileMapTab extends StatefulWidget {
     this.walkingRouteService,
     this.locationService,
     this.enableHardwareArCamera = true,
+    this.audioPlaybackAdapter,
     this.onDeleteCustomPlace,
     this.onOpenMainMenu,
-    this.onOpenArMenu,
     this.onSelectedPlaceChanged,
   });
 
@@ -49,9 +51,9 @@ class MobileMapTab extends StatefulWidget {
   final WalkingRouteService? walkingRouteService;
   final LocationService? locationService;
   final bool enableHardwareArCamera;
+  final ArAudioPlaybackAdapter? audioPlaybackAdapter;
   final ValueChanged<HistoricalPlace>? onDeleteCustomPlace;
   final VoidCallback? onOpenMainMenu;
-  final VoidCallback? onOpenArMenu;
   final void Function(String? placeId, {required bool replace})?
       onSelectedPlaceChanged;
 
@@ -67,10 +69,12 @@ class MobileMapTabState extends State<MobileMapTab>
   late final WalkingRouteService _walkingRouteService;
   late final bool _ownsWalkingRouteService;
   late final LocationService _locationService;
+  late final ArAudioGuideController _mapAudioController;
 
   StreamSubscription<LatLng>? _liveLocationSub;
   bool _isTrackingLiveLocation = false;
   final Set<String> _dismissedArPlaceIds = {};
+  HistoricalPlace? _activeAudioPlace;
 
   String? _resolvedRouteKey;
   String? _pendingRouteKey;
@@ -115,7 +119,11 @@ class MobileMapTabState extends State<MobileMapTab>
     _ownsWalkingRouteService = widget.walkingRouteService == null;
     _walkingRouteService = widget.walkingRouteService ?? WalkingRouteService();
     _locationService = widget.locationService ?? const LocationService();
+    _mapAudioController = ArAudioGuideController(
+      adapter: widget.audioPlaybackAdapter,
+    );
     _recomputeDerived();
+    unawaited(_startLiveLocationTracking(silent: true, moveCamera: false));
   }
 
   @override
@@ -140,6 +148,7 @@ class MobileMapTabState extends State<MobileMapTab>
   @override
   void dispose() {
     _liveLocationSub?.cancel();
+    _mapAudioController.dispose();
     if (_ownsWalkingRouteService) {
       _walkingRouteService.dispose();
     }
@@ -151,10 +160,21 @@ class MobileMapTabState extends State<MobileMapTab>
 
   Future<void> _toggleLiveLocationTracking() async {
     if (_isTrackingLiveLocation) {
-      await _stopLiveLocationTracking();
+      if (_userLocation != null) {
+        _animatedMapMove(_userLocation!, 16.4);
+      } else {
+        await _startLiveLocationTracking(silent: false, moveCamera: true);
+      }
       return;
     }
 
+    await _startLiveLocationTracking(silent: false, moveCamera: true);
+  }
+
+  Future<void> _startLiveLocationTracking({
+    required bool silent,
+    required bool moveCamera,
+  }) async {
     try {
       final stream = await _locationService.watchLocation();
       if (!mounted) return;
@@ -166,7 +186,7 @@ class MobileMapTabState extends State<MobileMapTab>
           setState(() {
             _userLocation = pos;
           });
-          if (!hadLocation) {
+          if (!hadLocation && moveCamera) {
             _animatedMapMove(pos, 16.0);
           }
         },
@@ -187,12 +207,14 @@ class MobileMapTabState extends State<MobileMapTab>
         setState(() {
           _userLocation = current;
         });
-        _animatedMapMove(current, 16.0);
+        if (moveCamera) {
+          _animatedMapMove(current, 16.0);
+        }
       } catch (_) {
         // Akıştan gelen konum beklenir.
       }
     } on LocationLookupException catch (e) {
-      if (!mounted) return;
+      if (!mounted || silent) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(e.message),
@@ -200,7 +222,7 @@ class MobileMapTabState extends State<MobileMapTab>
         ),
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || silent) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Canlı konum takibi başlatılamadı.'),
@@ -220,7 +242,79 @@ class MobileMapTabState extends State<MobileMapTab>
     }
   }
 
+  bool _hasAudioGuide(HistoricalPlace place) {
+    final track = place.arAudioTrack;
+    return track != null && track.audioUrl.trim().isNotEmpty;
+  }
+
+  bool _isNearPlace(HistoricalPlace place) {
+    final loc = _userLocation;
+    if (loc == null || !place.arEnabled) return false;
+    return ArTarget.fromCoordinates(
+      place: place,
+      userLocation: loc,
+    ).isWithinTriggerRadius;
+  }
+
+  ArTarget? _resolveNearbyArTarget() {
+    final loc = _userLocation;
+    if (loc == null) return null;
+
+    final selected = _selectedPlace;
+    if (selected != null &&
+        selected.arEnabled &&
+        !_dismissedArPlaceIds.contains(selected.id)) {
+      final selectedCandidate = ArTarget.fromCoordinates(
+        place: selected,
+        userLocation: loc,
+      );
+      if (selectedCandidate.isWithinTriggerRadius) {
+        return selectedCandidate;
+      }
+    }
+
+    ArTarget? closest;
+    for (final place in widget.places) {
+      if (!place.arEnabled) continue;
+      if (_dismissedArPlaceIds.contains(place.id)) continue;
+      final candidate = ArTarget.fromCoordinates(
+        place: place,
+        userLocation: loc,
+      );
+      if (candidate.isWithinTriggerRadius &&
+          (closest == null ||
+              candidate.distanceMeters < closest.distanceMeters)) {
+        closest = candidate;
+      }
+    }
+    return closest;
+  }
+
+  void _startMapAudioForPlace(HistoricalPlace place) {
+    if (!_hasAudioGuide(place)) return;
+    setState(() {
+      _activeAudioPlace = place;
+      _selectedPlace = null;
+      _markerCache.clear();
+    });
+    widget.onSelectedPlaceChanged?.call(null, replace: true);
+    unawaited(_mapAudioController.playForPlace(place));
+  }
+
+  void _stopMapAudio() {
+    setState(() {
+      _activeAudioPlace = null;
+    });
+    unawaited(_mapAudioController.stop());
+  }
+
   void _openArForPlace(HistoricalPlace place) {
+    if (_activeAudioPlace != null) {
+      setState(() {
+        _activeAudioPlace = null;
+      });
+      unawaited(_mapAudioController.stop());
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ArCameraScreen(
@@ -735,19 +829,6 @@ class MobileMapTabState extends State<MobileMapTab>
       markers.add(selectedMarker);
     }
 
-    if (_userLocation != null) {
-      markers.add(
-        Marker(
-          key: const ValueKey('mobile_user_location_marker'),
-          point: _userLocation!,
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          child: const _UserLocationDot(),
-        ),
-      );
-    }
-
     final result = List<Marker>.unmodifiable(markers);
     _markerCache[zoomLevel] = result;
     return result;
@@ -838,6 +919,19 @@ class MobileMapTabState extends State<MobileMapTab>
                   );
                 },
               ),
+              if (_userLocation != null)
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      key: const ValueKey('mobile_user_location_marker'),
+                      point: _userLocation!,
+                      width: 44,
+                      height: 44,
+                      alignment: Alignment.center,
+                      child: const _UserLocationDot(),
+                    ),
+                  ],
+                ),
             ],
           ),
 
@@ -1011,31 +1105,22 @@ class MobileMapTabState extends State<MobileMapTab>
             ),
           ),
 
-          // 2b. Kullanıcı bir tarihî konuma yaklaştığında çıkan AR Kamerayı Aç bildirimi
+          // 2b. Kullanıcı bir tarihî esere yaklaştığında çıkan AR / Sesli Dinle seçeneği
           ...(() {
-            ArTarget? closestAr;
-            if (_userLocation != null) {
-              for (final place in widget.places) {
-                if (!place.arEnabled) continue;
-                if (_dismissedArPlaceIds.contains(place.id)) continue;
-                final candidate = ArTarget.fromCoordinates(
-                  place: place,
-                  userLocation: _userLocation!,
-                );
-                if (candidate.isWithinTriggerRadius &&
-                    (closestAr == null ||
-                        candidate.distanceMeters < closestAr.distanceMeters)) {
-                  closestAr = candidate;
-                }
-              }
-            }
-            final hasProximityBanner = closestAr != null && selected == null;
+            final closestAr = _resolveNearbyArTarget();
+            final activeAudioPlace = _activeAudioPlace;
+            final showAudioPlayer =
+                activeAudioPlace != null && selected == null;
+            final hasProximityBanner =
+                !showAudioPlayer && closestAr != null && selected == null;
+            final bottomControlsOffset =
+                (showAudioPlayer || hasProximityBanner) ? 132.0 : 18.0;
             return <Widget>[
               // 3. Sağ alt kompakt ikon butonları + Ana Menü butonu (detay paneli kapalıyken)
               if (selected == null)
                 Positioned(
                   right: 12,
-                  bottom: hasProximityBanner ? 96 : 18,
+                  bottom: bottomControlsOffset,
                   child: SafeArea(
                     top: false,
                     child: Column(
@@ -1048,22 +1133,12 @@ class MobileMapTabState extends State<MobileMapTab>
                               ? Icons.my_location_rounded
                               : Icons.location_searching_rounded,
                           tooltip: _isTrackingLiveLocation
-                              ? 'Canlı Konum Takibini Durdur'
-                              : 'Canlı Konum & AR Yakınlaşma Takibi',
+                              ? 'Konumuma Odaklan'
+                              : 'Konumumu Göster',
                           active: _isTrackingLiveLocation,
                           onTap: _toggleLiveLocationTracking,
                         ),
                         const SizedBox(height: 10),
-                        if (widget.onOpenArMenu != null) ...[
-                          _MobileMapCircleButton(
-                            key: const ValueKey('mobile_map_ar_button'),
-                            icon: Icons.view_in_ar_rounded,
-                            tooltip: 'AR Kamera & Deneme Menüsü',
-                            active: false,
-                            onTap: widget.onOpenArMenu!,
-                          ),
-                          const SizedBox(height: 10),
-                        ],
                         if (themeController != null) ...[
                           _MobileMapCircleButton(
                             key: const ValueKey('mobile_map_theme_toggle'),
@@ -1124,6 +1199,23 @@ class MobileMapTabState extends State<MobileMapTab>
                     ),
                   ),
                 ),
+              if (showAudioPlayer)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 18,
+                  child: SafeArea(
+                    top: false,
+                    child: MapAudioGuidePlayer(
+                      place: activeAudioPlace,
+                      controller: _mapAudioController,
+                      onClose: _stopMapAudio,
+                      onSwitchToAr: activeAudioPlace.arEnabled
+                          ? () => _openArForPlace(activeAudioPlace)
+                          : null,
+                    ),
+                  ),
+                ),
               if (hasProximityBanner)
                 Positioned(
                   left: 12,
@@ -1134,9 +1226,12 @@ class MobileMapTabState extends State<MobileMapTab>
                     child: ArProximityBanner(
                       key: const ValueKey('mobile_map_ar_proximity_banner'),
                       target: closestAr,
-                      onOpenArCamera: () => _openArForPlace(closestAr!.place),
+                      onOpenArCamera: () => _openArForPlace(closestAr.place),
+                      onListenAudio: _hasAudioGuide(closestAr.place)
+                          ? () => _startMapAudioForPlace(closestAr.place)
+                          : null,
                       onDismiss: () => setState(
-                        () => _dismissedArPlaceIds.add(closestAr!.place.id),
+                        () => _dismissedArPlaceIds.add(closestAr.place.id),
                       ),
                     ),
                   ),
@@ -1153,6 +1248,7 @@ class MobileMapTabState extends State<MobileMapTab>
                   : null,
               onDismiss: clearSelectedPlace,
               builder: (context, scrollController, scrollPhysics) {
+                final isNearSelected = _isNearPlace(selected);
                 return PlaceDetailPanel(
                   place: selected,
                   displayStopNumber:
@@ -1167,8 +1263,11 @@ class MobileMapTabState extends State<MobileMapTab>
                   onPrevious: () => _stepToAdjacentPlace(-1),
                   onNext: () => _stepToAdjacentPlace(1),
                   onFocusMap: () => _animatedMapMove(selected.coordinates, 17.2),
-                  onOpenAr: selected.arEnabled
+                  onOpenAr: isNearSelected
                       ? () => _openArForPlace(selected)
+                      : null,
+                  onListenAudio: isNearSelected && _hasAudioGuide(selected)
+                      ? () => _startMapAudioForPlace(selected)
                       : null,
                   onDeleteCustomPlace: selected.isLocalCustom &&
                           widget.onDeleteCustomPlace != null
@@ -1401,19 +1500,33 @@ class _UserLocationDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
-      child: Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppColors.primaryBlue.withValues(alpha: 0.22),
-        ),
-        alignment: Alignment.center,
+      child: Tooltip(
+        message: 'Konumunuz',
         child: Container(
-          width: 16,
-          height: 16,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: AppColors.primaryBlue,
-            border: Border.all(color: Colors.white, width: 2.5),
+            color: AppColors.primaryBlue.withValues(alpha: 0.24),
+            border: Border.all(
+              color: AppColors.primaryBlue.withValues(alpha: 0.45),
+              width: 1.5,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Container(
+            width: 17,
+            height: 17,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.primaryBlue,
+              border: Border.all(color: Colors.white, width: 3),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.32),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
           ),
         ),
       ),

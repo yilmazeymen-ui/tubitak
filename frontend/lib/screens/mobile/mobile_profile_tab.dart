@@ -12,9 +12,11 @@ class MobileProfileTab extends StatelessWidget {
   const MobileProfileTab({
     super.key,
     required this.authController,
+    this.onOpenArTestMenu,
   });
 
   final AuthController? authController;
+  final VoidCallback? onOpenArTestMenu;
 
   Future<void> _openAuth(
     BuildContext context, {
@@ -89,8 +91,7 @@ class MobileProfileTab extends StatelessWidget {
                   displayName: user.displayName,
                   email: user.email,
                   role: user.role,
-                  isAdminOrMod: user.isAdmin ||
-                      user.role.toLowerCase() == 'moderator',
+                  isAdminOrMod: user.isAdminOrModerator,
                   onOpenAccount: () => showAccountDialog(
                     context,
                     authController: controller,
@@ -103,6 +104,7 @@ class MobileProfileTab extends StatelessWidget {
                       Navigator.of(context).pushNamed('/admin');
                     }
                   },
+                  onOpenArTestMenu: onOpenArTestMenu,
                   onLogout: () async {
                     await controller.logout();
                     if (!context.mounted) return;
@@ -443,6 +445,7 @@ class _SignedInAccountCard extends StatelessWidget {
     required this.isAdminOrMod,
     required this.onOpenAccount,
     required this.onOpenAdmin,
+    this.onOpenArTestMenu,
     required this.onLogout,
   });
 
@@ -452,6 +455,7 @@ class _SignedInAccountCard extends StatelessWidget {
   final bool isAdminOrMod;
   final VoidCallback onOpenAccount;
   final VoidCallback onOpenAdmin;
+  final VoidCallback? onOpenArTestMenu;
   final VoidCallback onLogout;
 
   @override
@@ -552,6 +556,29 @@ class _SignedInAccountCard extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: onOpenAdmin,
             ),
+            if (onOpenArTestMenu != null) ...[
+              Divider(height: 1, color: palette.border),
+              ListTile(
+                key: const ValueKey('mobile_profile_ar_test_menu'),
+                leading: Icon(
+                  Icons.view_in_ar_rounded,
+                  color: palette.primary,
+                ),
+                title: const Text(
+                  'AR Deneme Menüsü',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  'Yönetici ve moderatör test araçları',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: palette.mutedInk,
+                  ),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: onOpenArTestMenu,
+              ),
+            ],
           ],
           Divider(height: 1, color: palette.border),
           ListTile(

@@ -28,6 +28,8 @@ class AuthUser {
   final DateTime? createdAtUtc;
 
   bool get isAdmin => role.toLowerCase() == 'admin';
+  bool get isModerator => role.toLowerCase() == 'moderator';
+  bool get isAdminOrModerator => isAdmin || isModerator;
 
   String get initials {
     final trimmed = displayName.trim();
@@ -303,6 +305,8 @@ class AdminUserItem {
   final int submissionCount;
 
   bool get isAdmin => role.toLowerCase() == 'admin';
+  bool get isModerator => role.toLowerCase() == 'moderator';
+  bool get isAdminOrModerator => isAdmin || isModerator;
 }
 
 class AdminAuditLogItem {

@@ -170,6 +170,25 @@ class ArAudioGuideController extends ChangeNotifier {
     }
   }
 
+  /// Belirli bir tarihî yerin ses kaydını (kamera açmadan haritada dinleme vb.)
+  /// doğrudan bağlar ve oynatmaya başlar.
+  Future<void> playForPlace(HistoricalPlace place) async {
+    if (_disposed) return;
+    if (_boundPlace?.id != place.id) {
+      await _resetForPlace(place, autoTrigger: false);
+    }
+    if (_disposed || !hasAudioGuide) return;
+    if (!_isPlaying) {
+      await play();
+    }
+  }
+
+  /// Oynatmayı tamamen durdurur ve bağlı mekanı temizler.
+  Future<void> stop() async {
+    if (_disposed) return;
+    await _resetForPlace(null, autoTrigger: false);
+  }
+
   Future<void> play() async {
     if (_disposed || !hasAudioGuide) return;
     _errorMessage = null;

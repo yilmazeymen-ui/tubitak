@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import '../models/historical_place.dart';
 import '../services/app_router.dart';
 import '../services/auth_controller.dart';
 import '../services/local_places_storage.dart';
+import '../services/location_service.dart';
 import '../services/places_api_service.dart';
 import '../services/theme_controller.dart';
 import '../services/walking_route_service.dart';
@@ -30,6 +32,7 @@ class MapHomeScreen extends StatefulWidget {
     this.authController,
     this.navigationController,
     this.walkingRouteService,
+    this.locationService,
     this.enableNetworkTiles = true,
     this.enableAddLocation = false,
     this.initialShowRoute = true,
@@ -43,6 +46,7 @@ class MapHomeScreen extends StatefulWidget {
   final AuthController? authController;
   final AppNavigationController? navigationController;
   final WalkingRouteService? walkingRouteService;
+  final LocationService? locationService;
 
   /// Widget testlerinde ağ isteği yapmamak için `false` verilebilir.
   final bool enableNetworkTiles;
@@ -68,7 +72,12 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   late final bool _ownsApiService;
   late final WalkingRouteService _walkingRouteService;
   late final bool _ownsWalkingRouteService;
+  late final LocationService _locationService;
   final LocalPlacesStorage _localStorage = const LocalPlacesStorage();
+
+  StreamSubscription<LatLng>? _liveLocationSub;
+  LatLng? _liveUserLocation;
+  LatLng? get _effectiveUserLocation => _liveUserLocation ?? widget.userLocation;
 
   String? _resolvedRouteKey;
   String? _pendingRouteKey;
@@ -110,8 +119,33 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     _apiService = widget.apiService ?? PlacesApiService();
     _ownsWalkingRouteService = widget.walkingRouteService == null;
     _walkingRouteService = widget.walkingRouteService ?? WalkingRouteService();
+    _locationService = widget.locationService ?? const LocationService();
+    _liveUserLocation = widget.userLocation;
     widget.navigationController?.addListener(_syncPlaceFromNavigation);
     _loadPlaces();
+    unawaited(_startSilentLocationTracking());
+  }
+
+  Future<void> _startSilentLocationTracking() async {
+    try {
+      final stream = await _locationService.watchLocation();
+      if (!mounted) return;
+      await _liveLocationSub?.cancel();
+      _liveLocationSub = stream.listen(
+        (pos) {
+          if (!mounted) return;
+          setState(() => _liveUserLocation = pos);
+        },
+        onError: (_) {},
+      );
+      try {
+        final current = await _locationService.getCurrentLocation();
+        if (!mounted) return;
+        setState(() => _liveUserLocation = current);
+      } catch (_) {}
+    } catch (_) {
+      // İzin verilmezse veya cihaz konum sağlamıyorsa sessizce geç.
+    }
   }
 
   @override
@@ -435,6 +469,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
 
   @override
   void dispose() {
+    _liveLocationSub?.cancel();
     widget.navigationController?.removeListener(_syncPlaceFromNavigation);
     if (_ownsApiService) {
       _apiService.dispose();
@@ -915,10 +950,10 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                         ),
                       );
                     }),
-                    if (widget.userLocation != null)
+                    if (_effectiveUserLocation != null)
                       Marker(
                         key: const ValueKey('user_location_marker'),
-                        point: widget.userLocation!,
+                        point: _effectiveUserLocation!,
                         width: 44,
                         height: 44,
                         alignment: Alignment.center,
