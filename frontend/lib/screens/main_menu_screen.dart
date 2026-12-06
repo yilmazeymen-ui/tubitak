@@ -17,6 +17,7 @@ import '../widgets/account_action_button.dart';
 import '../widgets/home_stats_and_showcase.dart';
 import '../widgets/nearby_places_dialog.dart';
 import '../widgets/place_symbol.dart';
+import '../widgets/smooth_scroll_view.dart';
 import '../widgets/vector_icons.dart';
 import 'map_home_screen.dart';
 
@@ -44,6 +45,7 @@ class MainMenuScreen extends StatefulWidget {
 
 class _MainMenuScreenState extends State<MainMenuScreen>
     with SingleTickerProviderStateMixin {
+  final ScrollController _scrollController = ScrollController();
   late final AnimationController _entranceController;
   late final PlacesApiService _apiService;
   late final bool _ownsApiService;
@@ -99,6 +101,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     if (_ownsApiService) {
       _apiService.dispose();
     }
+    _scrollController.dispose();
     _entranceController.dispose();
     super.dispose();
   }
@@ -352,117 +355,131 @@ class _MainMenuScreenState extends State<MainMenuScreen>
             authController: widget.authController,
           ),
 
-          // 2. Tam genişlik editöryal akış
+          // 2. Tam genişlik editöryal akış (akıcı tekerlek süzülmesi + GPU katman izolasyonu)
           Expanded(
             child: SafeArea(
               top: false,
-              child: SingleChildScrollView(
+              child: SmoothWheelScrollView(
+                controller: _scrollController,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Tam genişlik, ortasında otomatik değişen konum görselli Hero
-                    _EditorialRotatingHero(
-                      isWide: isWide,
-                      places: _homePlaces,
-                      allowNetworkPhotos: widget.enableNetworkTiles,
-                      entranceController: _entranceController,
-                      onStartExploring: () => _openMap(context),
-                      onExploreNearby: () => _openNearbyPlaces(context),
-                      onSelectPlace: (place) => _openMap(
-                        context,
-                        initialShowRoute: true,
-                        initialPlaceId: place.id,
-                      ),
-                    ),
-
-                    // Kutusuz, ince çizgili 3 sütunlu sade gezinme şeridi
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1080),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isWide ? 36 : 20,
-                            vertical: isWide ? 48 : 30,
-                          ),
-                          child: _SlideUpReveal(
-                            controller: _entranceController,
-                            beginInterval: 0.25,
-                            endInterval: 0.72,
-                            distancePx: 36,
-                            child: _EditorialFeatureStrip(
-                              isWide: isWide,
-                              onOpenMap: () => _openMap(context),
-                              onStartRoute: () => _openMap(
-                                context,
-                                initialShowRoute: true,
-                                autoSelectFirstStop: true,
-                              ),
-                              onOpenDirectory: () =>
-                                  _openPlacesDirectory(context),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Tam genişlik, ortasında otomatik değişen konum görselli Hero
+                        RepaintBoundary(
+                          child: _EditorialRotatingHero(
+                            isWide: isWide,
+                            places: _homePlaces,
+                            allowNetworkPhotos: widget.enableNetworkTiles,
+                            entranceController: _entranceController,
+                            onStartExploring: () => _openMap(context),
+                            onExploreNearby: () => _openNearbyPlaces(context),
+                            onSelectPlace: (place) => _openMap(
+                              context,
+                              initialShowRoute: true,
+                              initialPlaceId: place.id,
                             ),
                           ),
                         ),
-                      ),
-                    ),
 
-                    // 50/50 görsel + sade metin editöryal bant (artehukuk esinli)
-                    _EditorialHeritageSplitBand(
-                      isWide: isWide,
-                      places: _homePlaces,
-                      allowNetworkPhotos: widget.enableNetworkTiles,
-                      onOpenDirectory: () => _openPlacesDirectory(context),
-                      onSelectPlace: (place) => _openMap(
-                        context,
-                        initialShowRoute: true,
-                        initialPlaceId: place.id,
-                      ),
-                    ),
-
-                    // Çerçevesiz editöryal tarihî yerler vitrini
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1080),
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            isWide ? 36 : 20,
-                            isWide ? 56 : 36,
-                            isWide ? 36 : 20,
-                            isWide ? 64 : 44,
-                          ),
-                          child: _SlideUpReveal(
-                            controller: _entranceController,
-                            beginInterval: 0.55,
-                            endInterval: 0.96,
-                            distancePx: 28,
-                            child: HomePlacesShowcase(
-                              places: _homePlaces,
-                              isLoading: _isLoadingPlaces,
-                              errorMessage: _placesError,
-                              onRetry: _loadHomePlaces,
-                              onSelectPlace: (place) => _openMap(
-                                context,
-                                initialShowRoute: true,
-                                initialPlaceId: place.id,
+                        // Kutusuz, ince çizgili 3 sütunlu sade gezinme şeridi
+                        RepaintBoundary(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1080),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: isWide ? 36 : 20,
+                                  vertical: isWide ? 48 : 30,
+                                ),
+                                child: _SlideUpReveal(
+                                  controller: _entranceController,
+                                  beginInterval: 0.25,
+                                  endInterval: 0.72,
+                                  distancePx: 36,
+                                  child: _EditorialFeatureStrip(
+                                    isWide: isWide,
+                                    onOpenMap: () => _openMap(context),
+                                    onStartRoute: () => _openMap(
+                                      context,
+                                      initialShowRoute: true,
+                                      autoSelectFirstStop: true,
+                                    ),
+                                    onOpenDirectory: () =>
+                                        _openPlacesDirectory(context),
+                                  ),
+                                ),
                               ),
-                              onOpenAllOnMap: () => _openMap(context),
                             ),
                           ),
                         ),
-                      ),
-                    ),
 
-                    // Kurumumuz — Çanakkale Anadolu İmam Hatip Lisesi bölümü
-                    _EditorialSchoolSection(isWide: isWide),
+                        // 50/50 görsel + sade metin editöryal bant (artehukuk esinli)
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          child: _EditorialHeritageSplitBand(
+                            isWide: isWide,
+                            places: _homePlaces,
+                            allowNetworkPhotos: widget.enableNetworkTiles,
+                            onOpenDirectory: () =>
+                                _openPlacesDirectory(context),
+                            onSelectPlace: (place) => _openMap(
+                              context,
+                              initialShowRoute: true,
+                              initialPlaceId: place.id,
+                            ),
+                          ),
+                        ),
 
-                    // Minimalist alt bilgi şeridi
-                    _EditorialFooter(
-                      isWide: isWide,
-                      onOpenMap: () => _openMap(context),
-                      onOpenDirectory: () => _openPlacesDirectory(context),
-                      onAboutTap: () => _openAboutDialog(context),
+                        // Çerçevesiz editöryal tarihî yerler vitrini
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1080),
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  isWide ? 36 : 20,
+                                  isWide ? 56 : 36,
+                                  isWide ? 36 : 20,
+                                  isWide ? 64 : 44,
+                                ),
+                                child: HomePlacesShowcase(
+                                  places: _homePlaces,
+                                  isLoading: _isLoadingPlaces,
+                                  errorMessage: _placesError,
+                                  onRetry: _loadHomePlaces,
+                                  onSelectPlace: (place) => _openMap(
+                                    context,
+                                    initialShowRoute: true,
+                                    initialPlaceId: place.id,
+                                  ),
+                                  onOpenAllOnMap: () => _openMap(context),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        // Kurumumuz — Çanakkale Anadolu İmam Hatip Lisesi bölümü
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          child: _EditorialSchoolSection(isWide: isWide),
+                        ),
+
+                        // Minimalist alt bilgi şeridi
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          offsetY: 18,
+                          child: _EditorialFooter(
+                            isWide: isWide,
+                            onOpenMap: () => _openMap(context),
+                            onOpenDirectory: () =>
+                                _openPlacesDirectory(context),
+                            onAboutTap: () => _openAboutDialog(context),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
               ),
             ),
           ),
@@ -501,6 +518,8 @@ class _SlideUpReveal extends StatelessWidget {
       child: child,
       builder: (context, child) {
         final t = curved.value;
+        // Animasyon tamamlandığında GPU Opacity saveLayer yükünü tamamen kaldır.
+        if (t >= 0.999) return child!;
         return Opacity(
           opacity: t.clamp(0.0, 1.0),
           child: Transform.translate(
@@ -870,6 +889,8 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
             bytes,
             key: ValueKey(slide.key),
             fit: BoxFit.cover,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
             width: double.infinity,
             height: double.infinity,
             errorBuilder: (_, _, _) => fallback(),
@@ -881,6 +902,8 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
           ApiConfig.resolveMediaUrl(photo.assetPath),
           key: ValueKey(slide.key),
           fit: BoxFit.cover,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
           width: double.infinity,
           height: double.infinity,
           errorBuilder: (_, _, _) => fallback(),
@@ -892,6 +915,8 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
       slide.imagePath,
       key: ValueKey(slide.key),
       fit: BoxFit.cover,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
       width: double.infinity,
       height: double.infinity,
       errorBuilder: (_, _, _) => fallback(),
@@ -1725,7 +1750,8 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
         child: Image.asset(
           'assets/images/canakkale_aihl.jpg',
           fit: BoxFit.cover,
-          filterQuality: FilterQuality.high,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
           errorBuilder: (_, _, _) => Container(
             color: palette.elevatedSurface,
             alignment: Alignment.center,

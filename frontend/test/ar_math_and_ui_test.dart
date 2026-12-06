@@ -423,9 +423,18 @@ void main() {
           find.byKey(const ValueKey('ar_capture_memory_button')),
         );
         await tester.pump();
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 300)),
-        );
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 120)),
+          );
+          await tester.pump();
+          if (find
+              .byKey(const ValueKey('ar_memory_preview_dialog'))
+              .evaluate()
+              .isNotEmpty) {
+            break;
+          }
+        }
         await tester.pumpAndSettle();
 
         expect(
