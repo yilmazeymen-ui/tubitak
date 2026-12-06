@@ -453,14 +453,19 @@ class AppTheme {
         selectedColor: palette.chipSelectedBg,
         checkmarkColor: chipSelectedFg,
         iconTheme: IconThemeData(color: palette.accentText, size: 16),
-        labelStyle: WidgetStateTextStyle.resolveWith((states) {
-          final isSelected = states.contains(WidgetState.selected);
-          return TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: isSelected ? chipSelectedFg : palette.heading,
-          );
-        }),
+        labelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: WidgetStateColor.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return chipSelectedFg;
+            }
+            if (states.contains(WidgetState.disabled)) {
+              return palette.mutedInk.withValues(alpha: 0.65);
+            }
+            return palette.heading;
+          }),
+        ),
         secondaryLabelStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,

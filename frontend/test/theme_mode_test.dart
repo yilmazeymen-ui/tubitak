@@ -351,6 +351,14 @@ void main() {
       final shellTitle = tester.widget<Text>(find.text('Yönetim Paneli'));
       expect(shellTitle.style?.color, AppPalette.dark.heading);
 
+      // Chip üzerindeki metin karanlık modda siyah değil açık (heading) renkte olmalı
+      final adminChipLabel = find.text('Test Admin (admin@test.local)');
+      expect(adminChipLabel, findsOneWidget);
+      final chipTextStyle = DefaultTextStyle.of(
+        tester.element(adminChipLabel),
+      ).style;
+      expect(chipTextStyle.color, AppPalette.dark.heading);
+
       // Admin üst çubuğundan gündüz moduna dön
       expect(find.byKey(const ValueKey('admin_theme_toggle')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('admin_theme_toggle')));
