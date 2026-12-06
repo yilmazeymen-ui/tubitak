@@ -2,6 +2,21 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+/// İğne deliği (pinhole) perspektif projeksiyonunun normalize ekran sonucu.
+/// - `x`: `-1.0` sol kenar, `0.0` orta, `+1.0` sağ kenar
+/// - `y`: `-1.0` üst kenar, `0.0` orta, `+1.0` alt kenar
+class ArScreenProjection {
+  const ArScreenProjection({
+    required this.x,
+    required this.y,
+    required this.isBehindCamera,
+  });
+
+  final double x;
+  final double y;
+  final bool isBehindCamera;
+}
+
 /// Konum tabanlı AR (Location-based AR) için coğrafi ve açısal hesaplamalar.
 class ArMath {
   const ArMath._();
@@ -92,6 +107,148 @@ class ArMath {
   }) {
     final horizontalMagnitude = math.sqrt(ax * ax + ay * ay);
     return _radToDeg(math.atan2(-az, horizontalMagnitude));
+  }
+
+  /// İvmeölçer `(ax, ay, az)` vektöründen telefonun yana eğim açısını (`roll`, derece) hesaplar.
+  /// - `0°`: Telefon dik ve yere paralel
+  /// - Pozitif: Telefon saat yönünde (sağa) yatırılmış
+  /// - Negatif: Telefon saat yönünün tersine (sola) yatırılmış
+  /// Telefon neredeyse yatayken (gökyüzüne/zemine tam bakarken) roll belirsizleştiği için
+  /// dikey bileşen azaldıkça 0°'ye yumuşakça sönümlenir.
+  static double calculateRollFromAccelerometer({
+    required double ax,
+    required double ay,
+    required double az,
+  }) {
+    final xyMag = math.sqrt(ax * ax + ay * ay);
+    final totalMag = math.sqrt(ax * ax + ay * ay + az * az);
+    if (totalMag < 1e-3 || xyMag < 1e-3) return 0.0;
+
+    final rawRoll = _radToDeg(math.atan2(-ax, ay.abs() < 1e-3 ? 1e-3 : ay));
+    // Telefon tam yukarı/aşağı bakarken (xyMag/totalMag -> 0) roll açısını sönümle
+    final verticalTrust = ((xyMag / totalMag) - 0.15).clamp(0.0, 1.0) / 0.85;
+    return (rawRoll * verticalTrust).clamp(-60.0, 60.0).toDouble();
+  }
+
+  /// Kamera sensörünün uzun kenar FOV'u, önizleme akışının en-boy oranı (kırpma) ve
+  /// `BoxFit.cover` ile ekrana sığdırma kırpmasını hesaba katarak dikey (portre) ekranda
+  /// gerçekten görünen yatay/dikey FOV değerlerini (derece) döndürür.
+  static ({double horizontal, double vertical}) computeVisibleCameraFov({
+    required double screenWidth,
+    required double screenHeight,
+    required double previewLongSide,
+    required double previewShortSide,
+    double sensorLongSideFovDegrees = 66.0,
+    double sensorAspect = 4.0 / 3.0,
+    double fovScale = 1.0,
+  }) {
+    final safeScale = fovScale.clamp(0.7, 1.4).toDouble();
+    final safeW = screenWidth > 1.0 ? screenWidth : 390.0;
+    final safeH = screenHeight > 1.0 ? screenHeight : 844.0;
+    final longSide = math.max(previewLongSide, previewShortSide);
+    final shortSide = math.min(previewLongSide, previewShortSide);
+    if (longSide <= 0 || shortSide <= 0) {
+      return (
+        horizontal: (50.0 * safeScale).clamp(20.0, 110.0),
+        vertical: (62.0 * safeScale).clamp(25.0, 120.0),
+      );
+    }
+
+    final baseLongFov = (sensorLongSideFovDegrees * safeScale).clamp(25.0, 120.0);
+    final tL0 = math.tan(_degToRad(baseLongFov / 2.0));
+    final tS0 = tL0 / sensorAspect;
+
+    final previewAspect = longSide / shortSide;
+    final double tLPreview;
+    final double tSPreview;
+    if (previewAspect >= sensorAspect) {
+      tLPreview = tL0;
+      tSPreview = tL0 / previewAspect;
+    } else {
+      tSPreview = tS0;
+      tLPreview = tS0 * previewAspect;
+    }
+
+    // Dikey (portre) ekranda önizleme genişliği = shortSide, yüksekliği = longSide.
+    // BoxFit.cover ölçeği: s = max(W / shortSide, H / longSide).
+    final coverScale = math.max(safeW / shortSide, safeH / longSide);
+    final renderedWidth = shortSide * coverScale;
+    final renderedHeight = longSide * coverScale;
+
+    final tanHalfH = tSPreview * (safeW / renderedWidth);
+    final tanHalfV = tLPreview * (safeH / renderedHeight);
+
+    final visibleH = (2.0 * _radToDeg(math.atan(tanHalfH))).clamp(18.0, 120.0);
+    final visibleV = (2.0 * _radToDeg(math.atan(tanHalfV))).clamp(24.0, 130.0);
+    return (horizontal: visibleH, vertical: visibleV);
+  }
+
+  /// Verilen WGS84 koordinatı için yaklaşık manyetik sapma açısını (derece) döndürür.
+  /// Pozitif değer Doğu sapmasını (True North = Magnetic North + declination) gösterir.
+  /// 2026 Kuzey Manyetik Kutup konumu (~85.8°K, 138.0°D) tabanlı küresel yaklaşımdır.
+  static double estimateMagneticDeclinationDegrees(LatLng location) {
+    const poleLatRad = 85.8 * (math.pi / 180.0);
+    const poleLonRad = 138.0 * (math.pi / 180.0);
+
+    final latRad = _degToRad(location.latitude);
+    final lonRad = _degToRad(location.longitude);
+    final dLon = poleLonRad - lonRad;
+
+    final y = math.cos(poleLatRad) * math.sin(dLon);
+    final x = math.cos(latRad) * math.sin(poleLatRad) -
+        math.sin(latRad) * math.cos(poleLatRad) * math.cos(dLon);
+    if (x.abs() < 1e-9 && y.abs() < 1e-9) return 0.0;
+    return _radToDeg(math.atan2(y, x));
+  }
+
+  /// İğne deliği (pinhole) tanjant projeksiyonu + telefon yana eğim (`rollDegrees`) telafisi.
+  /// Gerçek kamera optiğine uygun olarak özellikle ekran kenarlarındaki açısal bozulmayı giderir.
+  static ArScreenProjection projectToScreenNormalized({
+    required double relativeYawDegrees,
+    required double relativePitchDegrees,
+    double rollDegrees = 0.0,
+    double horizontalFovDegrees = 50.0,
+    double verticalFovDegrees = 62.0,
+  }) {
+    final halfH = (horizontalFovDegrees / 2.0).clamp(5.0, 85.0);
+    final halfV = (verticalFovDegrees / 2.0).clamp(5.0, 85.0);
+    final isBehind = relativeYawDegrees.abs() > 85.0;
+
+    final tanHalfH = math.tan(_degToRad(halfH));
+    final tanHalfV = math.tan(_degToRad(halfV));
+
+    double normX;
+    if (isBehind) {
+      // Kameranın arkasındaysa yön işaretini koruyarak ekran dışında bırak
+      normX = (relativeYawDegrees >= 0 ? 1.0 : -1.0) *
+          (relativeYawDegrees.abs() / halfH);
+    } else {
+      normX = math.tan(_degToRad(relativeYawDegrees)) / tanHalfH;
+    }
+
+    final clampedPitch = relativePitchDegrees.clamp(-84.0, 84.0).toDouble();
+    final normY = -math.tan(_degToRad(clampedPitch)) / tanHalfV;
+
+    if (rollDegrees.abs() < 0.25 || isBehind) {
+      return ArScreenProjection(
+        x: normX,
+        y: normY,
+        isBehindCamera: isBehind,
+      );
+    }
+
+    // Telefon saat yönünde (+roll) eğildiğinde sahne ekranda ters yönde (-roll) döner.
+    final rollRad = _degToRad(rollDegrees);
+    final cosR = math.cos(rollRad);
+    final sinR = math.sin(rollRad);
+    final rotX = normX * cosR + normY * sinR;
+    final rotY = -normX * sinR + normY * cosR;
+
+    return ArScreenProjection(
+      x: rotX,
+      y: rotY,
+      isBehindCamera: isBehind,
+    );
   }
 
   /// Dikey bağıl açıyı (`hedefAçısı - telefonPitch`) dikey kamera görüş alanına

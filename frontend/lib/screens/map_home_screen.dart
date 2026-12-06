@@ -871,6 +871,10 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                   TileLayer(
                     key: ValueKey('${_layerMode.name}_${isDark ? 'dark' : 'light'}'),
                     urlTemplate: _tileUrl(isDark: isDark),
+                    tileBuilder: resolveMapTileBuilder(
+                      isSatellite: _layerMode == MapLayerMode.satellite,
+                      isDarkMode: isDark,
+                    ),
                     userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
                     maxNativeZoom: 19,
                   )

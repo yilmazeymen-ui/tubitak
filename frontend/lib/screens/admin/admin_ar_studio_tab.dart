@@ -1106,6 +1106,10 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
                 isSatellite: _isSatellite,
                 isDarkMode: context.isDarkMode,
               ),
+              tileBuilder: resolveMapTileBuilder(
+                isSatellite: _isSatellite,
+                isDarkMode: context.isDarkMode,
+              ),
               userAgentPackageName: 'com.tubitak.canakkale',
             ),
             CircleLayer(

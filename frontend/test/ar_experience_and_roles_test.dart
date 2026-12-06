@@ -481,6 +481,7 @@ void main() {
         expect(sensorController.hasCalibrationOffset, isFalse);
         expect(sensorController.headingOffsetDegrees, 0.0);
         expect(sensorController.pitchOffsetDegrees, 0.0);
+        expect(sensorController.fovScale, 1.0);
       },
     );
   });

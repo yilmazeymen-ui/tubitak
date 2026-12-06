@@ -28,8 +28,10 @@ class ArCalibrationSheet extends StatelessWidget {
       builder: (context, _) {
         final headingOffset = sensorController.headingOffsetDegrees;
         final pitchOffset = sensorController.pitchOffsetDegrees;
+        final fovScale = sensorController.fovScale;
         final clampedHeadingSlider = headingOffset.clamp(-60.0, 60.0).toDouble();
         final clampedPitchSlider = pitchOffset.clamp(-25.0, 25.0).toDouble();
+        final clampedFovSlider = fovScale.clamp(0.7, 1.4).toDouble();
         final target = activeTarget ?? sensorController.activeTarget;
 
         return SafeArea(
@@ -95,6 +97,10 @@ class ArCalibrationSheet extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 10),
+                if (!sensorController.simulationMode) ...[
+                  _SensorDiagnosticsCard(sensorController: sensorController),
+                  const SizedBox(height: 10),
+                ],
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -180,6 +186,18 @@ class ArCalibrationSheet extends StatelessWidget {
                   max: 25.0,
                   onChanged: (v) => sensorController.setCalibrationOffsets(
                     pitchOffsetDegrees: v,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _CalibrationSliderRow(
+                  sliderKey: const ValueKey('ar_calibration_fov_slider'),
+                  label: 'Görüş Alanı (Ölçek)',
+                  valueLabel: '${clampedFovSlider.toStringAsFixed(2)}×',
+                  value: clampedFovSlider,
+                  min: 0.7,
+                  max: 1.4,
+                  onChanged: (v) => sensorController.setCalibrationOffsets(
+                    fovScale: v,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -282,6 +300,104 @@ class _CalibrationSliderRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SensorDiagnosticsCard extends StatelessWidget {
+  const _SensorDiagnosticsCard({required this.sensorController});
+
+  final ArSensorController sensorController;
+
+  @override
+  Widget build(BuildContext context) {
+    final quality = sensorController.sensorQuality;
+    final gpsAcc = sensorController.gpsAccuracyMeters;
+    final hint = sensorController.sensorQualityHint;
+    final isDisturbance = sensorController.isMagneticDisturbance;
+    final hasGyro = sensorController.isGyroscopeActive;
+
+    final Color badgeColor = switch (quality) {
+      ArSensorQuality.good => const Color(0xFF2ECC71),
+      ArSensorQuality.fair => const Color(0xFFF5B041),
+      ArSensorQuality.poor => const Color(0xFFFF6B6B),
+    };
+    final String badgeLabel = switch (quality) {
+      ArSensorQuality.good => 'Sensör Kalitesi: İyi',
+      ArSensorQuality.fair => 'Sensör Kalitesi: Orta',
+      ArSensorQuality.poor => 'Sensör Uyarısı',
+    };
+
+    return Container(
+      key: const ValueKey('ar_sensor_diagnostics_card'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: badgeColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: badgeColor.withValues(alpha: 0.42)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: badgeColor,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  badgeLabel,
+                  style: TextStyle(
+                    color: badgeColor,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (gpsAcc != null)
+                Text(
+                  'GPS ±${gpsAcc.round()} m',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
+          ),
+          if (hasGyro || isDisturbance) ...[
+            const SizedBox(height: 5),
+            Text(
+              hint ??
+                  (hasGyro
+                      ? 'Jiroskop + pusula füzyonu aktif.'
+                      : 'Pusula ve ivmeölçer modu aktif.'),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.86),
+                fontSize: 11.8,
+                height: 1.3,
+              ),
+            ),
+          ] else if (hint != null) ...[
+            const SizedBox(height: 5),
+            Text(
+              hint,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.86),
+                fontSize: 11.8,
+                height: 1.3,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

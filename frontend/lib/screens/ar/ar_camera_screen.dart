@@ -100,8 +100,29 @@ class _ArCameraScreenState extends State<ArCameraScreen>
 
   bool get _debugToolsEnabled => widget.showDebugTools ?? widget.simulationMode;
 
-  static const double _horizontalFovDegrees = 50.0;
-  static const double _verticalFovDegrees = 62.0;
+  static const double _fallbackHorizontalFovDegrees = 50.0;
+  static const double _fallbackVerticalFovDegrees = 62.0;
+
+  ({double horizontal, double vertical}) _resolveVisibleFov(Size viewportSize) {
+    final fovScale = _sensorController.fovScale;
+    final previewSize =
+        _cameraReady ? _cameraController?.value.previewSize : null;
+    if (previewSize != null &&
+        previewSize.width > 0 &&
+        previewSize.height > 0) {
+      return ArMath.computeVisibleCameraFov(
+        screenWidth: viewportSize.width,
+        screenHeight: viewportSize.height,
+        previewLongSide: previewSize.width,
+        previewShortSide: previewSize.height,
+        fovScale: fovScale,
+      );
+    }
+    return (
+      horizontal: (_fallbackHorizontalFovDegrees * fovScale).clamp(20.0, 110.0),
+      vertical: (_fallbackVerticalFovDegrees * fovScale).clamp(25.0, 120.0),
+    );
+  }
 
   @override
   void initState() {
@@ -551,6 +572,7 @@ class _ArCameraScreenState extends State<ArCameraScreen>
           final pitch = _sensorController.pitchDegrees;
           final fastHeading = _sensorController.fastHeadingDegrees;
           final fastPitch = _sensorController.fastPitchDegrees;
+          final roll = _sensorController.rollDegrees;
           final archivePhotos =
               baseTarget?.place.timeWindowPhotos ?? const [];
           final safePhotoIndex = archivePhotos.isEmpty
@@ -559,98 +581,110 @@ class _ArCameraScreenState extends State<ArCameraScreen>
           final archivePhoto =
               archivePhotos.isNotEmpty ? archivePhotos[safePhotoIndex] : null;
 
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              // Yakalanabilir AR sahnesi (Anı Yakala bu sınırın içini PNG'ye çevirir)
-              RepaintBoundary(
-                key: _captureBoundaryKey,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // 1. Arka Plan: Canlı Kamera veya Simülasyon HUD Görünümü
-                    if (_cameraReady && _cameraController != null)
-                      FittedBox(
-                        fit: BoxFit.cover,
-                        child: SizedBox(
-                          width:
-                              _cameraController!.value.previewSize?.height ??
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final visibleFov = _resolveVisibleFov(
+                Size(constraints.maxWidth, constraints.maxHeight),
+              );
+              final horizontalFovDegrees = visibleFov.horizontal;
+              final verticalFovDegrees = visibleFov.vertical;
+
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Yakalanabilir AR sahnesi (Anı Yakala bu sınırın içini PNG'ye çevirir)
+                  RepaintBoundary(
+                    key: _captureBoundaryKey,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // 1. Arka Plan: Canlı Kamera veya Simülasyon HUD Görünümü
+                        if (_cameraReady && _cameraController != null)
+                          FittedBox(
+                            fit: BoxFit.cover,
+                            child: SizedBox(
+                              width: _cameraController!
+                                      .value.previewSize?.height ??
                                   720,
-                          height:
-                              _cameraController!.value.previewSize?.width ??
+                              height: _cameraController!
+                                      .value.previewSize?.width ??
                                   1280,
-                          child: CameraPreview(_cameraController!),
-                        ),
-                      )
-                    else
-                      _SimulatedCameraBackdrop(
-                        headingDegrees: heading,
-                        pitchDegrees: pitch,
-                        statusNote:
-                            _isCapturingMemory ? null : _cameraStatusNote,
-                      ),
+                              child: CameraPreview(_cameraController!),
+                            ),
+                          )
+                        else
+                          _SimulatedCameraBackdrop(
+                            headingDegrees: heading,
+                            pitchDegrees: pitch,
+                            statusNote:
+                                _isCapturingMemory ? null : _cameraStatusNote,
+                          ),
 
-                    // 2. Zaman Penceresi Görsel Katmanı (Şeffaflık / Eski-Yeni Perde + Yakınlaştırma)
-                    if (_showTimeWindow && archivePhoto != null)
-                      ArTimeWindowCanvas(
-                        photo: archivePhoto,
-                        mode: _timeWindowMode,
-                        opacity: _timeWindowOpacity,
-                        splitPosition: _timeWindowSplitPosition,
-                        sepiaEnabled: _timeWindowSepia,
-                        transformationController:
-                            _timeWindowTransformController,
-                        onSplitPositionChanged: (val) =>
-                            setState(() => _timeWindowSplitPosition = val),
-                        onTransformChanged: _handleTimeWindowTransformChanged,
-                        isCapturing: _isCapturingMemory,
-                      ),
+                        // 2. Zaman Penceresi Görsel Katmanı (Şeffaflık / Eski-Yeni Perde + Yakınlaştırma)
+                        if (_showTimeWindow && archivePhoto != null)
+                          ArTimeWindowCanvas(
+                            photo: archivePhoto,
+                            mode: _timeWindowMode,
+                            opacity: _timeWindowOpacity,
+                            splitPosition: _timeWindowSplitPosition,
+                            sepiaEnabled: _timeWindowSepia,
+                            transformationController:
+                                _timeWindowTransformController,
+                            onSplitPositionChanged: (val) =>
+                                setState(() => _timeWindowSplitPosition = val),
+                            onTransformChanged:
+                                _handleTimeWindowTransformChanged,
+                            isCapturing: _isCapturingMemory,
+                          ),
 
-                    // 3. Yakındaki Tüm İkincil AR Hedef Pin'leri (Mesafeye göre ölçeklenir)
-                    if (targets.length > 1)
-                      ArMultiTargetLayer(
-                        targets: targets,
-                        activeTargetId: target?.place.id,
-                        headingDegrees: fastHeading,
-                        pitchDegrees: fastPitch,
-                        horizontalFovDegrees: _horizontalFovDegrees,
-                        verticalFovDegrees: _verticalFovDegrees,
-                        nearbyRadiusMeters: widget.nearbyPinRadiusMeters,
-                        onSelectTarget: _selectTargetInPlace,
-                      ),
+                        // 3. Yakındaki Tüm İkincil AR Hedef Pin'leri (Mesafeye göre ölçeklenir)
+                        if (targets.length > 1)
+                          ArMultiTargetLayer(
+                            targets: targets,
+                            activeTargetId: target?.place.id,
+                            headingDegrees: fastHeading,
+                            pitchDegrees: fastPitch,
+                            rollDegrees: roll,
+                            horizontalFovDegrees: horizontalFovDegrees,
+                            verticalFovDegrees: verticalFovDegrees,
+                            nearbyRadiusMeters: widget.nearbyPinRadiusMeters,
+                            onSelectTarget: _selectTargetInPlace,
+                          ),
 
-                    // 3b. Hata ayıklama: ekran köşelerinden hedefin 3D izdüşüm konumuna çizgiler
-                    if (_showDebugCornerLines &&
-                        !_isCapturingMemory &&
-                        target != null)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: CustomPaint(
-                            key: const ValueKey('ar_debug_corner_lines'),
-                            painter: _ArDebugCornerLinesPainter(
-                              target: target,
-                              headingDegrees: fastHeading,
-                              pitchDegrees: fastPitch,
-                              horizontalFovDegrees: _horizontalFovDegrees,
-                              verticalFovDegrees: _verticalFovDegrees,
+                        // 3b. Hata ayıklama: ekran köşelerinden hedefin 3D izdüşüm konumuna çizgiler
+                        if (_showDebugCornerLines &&
+                            !_isCapturingMemory &&
+                            target != null)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                key: const ValueKey('ar_debug_corner_lines'),
+                                painter: _ArDebugCornerLinesPainter(
+                                  target: target,
+                                  headingDegrees: fastHeading,
+                                  pitchDegrees: fastPitch,
+                                  rollDegrees: roll,
+                                  horizontalFovDegrees: horizontalFovDegrees,
+                                  verticalFovDegrees: verticalFovDegrees,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
 
-                    // 4. Aktif Hedefin Konuma Sabitlenmiş AR Bilgi Kartı
-                    if (target != null)
-                      _ArAnchoredPlaceCard(
-                        target: target,
-                        pinHeadingDegrees: fastHeading,
-                        pinPitchDegrees: fastPitch,
-                        cardHeadingDegrees: heading,
-                        cardPitchDegrees: pitch,
-                        horizontalFovDegrees: _horizontalFovDegrees,
-                        verticalFovDegrees: _verticalFovDegrees,
-                        onOpenDetails: () =>
-                            _openFullPlaceDetails(target.place),
-                      ),
+                        // 4. Aktif Hedefin Konuma Sabitlenmiş AR Bilgi Kartı
+                        if (target != null)
+                          _ArAnchoredPlaceCard(
+                            target: target,
+                            pinHeadingDegrees: fastHeading,
+                            pinPitchDegrees: fastPitch,
+                            cardHeadingDegrees: heading,
+                            cardPitchDegrees: pitch,
+                            rollDegrees: roll,
+                            horizontalFovDegrees: horizontalFovDegrees,
+                            verticalFovDegrees: verticalFovDegrees,
+                            onOpenDetails: () =>
+                                _openFullPlaceDetails(target.place),
+                          ),
 
                     // 5. Anı Yakala filigranı (yalnızca yakalama anında görünür)
                     if (_isCapturingMemory)
@@ -900,9 +934,69 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                   ),
                 ),
               ),
+              // 7b. Debug sensör HUD'u (yalnızca AR Test Menüsü / debug araçları açıkken)
+              if (_debugToolsEnabled && !_isCapturingMemory)
+                Positioned(
+                  left: 12,
+                  top: 118,
+                  child: IgnorePointer(
+                    child: _ArSensorDebugHud(
+                      sensorController: _sensorController,
+                      horizontalFovDegrees: horizontalFovDegrees,
+                      verticalFovDegrees: verticalFovDegrees,
+                    ),
+                  ),
+                ),
             ],
           );
+            },
+          );
         },
+      ),
+    );
+  }
+}
+
+class _ArSensorDebugHud extends StatelessWidget {
+  const _ArSensorDebugHud({
+    required this.sensorController,
+    required this.horizontalFovDegrees,
+    required this.verticalFovDegrees,
+  });
+
+  final ArSensorController sensorController;
+  final double horizontalFovDegrees;
+  final double verticalFovDegrees;
+
+  @override
+  Widget build(BuildContext context) {
+    final rawCompass = sensorController.rawCompassHeadingDegrees;
+    final fusedH = sensorController.fastHeadingDegrees;
+    final pitch = sensorController.fastPitchDegrees;
+    final roll = sensorController.rollDegrees;
+    final gpsAcc = sensorController.gpsAccuracyMeters;
+    final gyroLabel = sensorController.isGyroscopeActive ? 'GYRO' : 'NO-GYRO';
+    final rawLabel = rawCompass != null ? '${rawCompass.toStringAsFixed(1)}°' : '--';
+    final gpsLabel = gpsAcc != null ? '±${gpsAcc.round()}m' : '--';
+
+    return Container(
+      key: const ValueKey('ar_sensor_debug_hud'),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Text(
+        'Ham: $rawLabel  Füz: ${fusedH.toStringAsFixed(1)}°  ($gyroLabel)\n'
+        'P: ${pitch.toStringAsFixed(1)}°  R: ${roll.toStringAsFixed(1)}°  GPS: $gpsLabel\n'
+        'FOV: ${horizontalFovDegrees.toStringAsFixed(1)}°×${verticalFovDegrees.toStringAsFixed(1)}° (${sensorController.fovScale.toStringAsFixed(2)}×)',
+        style: const TextStyle(
+          color: Color(0xFFD8F3FF),
+          fontSize: 10.5,
+          height: 1.3,
+          fontFeatures: [ui.FontFeature.tabularFigures()],
+        ),
       ),
     );
   }
@@ -915,6 +1009,7 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
     required this.pinPitchDegrees,
     required this.cardHeadingDegrees,
     required this.cardPitchDegrees,
+    this.rollDegrees = 0.0,
     required this.horizontalFovDegrees,
     required this.verticalFovDegrees,
     required this.onOpenDetails,
@@ -925,6 +1020,7 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
   final double pinPitchDegrees;
   final double cardHeadingDegrees;
   final double cardPitchDegrees;
+  final double rollDegrees;
   final double horizontalFovDegrees;
   final double verticalFovDegrees;
   final VoidCallback onOpenDetails;
@@ -932,26 +1028,29 @@ class _ArAnchoredPlaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final relativeAngle = target.relativeAngle(pinHeadingDegrees);
-    final normalizedX = ArMath.projectHorizontalNormalized(
-      relativeAngle,
-      horizontalFovDegrees: horizontalFovDegrees,
-    );
     final relativePitch = target.relativePitch(pinPitchDegrees);
-    final normalizedY = ArMath.projectVerticalNormalized(
-      relativePitch,
-      verticalFovDegrees: verticalFovDegrees,
-    );
-
-    final cardNormalizedX = ArMath.projectHorizontalNormalized(
-      target.relativeAngle(cardHeadingDegrees),
+    final pinProjection = ArMath.projectToScreenNormalized(
+      relativeYawDegrees: relativeAngle,
+      relativePitchDegrees: relativePitch,
+      rollDegrees: rollDegrees,
       horizontalFovDegrees: horizontalFovDegrees,
-    );
-    final cardNormalizedY = ArMath.projectVerticalNormalized(
-      target.relativePitch(cardPitchDegrees),
       verticalFovDegrees: verticalFovDegrees,
     );
+    final normalizedX = pinProjection.x;
+    final normalizedY = pinProjection.y;
 
-    final inHorizontalView = normalizedX.abs() <= 1.08;
+    final cardProjection = ArMath.projectToScreenNormalized(
+      relativeYawDegrees: target.relativeAngle(cardHeadingDegrees),
+      relativePitchDegrees: target.relativePitch(cardPitchDegrees),
+      rollDegrees: rollDegrees,
+      horizontalFovDegrees: horizontalFovDegrees,
+      verticalFovDegrees: verticalFovDegrees,
+    );
+    final cardNormalizedX = cardProjection.x;
+    final cardNormalizedY = cardProjection.y;
+
+    final inHorizontalView =
+        !pinProjection.isBehindCamera && normalizedX.abs() <= 1.08;
     final inVerticalView = normalizedY.abs() <= 1.08;
 
     return LayoutBuilder(
@@ -1252,6 +1351,7 @@ class _ArDebugCornerLinesPainter extends CustomPainter {
     required this.target,
     required this.headingDegrees,
     required this.pitchDegrees,
+    this.rollDegrees = 0.0,
     required this.horizontalFovDegrees,
     required this.verticalFovDegrees,
   });
@@ -1259,6 +1359,7 @@ class _ArDebugCornerLinesPainter extends CustomPainter {
   final ArTarget target;
   final double headingDegrees;
   final double pitchDegrees;
+  final double rollDegrees;
   final double horizontalFovDegrees;
   final double verticalFovDegrees;
 
@@ -1292,14 +1393,15 @@ class _ArDebugCornerLinesPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final relativeAngle = target.relativeAngle(headingDegrees);
     final relativePitch = target.relativePitch(pitchDegrees);
-    final normalizedX = ArMath.projectHorizontalNormalized(
-      relativeAngle,
+    final projection = ArMath.projectToScreenNormalized(
+      relativeYawDegrees: relativeAngle,
+      relativePitchDegrees: relativePitch,
+      rollDegrees: rollDegrees,
       horizontalFovDegrees: horizontalFovDegrees,
-    );
-    final normalizedY = ArMath.projectVerticalNormalized(
-      relativePitch,
       verticalFovDegrees: verticalFovDegrees,
     );
+    final normalizedX = projection.x;
+    final normalizedY = projection.y;
 
     final targetOffset = Offset(
       (size.width / 2.0) + normalizedX * (size.width * 0.50),
@@ -1412,6 +1514,7 @@ class _ArDebugCornerLinesPainter extends CustomPainter {
       oldDelegate.target.distanceMeters != target.distanceMeters ||
       oldDelegate.headingDegrees != headingDegrees ||
       oldDelegate.pitchDegrees != pitchDegrees ||
+      oldDelegate.rollDegrees != rollDegrees ||
       oldDelegate.horizontalFovDegrees != horizontalFovDegrees ||
       oldDelegate.verticalFovDegrees != verticalFovDegrees;
 }

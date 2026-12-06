@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/config/map_config.dart';
 import 'package:frontend/main.dart';
@@ -77,6 +78,22 @@ void main() {
     expect(
       resolveMapTileUrl(isSatellite: true, isDarkMode: true),
       satelliteMapTileUrl,
+    );
+    expect(
+      resolveMapTileBuilder(isSatellite: false, isDarkMode: false),
+      isNull,
+    );
+    expect(
+      resolveMapTileBuilder(isSatellite: false, isDarkMode: true),
+      darkModeTileBuilder,
+    );
+    expect(
+      resolveMapTileBuilder(isSatellite: true, isDarkMode: false),
+      isNull,
+    );
+    expect(
+      resolveMapTileBuilder(isSatellite: true, isDarkMode: true),
+      isNull,
     );
   });
 

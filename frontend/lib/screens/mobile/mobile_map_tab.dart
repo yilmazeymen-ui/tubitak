@@ -71,7 +71,7 @@ class MobileMapTabState extends State<MobileMapTab>
   late final LocationService _locationService;
   late final ArAudioGuideController _mapAudioController;
 
-  StreamSubscription<LatLng>? _liveLocationSub;
+  StreamSubscription<LocationFix>? _liveLocationSub;
   bool _isTrackingLiveLocation = false;
   final Set<String> _dismissedArPlaceIds = {};
   HistoricalPlace? _activeAudioPlace;
@@ -87,6 +87,7 @@ class MobileMapTabState extends State<MobileMapTab>
   String _searchQuery = '';
   HistoricalPlace? _selectedPlace;
   LatLng? _userLocation;
+  double? _userAccuracyMeters;
 
   static const double _initialZoom = 15.0;
   static const double _minZoom = 11.0;
@@ -176,18 +177,19 @@ class MobileMapTabState extends State<MobileMapTab>
     required bool moveCamera,
   }) async {
     try {
-      final stream = await _locationService.watchLocation();
+      final stream = await _locationService.watchLocationFixes();
       if (!mounted) return;
       await _liveLocationSub?.cancel();
       _liveLocationSub = stream.listen(
-        (pos) {
+        (fix) {
           if (!mounted) return;
           final hadLocation = _userLocation != null;
           setState(() {
-            _userLocation = pos;
+            _userLocation = fix.location;
+            _userAccuracyMeters = fix.accuracyMeters;
           });
           if (!hadLocation && moveCamera) {
-            _animatedMapMove(pos, 16.0);
+            _animatedMapMove(fix.location, 16.0);
           }
         },
         onError: (_) {
@@ -896,6 +898,10 @@ class MobileMapTabState extends State<MobileMapTab>
                 TileLayer(
                   key: ValueKey('${_layerMode.name}_${isDark ? 'dark' : 'light'}'),
                   urlTemplate: _tileUrl(isDark: isDark),
+                  tileBuilder: resolveMapTileBuilder(
+                    isSatellite: _layerMode == MapLayerMode.satellite,
+                    isDarkMode: isDark,
+                  ),
                   userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
                   maxNativeZoom: 19,
                   panBuffer: 0,
@@ -919,6 +925,21 @@ class MobileMapTabState extends State<MobileMapTab>
                   );
                 },
               ),
+              if (_userLocation != null &&
+                  _userAccuracyMeters != null &&
+                  _userAccuracyMeters! > 0)
+                CircleLayer(
+                  circles: [
+                    CircleMarker(
+                      point: _userLocation!,
+                      radius: _userAccuracyMeters!.clamp(4.0, 60.0).toDouble(),
+                      useRadiusInMeter: true,
+                      color: AppColors.primaryBlue.withValues(alpha: 0.14),
+                      borderColor: AppColors.skyBlue.withValues(alpha: 0.55),
+                      borderStrokeWidth: 1.5,
+                    ),
+                  ],
+                ),
               if (_userLocation != null)
                 MarkerLayer(
                   markers: [

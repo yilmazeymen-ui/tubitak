@@ -854,6 +854,10 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                                   isSatellite: false,
                                   isDarkMode: palette.isDark,
                                 ),
+                                tileBuilder: resolveMapTileBuilder(
+                                  isSatellite: false,
+                                  isDarkMode: palette.isDark,
+                                ),
                                 userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
                               ),
                               MarkerLayer(

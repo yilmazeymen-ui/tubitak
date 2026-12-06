@@ -15,6 +15,7 @@ class ArMultiTargetLayer extends StatelessWidget {
     required this.activeTargetId,
     required this.headingDegrees,
     required this.pitchDegrees,
+    this.rollDegrees = 0.0,
     required this.horizontalFovDegrees,
     required this.verticalFovDegrees,
     required this.onSelectTarget,
@@ -25,6 +26,7 @@ class ArMultiTargetLayer extends StatelessWidget {
   final String? activeTargetId;
   final double headingDegrees;
   final double pitchDegrees;
+  final double rollDegrees;
   final double horizontalFovDegrees;
   final double verticalFovDegrees;
   final ValueChanged<ArTarget> onSelectTarget;
@@ -55,17 +57,18 @@ class ArMultiTargetLayer extends StatelessWidget {
 
         for (final target in secondaryTargets) {
           final relAngle = target.relativeAngle(headingDegrees);
-          final normX = ArMath.projectHorizontalNormalized(
-            relAngle,
-            horizontalFovDegrees: horizontalFovDegrees,
-          );
           final relPitch = target.relativePitch(pitchDegrees);
-          final normY = ArMath.projectVerticalNormalized(
-            relPitch,
+          final projected = ArMath.projectToScreenNormalized(
+            relativeYawDegrees: relAngle,
+            relativePitchDegrees: relPitch,
+            rollDegrees: rollDegrees,
+            horizontalFovDegrees: horizontalFovDegrees,
             verticalFovDegrees: verticalFovDegrees,
           );
+          final normX = projected.x;
+          final normY = projected.y;
 
-          if (normX.abs() > 1.05 || normY.abs() > 1.05) {
+          if (projected.isBehindCamera || normX.abs() > 1.05 || normY.abs() > 1.05) {
             continue;
           }
 

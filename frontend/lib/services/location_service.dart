@@ -1,9 +1,26 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/historical_place.dart';
+import '../utils/sensor_filters.dart';
+
+/// Filtrelenmiş canlı konum ölçümü (koordinat + tahmini doğruluk yarıçapı).
+class LocationFix {
+  const LocationFix({
+    required this.location,
+    this.accuracyMeters,
+    this.speedMps,
+    this.headingDegrees,
+  });
+
+  final LatLng location;
+  final double? accuracyMeters;
+  final double? speedMps;
+  final double? headingDegrees;
+}
 
 class NearbyPlaceEntry {
   const NearbyPlaceEntry({
@@ -39,7 +56,8 @@ class LocationLookupException implements Exception {
   String toString() => message;
 }
 
-/// Cihaz veya tarayıcı GPS bilgisini alıp tarihî konumlara göre en yakınları sıralar.
+/// Cihaz veya tarayıcı GPS bilgisini alıp Kalman filtresinden geçirir ve
+/// tarihî konumlara göre en yakınları sıralar.
 class LocationService {
   const LocationService({
     this.positionProvider,
@@ -55,6 +73,31 @@ class LocationService {
   final Duration timeout;
 
   static const Distance _distance = Distance();
+
+  static LocationSettings _buildPlatformLocationSettings({
+    int distanceFilterMeters = 2,
+  }) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+        distanceFilter: distanceFilterMeters,
+        intervalDuration: const Duration(seconds: 1),
+      );
+    }
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS)) {
+      return AppleSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+        activityType: ActivityType.fitness,
+        distanceFilter: distanceFilterMeters,
+      );
+    }
+    return LocationSettings(
+      accuracy: LocationAccuracy.best,
+      distanceFilter: distanceFilterMeters,
+    );
+  }
 
   Future<LatLng> getCurrentLocation() async {
     if (positionProvider != null) {
@@ -87,8 +130,8 @@ class LocationService {
       }
 
       final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
+        locationSettings: _buildPlatformLocationSettings(
+          distanceFilterMeters: 0,
         ),
       ).timeout(timeout);
 
@@ -106,10 +149,23 @@ class LocationService {
     }
   }
 
-  /// Yürüyüş sırasında canlı konum akışı başlatır.
-  Future<Stream<LatLng>> watchLocation({int distanceFilterMeters = 4}) async {
+  /// Yürüyüş sırasında Kalman filtreli ve doğruluk yarıçaplı canlı konum akışı başlatır.
+  Future<Stream<LocationFix>> watchLocationFixes({
+    int distanceFilterMeters = 2,
+    double maxAccuracyMeters = 45.0,
+  }) async {
     if (positionStreamProvider != null) {
-      return positionStreamProvider!();
+      return positionStreamProvider!().map(
+        (latLng) => LocationFix(location: latLng),
+      );
+    }
+    // Alt sınıflar (ör. test mock'ları) yalnızca watchLocation() metodunu geçersiz
+    // kıldıysa geriye dönük uyumluluk için o akışı sarmala.
+    if (runtimeType != LocationService) {
+      final legacyStream = await watchLocation(
+        distanceFilterMeters: distanceFilterMeters,
+      );
+      return legacyStream.map((latLng) => LocationFix(location: latLng));
     }
 
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -131,14 +187,51 @@ class LocationService {
       );
     }
 
+    final kalmanFilter = GpsKalmanFilter(
+      maxAccuracyMeters: maxAccuracyMeters,
+      processNoiseMps: 1.8,
+    );
+
     return Geolocator.getPositionStream(
-      locationSettings: LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: distanceFilterMeters,
+      locationSettings: _buildPlatformLocationSettings(
+        distanceFilterMeters: distanceFilterMeters,
       ),
-    )
-        .where((position) => position.accuracy <= 60.0)
-        .map((position) => LatLng(position.latitude, position.longitude));
+    ).transform(
+      StreamTransformer<Position, LocationFix>.fromHandlers(
+        handleData: (position, sink) {
+          final result = kalmanFilter.update(
+            GpsMeasurement(
+              latitude: position.latitude,
+              longitude: position.longitude,
+              accuracyMeters: position.accuracy,
+              timestamp: position.timestamp,
+              speedMps: position.speed >= 0 ? position.speed : null,
+              headingDegrees: position.heading >= 0 ? position.heading : null,
+            ),
+          );
+          if (!result.accepted) return;
+          sink.add(
+            LocationFix(
+              location: result.location,
+              accuracyMeters: result.accuracyMeters,
+              speedMps: position.speed >= 0 ? position.speed : null,
+              headingDegrees: position.heading >= 0 ? position.heading : null,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Yürüyüş sırasında canlı konum akışı başlatır (Kalman filtreli koordinat akışı).
+  Future<Stream<LatLng>> watchLocation({int distanceFilterMeters = 2}) async {
+    if (positionStreamProvider != null) {
+      return positionStreamProvider!();
+    }
+    final fixes = await watchLocationFixes(
+      distanceFilterMeters: distanceFilterMeters,
+    );
+    return fixes.map((fix) => fix.location);
   }
 
   /// Verilen [origin] noktasına göre [places] listesini en yakından en uzağa sıralar.

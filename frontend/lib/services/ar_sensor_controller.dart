@@ -10,8 +10,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ar_target.dart';
 import '../models/historical_place.dart';
 import '../utils/ar_math.dart';
+import '../utils/sensor_filters.dart';
 
-/// AR ekranı için gerçek GPS/pusula sensörlerini veya test amaçlı simülasyon verilerini yönetir.
+/// AR sensörlerinin anlık güvenilirlik seviyesi.
+enum ArSensorQuality { good, fair, poor }
+
+/// AR ekranı için gerçek GPS/pusula/IMU sensör füzyonunu veya test amaçlı
+/// simülasyon verilerini yönetir.
 class ArSensorController extends ChangeNotifier {
   ArSensorController({
     required List<HistoricalPlace> places,
@@ -26,48 +31,72 @@ class ArSensorController extends ChangeNotifier {
         _headingStage1 = initialHeadingDegrees,
         _pitchDegrees = initialPitchDegrees,
         _pitchStage1 = initialPitchDegrees,
+        _rollStage1 = 0.0,
         _userLocation = initialSimulatedLocation,
-        _activeTargetId = initialTargetPlaceId {
+        _activeTargetId = initialTargetPlaceId,
+        _orientationFilter = ComplementaryOrientationFilter(
+          initialHeadingDegrees: initialHeadingDegrees,
+          initialPitchDegrees: initialPitchDegrees,
+        ) {
+    _updateDeclination();
     _recomputeTargets();
   }
 
-  // 1. kademe (seri — nokta/pin için)
-  static const double _pitchFastSlowAlpha = 0.08;
-  static const double _pitchFastHighAlpha = 0.20;
-  static const double _pitchFastDeadband = 0.20;
-
-  static const double _headingFastSlowAlpha = 0.10;
-  static const double _headingFastHighAlpha = 0.24;
-  static const double _headingFastDeadband = 0.25;
-
   // 2. kademe (ağır yumuşatma — metin kutusu için)
-  static const double _pitchCardAlpha = 0.08;
-  static const double _pitchCardDeadband = 0.45;
+  static const double _pitchCardAlpha = 0.10;
+  static const double _pitchCardDeadband = 0.35;
 
-  static const double _headingCardAlpha = 0.09;
-  static const double _headingCardDeadband = 0.65;
+  static const double _headingCardAlpha = 0.11;
+  static const double _headingCardDeadband = 0.50;
+
+  static const double _rollDeadband = 0.25;
+  static const double _minNotifyAngleDelta = 0.12;
+  static const int _minNotifyIntervalMs = 16; // ~60 FPS tavanı
+
+  // Çanakkale varsayılan konumu (ilk GPS gelene kadar manyetik sapma tahmini için)
+  static const LatLng _defaultReferenceLocation = LatLng(40.1553, 26.4142);
 
   static const String _prefHeadingOffsetKey = 'ar_calibration_heading_offset';
   static const String _prefPitchOffsetKey = 'ar_calibration_pitch_offset';
+  static const String _prefFovScaleKey = 'ar_calibration_fov_scale';
 
   List<HistoricalPlace> _places;
   bool _simulationMode;
   LatLng? _userLocation;
+  double? _gpsAccuracyMeters;
   double _headingDegrees;
   double _headingStage1;
   double _pitchDegrees;
   double _pitchStage1;
+  double _rollStage1;
   double _headingOffsetDegrees = 0.0;
   double _pitchOffsetDegrees = 0.0;
+  double _fovScale = 1.0;
+  double _magneticDeclinationDegrees = 0.0;
+  double? _rawCompassHeadingDegrees;
   bool _hasCompassData = false;
   bool _hasPitchData = false;
   String? _activeTargetId;
   String? _statusMessage;
 
+  final GpsKalmanFilter _gpsFilter = GpsKalmanFilter(
+    maxAccuracyMeters: 35.0,
+    processNoiseMps: 1.6,
+  );
+  final ComplementaryOrientationFilter _orientationFilter;
+
+  DateTime? _lastGyroTimestamp;
+  DateTime? _lastNotifyTimestamp;
+  double _lastNotifiedHeading = 0.0;
+  double _lastNotifiedPitch = 0.0;
+  double _lastNotifiedRoll = 0.0;
+
   List<ArTarget> _targets = const [];
 
   StreamSubscription<CompassEvent>? _compassSubscription;
   StreamSubscription<AccelerometerEvent>? _accelerometerSubscription;
+  StreamSubscription<GyroscopeEvent>? _gyroscopeSubscription;
+  StreamSubscription<MagnetometerEvent>? _magnetometerSubscription;
   StreamSubscription<Position>? _positionSubscription;
   bool _isPaused = false;
   bool _disposed = false;
@@ -75,17 +104,28 @@ class ArSensorController extends ChangeNotifier {
   bool get simulationMode => _simulationMode;
   bool get isPaused => _isPaused;
   LatLng? get userLocation => _userLocation;
+  double? get gpsAccuracyMeters => _gpsAccuracyMeters;
+  double? get compassAccuracyDegrees =>
+      _orientationFilter.lastCompassAccuracyDegrees;
+  double? get rawCompassHeadingDegrees => _rawCompassHeadingDegrees;
+  bool get isMagneticDisturbance => _orientationFilter.isMagneticDisturbance;
+  bool get isGyroscopeActive => _orientationFilter.hasGyroscope;
+  double get magneticDeclinationDegrees => _magneticDeclinationDegrees;
+
   double get headingOffsetDegrees => _headingOffsetDegrees;
   double get pitchOffsetDegrees => _pitchOffsetDegrees;
+  double get fovScale => _fovScale;
   bool get hasCalibrationOffset =>
-      _headingOffsetDegrees.abs() >= 0.5 || _pitchOffsetDegrees.abs() >= 0.5;
+      _headingOffsetDegrees.abs() >= 0.5 ||
+      _pitchOffsetDegrees.abs() >= 0.5 ||
+      (_fovScale - 1.0).abs() >= 0.02;
 
   double get headingDegrees =>
       (_headingDegrees + _headingOffsetDegrees + 360.0) % 360.0;
   double get pitchDegrees =>
       (_pitchDegrees + _pitchOffsetDegrees).clamp(-85.0, 85.0).toDouble();
 
-  /// Nokta (pin) için daha seri tepki veren 1. kademe pusula ve eğim açıları.
+  /// Nokta (pin) için daha seri tepki veren 1. kademe pusula, eğim ve roll açıları.
   double get fastHeadingDegrees =>
       ((_simulationMode ? _headingDegrees : _headingStage1) +
               _headingOffsetDegrees +
@@ -95,10 +135,47 @@ class ArSensorController extends ChangeNotifier {
       ((_simulationMode ? _pitchDegrees : _pitchStage1) + _pitchOffsetDegrees)
           .clamp(-85.0, 85.0)
           .toDouble();
+  double get rollDegrees => _simulationMode ? 0.0 : _rollStage1;
+
   bool get hasCompassData => _hasCompassData || _simulationMode;
   bool get hasPitchData => _hasPitchData || _simulationMode;
   String? get statusMessage => _statusMessage;
   List<ArTarget> get targets => _targets;
+
+  /// GPS + Pusula + Manyetik alan kalitesinin birleşik özeti.
+  ArSensorQuality get sensorQuality {
+    if (_simulationMode) return ArSensorQuality.good;
+    final gpsAcc = _gpsAccuracyMeters;
+    final compassAcc = compassAccuracyDegrees;
+    // Android sabit doğrulukları: HIGH=15, MEDIUM=30, LOW=45.
+    if (isMagneticDisturbance ||
+        (gpsAcc != null && gpsAcc > 25.0) ||
+        (compassAcc != null && (compassAcc < 0 || compassAcc > 40.0))) {
+      return ArSensorQuality.poor;
+    }
+    if ((gpsAcc != null && gpsAcc > 12.0) ||
+        (compassAcc != null && compassAcc > 25.0)) {
+      return ArSensorQuality.fair;
+    }
+    return ArSensorQuality.good;
+  }
+
+  /// Kalibrasyon ve üst bilgi bandı için kısa Türkçe sensör teşhis mesajı.
+  String? get sensorQualityHint {
+    if (_simulationMode) return null;
+    if (isMagneticDisturbance) {
+      return 'Manyetik parazit algılandı — metal/araçlardan uzaklaşıp telefonu 8 çizer gibi çevirin.';
+    }
+    final compassAcc = compassAccuracyDegrees;
+    if (compassAcc != null && (compassAcc < 0 || compassAcc > 40.0)) {
+      return 'Pusula doğruluğu düşük — telefonu havada 8 çizer gibi çevirerek kalibre edin.';
+    }
+    final gpsAcc = _gpsAccuracyMeters;
+    if (gpsAcc != null && gpsAcc > 20.0) {
+      return 'GPS sinyali zayıf (±${gpsAcc.round()} m) — açık gökyüzüne geçin.';
+    }
+    return null;
+  }
 
   ArTarget? get activeTarget {
     if (_targets.isEmpty) return null;
@@ -127,7 +204,7 @@ class ArSensorController extends ChangeNotifier {
     _safeNotify();
   }
 
-  /// Gerçek cihaz GPS ve pusula akışını başlatır (simülasyon modu kapalıysa).
+  /// Gerçek cihaz GPS, pusula ve IMU sensör füzyonunu başlatır (simülasyon kapalıysa).
   Future<void> startSensors() async {
     if (_disposed || _isPaused) return;
     if (_simulationMode) {
@@ -136,8 +213,10 @@ class ArSensorController extends ChangeNotifier {
       return;
     }
 
-    _startCompassStream();
+    _startGyroscopeStream();
     _startPitchStream();
+    _startMagnetometerStream();
+    _startCompassStream();
     await _startLocationStream();
   }
 
@@ -165,8 +244,72 @@ class ArSensorController extends ChangeNotifier {
     _compassSubscription = null;
     _accelerometerSubscription?.cancel();
     _accelerometerSubscription = null;
+    _gyroscopeSubscription?.cancel();
+    _gyroscopeSubscription = null;
+    _magnetometerSubscription?.cancel();
+    _magnetometerSubscription = null;
     _positionSubscription?.cancel();
     _positionSubscription = null;
+    _lastGyroTimestamp = null;
+  }
+
+  void _updateDeclination() {
+    // Android `heading` ve iOS `headingForCameraMode` (CMDeviceMotion xMagneticNorthZVertical)
+    // her ikisi de manyetik kuzeye göre olduğu için her iki mobil platformda sapma uygulanır.
+    final shouldApply = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    if (!shouldApply) {
+      _magneticDeclinationDegrees = 0.0;
+      return;
+    }
+    _magneticDeclinationDegrees = ArMath.estimateMagneticDeclinationDegrees(
+      _userLocation ?? _defaultReferenceLocation,
+    );
+  }
+
+  /// Android'de flutter_compass `headingForCameraMode` alanını hiç doldurmuyor (hep 0.0);
+  /// `heading` ise telefon dik tutulduğunda zaten arka kameranın yönünü veriyor.
+  /// iOS'ta `headingForCameraMode` CMDeviceMotion tabanlı gerçek kamera yönüdür.
+  double? _selectCameraHeading(CompassEvent event) {
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    final value = isAndroid
+        ? event.heading
+        : (event.headingForCameraMode ?? event.heading);
+    if (value == null || !value.isFinite) return null;
+    return value;
+  }
+
+  void _startGyroscopeStream() {
+    _gyroscopeSubscription?.cancel();
+    _lastGyroTimestamp = null;
+    if (kIsWeb) return;
+
+    try {
+      _gyroscopeSubscription = gyroscopeEventStream(
+        samplingPeriod: SensorInterval.gameInterval,
+      ).listen(
+        (event) {
+          if (_simulationMode || _isPaused || _disposed) return;
+          final now = event.timestamp;
+          final prev = _lastGyroTimestamp;
+          _lastGyroTimestamp = now;
+          if (prev == null) return;
+
+          final dtSeconds = now.difference(prev).inMicroseconds / 1e6;
+          _orientationFilter.onGyroscope(
+            gx: event.x,
+            gy: event.y,
+            gz: event.z,
+            dtSeconds: dtSeconds,
+          );
+          _syncFromOrientationFilter();
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Jiroskop bulunmayan cihazlarda ivmeölçer + pusula geri dönüşü devrede kalır.
+    }
   }
 
   void _startPitchStream() {
@@ -175,45 +318,27 @@ class ArSensorController extends ChangeNotifier {
 
     try {
       _accelerometerSubscription = accelerometerEventStream(
-        samplingPeriod: SensorInterval.uiInterval,
+        samplingPeriod: SensorInterval.gameInterval,
       ).listen(
         (event) {
-          if (_simulationMode) return;
-          final rawPitch = ArMath.calculatePitchFromAccelerometer(
+          if (_simulationMode || _isPaused || _disposed) return;
+          final hadPitch = _hasPitchData;
+          _orientationFilter.onAccelerometer(
             ax: event.x,
             ay: event.y,
             az: event.z,
-          ).clamp(-85.0, 85.0).toDouble();
+          );
+          _hasPitchData = _orientationFilter.hasPitch;
 
-          if (!_hasPitchData) {
-            _pitchStage1 = rawPitch;
-            _pitchDegrees = rawPitch;
-            _hasPitchData = true;
-            _safeNotify();
+          if (!hadPitch && _hasPitchData) {
+            _pitchStage1 = _orientationFilter.pitchDegrees;
+            _pitchDegrees = _pitchStage1;
+            _rollStage1 = _orientationFilter.rollDegrees;
+            _safeNotify(force: true);
             return;
           }
 
-          var changed = false;
-
-          // 1. kademe: Nokta (pin) için önceki seri ayarlar
-          final delta1 = rawPitch - _pitchStage1;
-          if (delta1.abs() >= _pitchFastDeadband) {
-            final alpha1 = delta1.abs() > 3.5
-                ? _pitchFastHighAlpha
-                : _pitchFastSlowAlpha;
-            _pitchStage1 += alpha1 * delta1;
-            changed = true;
-          }
-
-          // 2. kademe: Metin kutusu için güçlü yumuşatma
-          final delta2 = _pitchStage1 - _pitchDegrees;
-          if (delta2.abs() >= _pitchCardDeadband) {
-            final alpha2 = delta2.abs() > 6.0 ? 0.20 : _pitchCardAlpha;
-            _pitchDegrees += alpha2 * delta2;
-            changed = true;
-          }
-
-          if (changed) _safeNotify();
+          _syncFromOrientationFilter();
         },
         onError: (_) {},
       );
@@ -222,12 +347,39 @@ class ArSensorController extends ChangeNotifier {
     }
   }
 
+  void _startMagnetometerStream() {
+    _magnetometerSubscription?.cancel();
+    if (kIsWeb) return;
+
+    try {
+      _magnetometerSubscription = magnetometerEventStream(
+        samplingPeriod: SensorInterval.uiInterval,
+      ).listen(
+        (event) {
+          if (_simulationMode || _isPaused || _disposed) return;
+          final prevDisturbance = _orientationFilter.isMagneticDisturbance;
+          _orientationFilter.onMagnetometer(
+            mx: event.x,
+            my: event.y,
+            mz: event.z,
+          );
+          if (prevDisturbance != _orientationFilter.isMagneticDisturbance) {
+            _safeNotify(force: true);
+          }
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Manyetometre yoksa parazit uyarısı pasif kalır.
+    }
+  }
+
   void _startCompassStream() {
     _compassSubscription?.cancel();
     if (kIsWeb) {
       _statusMessage =
           'Tarayıcıda pusula sensörü yok; yönü kaydırıcıyla ayarlayabilirsiniz.';
-      _safeNotify();
+      _safeNotify(force: true);
       return;
     }
 
@@ -235,62 +387,145 @@ class ArSensorController extends ChangeNotifier {
       final events = FlutterCompass.events;
       if (events == null) {
         _statusMessage = 'Bu cihazda pusula sensörü bulunamadı.';
-        _safeNotify();
+        _safeNotify(force: true);
         return;
       }
       _compassSubscription = events.listen(
         (event) {
-          if (_simulationMode) return;
-          final heading = event.heading;
-          if (heading == null || heading.isNaN) return;
-          final normalized = (heading + 360.0) % 360.0;
+          if (_simulationMode || _isPaused || _disposed) return;
+          final rawHeading = _selectCameraHeading(event);
+          if (rawHeading == null) return;
 
-          if (!_hasCompassData) {
-            _hasCompassData = true;
-            _headingStage1 = normalized;
-            _headingDegrees = normalized;
-            _safeNotify();
+          _rawCompassHeadingDegrees = (rawHeading + 360.0) % 360.0;
+          final trueHeading =
+              (rawHeading + _magneticDeclinationDegrees + 360.0) % 360.0;
+
+          final hadCompass = _hasCompassData;
+          _orientationFilter.onCompass(
+            headingDegrees: trueHeading,
+            accuracyDegrees: event.accuracy,
+          );
+          _hasCompassData = _orientationFilter.hasHeading;
+
+          if (!hadCompass && _hasCompassData) {
+            _headingStage1 = _orientationFilter.headingDegrees;
+            _headingDegrees = _headingStage1;
+            _safeNotify(force: true);
             return;
           }
 
-          var changed = false;
-
-          // 1. kademe: Nokta (pin) için önceki seri ayarlar
-          final delta1 = ArMath.normalizeRelativeAngle(
-            normalized,
-            _headingStage1,
-          );
-          if (delta1.abs() >= _headingFastDeadband) {
-            final alpha1 = delta1.abs() > 4.0
-                ? _headingFastHighAlpha
-                : _headingFastSlowAlpha;
-            _headingStage1 = (_headingStage1 + alpha1 * delta1 + 360.0) % 360.0;
-            changed = true;
-          }
-
-          // 2. kademe: Metin kutusu için güçlü yumuşatma
-          final delta2 = ArMath.normalizeRelativeAngle(
-            _headingStage1,
-            _headingDegrees,
-          );
-          if (delta2.abs() >= _headingCardDeadband) {
-            final alpha2 = delta2.abs() > 8.0 ? 0.22 : _headingCardAlpha;
-            _headingDegrees =
-                (_headingDegrees + alpha2 * delta2 + 360.0) % 360.0;
-            changed = true;
-          }
-
-          if (changed) _safeNotify();
+          _syncFromOrientationFilter();
         },
         onError: (_) {
           _statusMessage = 'Pusula verisi okunamadı.';
-          _safeNotify();
+          _safeNotify(force: true);
         },
       );
     } catch (_) {
       _statusMessage = 'Pusula başlatılamadı; manuel yön kontrolü kullanılabilir.';
-      _safeNotify();
+      _safeNotify(force: true);
     }
+  }
+
+  /// Füzyon filtresinden 1. kademe (seri pin) ve 2. kademe (sakin kart) açılarını günceller.
+  void _syncFromOrientationFilter() {
+    _headingStage1 = _orientationFilter.headingDegrees;
+    _pitchStage1 = _orientationFilter.pitchDegrees;
+
+    final targetRoll = _orientationFilter.rollDegrees;
+    if ((targetRoll - _rollStage1).abs() >= _rollDeadband) {
+      _rollStage1 = targetRoll;
+    }
+
+    // 2. kademe: Metin kutusu için güçlü yumuşatma
+    final deltaHeadingCard = ArMath.normalizeRelativeAngle(
+      _headingStage1,
+      _headingDegrees,
+    );
+    if (deltaHeadingCard.abs() >= _headingCardDeadband) {
+      final alphaH =
+          deltaHeadingCard.abs() > 8.0 ? 0.24 : _headingCardAlpha;
+      _headingDegrees =
+          (_headingDegrees + alphaH * deltaHeadingCard + 360.0) % 360.0;
+    }
+
+    final deltaPitchCard = _pitchStage1 - _pitchDegrees;
+    if (deltaPitchCard.abs() >= _pitchCardDeadband) {
+      final alphaP = deltaPitchCard.abs() > 6.0 ? 0.22 : _pitchCardAlpha;
+      _pitchDegrees =
+          (_pitchDegrees + alphaP * deltaPitchCard).clamp(-85.0, 85.0);
+    }
+
+    // ~60 FPS sınırı ve anlamlı açı değişimi ile gereksiz rebuild'leri önle
+    final headingDelta = ArMath.normalizeRelativeAngle(
+      _headingStage1,
+      _lastNotifiedHeading,
+    ).abs();
+    final pitchDelta = (_pitchStage1 - _lastNotifiedPitch).abs();
+    final rollDelta = (_rollStage1 - _lastNotifiedRoll).abs();
+
+    if (headingDelta < _minNotifyAngleDelta &&
+        pitchDelta < _minNotifyAngleDelta &&
+        rollDelta < _rollDeadband) {
+      return;
+    }
+
+    final now = DateTime.now();
+    if (_lastNotifyTimestamp != null &&
+        now.difference(_lastNotifyTimestamp!).inMilliseconds <
+            _minNotifyIntervalMs) {
+      return;
+    }
+
+    _lastNotifyTimestamp = now;
+    _lastNotifiedHeading = _headingStage1;
+    _lastNotifiedPitch = _pitchStage1;
+    _lastNotifiedRoll = _rollStage1;
+    _safeNotify();
+  }
+
+  LocationSettings _buildArLocationSettings() {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+        distanceFilter: 1,
+        intervalDuration: const Duration(seconds: 1),
+      );
+    }
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS)) {
+      return AppleSettings(
+        accuracy: LocationAccuracy.bestForNavigation,
+        activityType: ActivityType.fitness,
+        distanceFilter: 1,
+      );
+    }
+    return const LocationSettings(
+      accuracy: LocationAccuracy.best,
+      distanceFilter: 1,
+    );
+  }
+
+  void _applyPosition(Position position) {
+    final result = _gpsFilter.update(
+      GpsMeasurement(
+        latitude: position.latitude,
+        longitude: position.longitude,
+        accuracyMeters: position.accuracy,
+        timestamp: position.timestamp,
+        speedMps: position.speed >= 0 ? position.speed : null,
+        headingDegrees: position.heading >= 0 ? position.heading : null,
+      ),
+    );
+    if (!result.accepted) return;
+
+    _userLocation = result.location;
+    _gpsAccuracyMeters = result.accuracyMeters;
+    _statusMessage = null;
+    _updateDeclination();
+    _recomputeTargets();
+    _safeNotify(force: true);
   }
 
   Future<void> _startLocationStream() async {
@@ -299,7 +534,7 @@ class ArSensorController extends ChangeNotifier {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         _statusMessage = 'Konum servisi kapalı.';
-        _safeNotify();
+        _safeNotify(force: true);
         return;
       }
 
@@ -311,43 +546,37 @@ class ArSensorController extends ChangeNotifier {
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
         _statusMessage = 'Konum izni verilmedi.';
-        _safeNotify();
+        _safeNotify(force: true);
         return;
       }
 
-      final current = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
-      if (_disposed || _isPaused || _simulationMode) return;
-      _userLocation = LatLng(current.latitude, current.longitude);
-      _statusMessage = null;
-      _recomputeTargets();
-      _safeNotify();
+      final settings = _buildArLocationSettings();
+
+      try {
+        final current = await Geolocator.getCurrentPosition(
+          locationSettings: settings,
+        );
+        if (_disposed || _isPaused || _simulationMode) return;
+        _applyPosition(current);
+      } catch (_) {
+        // İlk tekil konum başarısızsa canlı akış beklenir.
+      }
 
       _positionSubscription = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 2,
-        ),
+        locationSettings: settings,
       ).listen(
         (position) {
           if (_simulationMode || _isPaused || _disposed) return;
-          // Mevcut bir konum varken kapalı alanda oluşan yüksek sapmalı GPS sıçramalarını yok say.
-          if (_userLocation != null && position.accuracy > 60.0) return;
-          _userLocation = LatLng(position.latitude, position.longitude);
-          _recomputeTargets();
-          _safeNotify();
+          _applyPosition(position);
         },
         onError: (_) {
           _statusMessage = 'Canlı konum akışı kesildi.';
-          _safeNotify();
+          _safeNotify(force: true);
         },
       );
     } catch (_) {
       _statusMessage = 'Konum alınamadı; simülasyon modunu kullanabilirsiniz.';
-      _safeNotify();
+      _safeNotify(force: true);
     }
   }
 
@@ -355,20 +584,20 @@ class ArSensorController extends ChangeNotifier {
     if (_simulationMode == enabled) return;
     _simulationMode = enabled;
     if (enabled) {
-      _compassSubscription?.cancel();
-      _accelerometerSubscription?.cancel();
-      _positionSubscription?.cancel();
+      _cancelSensorSubscriptions();
       _statusMessage = 'Simülasyon modu etkin';
       if (_userLocation == null && _places.isNotEmpty) {
         simulateNearPlace(_places.first, distanceMeters: 45);
         return;
       }
     } else {
+      _gpsFilter.reset();
+      _orientationFilter.reset();
       _statusMessage = null;
       unawaited(startSensors());
     }
     _recomputeTargets();
-    _safeNotify();
+    _safeNotify(force: true);
   }
 
   /// Kullanıcıyı seçili [place] durağının [distanceMeters] güneyinde konumlandırır
@@ -380,9 +609,7 @@ class ArSensorController extends ChangeNotifier {
     double? headingDegrees,
   }) {
     _simulationMode = true;
-    _compassSubscription?.cancel();
-    _accelerometerSubscription?.cancel();
-    _positionSubscription?.cancel();
+    _cancelSensorSubscriptions();
     _activeTargetId = place.id;
     _userLocation = ArMath.offsetPoint(
       place.coordinates,
@@ -397,17 +624,17 @@ class ArSensorController extends ChangeNotifier {
       _headingDegrees = (activeTarget!.bearingDegrees - 35.0 + 360.0) % 360.0;
     }
     _statusMessage = 'Simülasyon: ${place.name} yakınında';
-    _safeNotify();
+    _safeNotify(force: true);
   }
 
   void setSimulatedHeading(double degrees) {
     _headingDegrees = ((degrees % 360.0) + 360.0) % 360.0;
-    _safeNotify();
+    _safeNotify(force: true);
   }
 
   void setSimulatedPitch(double degrees) {
     _pitchDegrees = degrees.clamp(-75.0, 75.0).toDouble();
-    _safeNotify();
+    _safeNotify(force: true);
   }
 
   void setSimulatedDistanceToActiveTarget(double distanceMeters) {
@@ -422,24 +649,26 @@ class ArSensorController extends ChangeNotifier {
       bearingDegrees: reverseBearing,
     );
     _recomputeTargets();
-    _safeNotify();
+    _safeNotify(force: true);
   }
 
   void selectTarget(String placeId) {
     _activeTargetId = placeId;
-    _safeNotify();
+    _safeNotify(force: true);
   }
 
-  /// Daha önce kaydedilmiş pusula/eğim kalibrasyon sapmalarını yükler.
+  /// Daha önce kaydedilmiş pusula/eğim/FOV kalibrasyon sapmalarını yükler.
   Future<void> loadSavedCalibration() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_disposed) return;
       final savedHeading = prefs.getDouble(_prefHeadingOffsetKey) ?? 0.0;
       final savedPitch = prefs.getDouble(_prefPitchOffsetKey) ?? 0.0;
+      final savedFovScale = prefs.getDouble(_prefFovScaleKey) ?? 1.0;
       _headingOffsetDegrees = savedHeading.clamp(-180.0, 180.0).toDouble();
       _pitchOffsetDegrees = savedPitch.clamp(-35.0, 35.0).toDouble();
-      _safeNotify();
+      _fovScale = savedFovScale.clamp(0.7, 1.4).toDouble();
+      _safeNotify(force: true);
     } catch (_) {
       // Depolama erişilemezse varsayılan 0° kalibrasyon korunur.
     }
@@ -450,6 +679,7 @@ class ArSensorController extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setDouble(_prefHeadingOffsetKey, _headingOffsetDegrees);
       await prefs.setDouble(_prefPitchOffsetKey, _pitchOffsetDegrees);
+      await prefs.setDouble(_prefFovScaleKey, _fovScale);
     } catch (_) {}
   }
 
@@ -457,6 +687,7 @@ class ArSensorController extends ChangeNotifier {
   void setCalibrationOffsets({
     double? headingOffsetDegrees,
     double? pitchOffsetDegrees,
+    double? fovScale,
     bool persist = true,
   }) {
     if (headingOffsetDegrees != null) {
@@ -466,7 +697,10 @@ class ArSensorController extends ChangeNotifier {
     if (pitchOffsetDegrees != null) {
       _pitchOffsetDegrees = pitchOffsetDegrees.clamp(-35.0, 35.0).toDouble();
     }
-    _safeNotify();
+    if (fovScale != null) {
+      _fovScale = fovScale.clamp(0.7, 1.4).toDouble();
+    }
+    _safeNotify(force: true);
     if (persist) {
       unawaited(_persistCalibration());
     }
@@ -486,17 +720,18 @@ class ArSensorController extends ChangeNotifier {
 
     _headingOffsetDegrees = headingDiff.clamp(-180.0, 180.0).toDouble();
     _pitchOffsetDegrees = pitchDiff;
-    _safeNotify();
+    _safeNotify(force: true);
     if (persist) {
       unawaited(_persistCalibration());
     }
   }
 
-  /// Tüm pusula ve eğim kalibrasyon sapmalarını sıfırlar.
+  /// Tüm pusula, eğim ve FOV kalibrasyon sapmalarını sıfırlar.
   void resetCalibration({bool persist = true}) {
     _headingOffsetDegrees = 0.0;
     _pitchOffsetDegrees = 0.0;
-    _safeNotify();
+    _fovScale = 1.0;
+    _safeNotify(force: true);
     if (persist) {
       unawaited(_persistCalibration());
     }
@@ -534,7 +769,7 @@ class ArSensorController extends ChangeNotifier {
     _targets = list;
   }
 
-  void _safeNotify() {
+  void _safeNotify({bool force = false}) {
     if (!_disposed) {
       notifyListeners();
     }

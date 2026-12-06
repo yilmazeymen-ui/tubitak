@@ -326,6 +326,10 @@ class _AdminMapTabState extends State<AdminMapTab> {
               TileLayer(
                 key: ValueKey('${_isSatellite}_${palette.isDark}'),
                 urlTemplate: _tileUrl(palette.isDark),
+                tileBuilder: resolveMapTileBuilder(
+                  isSatellite: _isSatellite,
+                  isDarkMode: palette.isDark,
+                ),
                 userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
                 maxNativeZoom: 19,
               ),
