@@ -48,6 +48,7 @@ class GpsFilterResult {
 class GpsKalmanFilter {
   GpsKalmanFilter({
     this.maxAccuracyMeters = 35.0,
+    this.initialMaxAccuracyMeters = 120.0,
     this.minAccuracyMeters = 3.0,
     this.processNoiseMps = 1.6,
     this.maxPlausibleSpeedMps = 12.0,
@@ -55,6 +56,9 @@ class GpsKalmanFilter {
 
   /// Mevcut bir konum varken bu değerden kötü doğruluklu ölçümler reddedilir.
   final double maxAccuracyMeters;
+
+  /// İlk konum kilidi alınırken kabul edilecek en yüksek doğruluk yarıçapı (metre).
+  final double initialMaxAccuracyMeters;
 
   /// GPS doğruluk değeri 0 veya çok küçük gelse bile kullanılacak alt sınır (metre).
   final double minAccuracyMeters;
@@ -97,10 +101,10 @@ class GpsKalmanFilter {
         ? math.max(measurement.accuracyMeters, minAccuracyMeters)
         : maxAccuracyMeters;
 
-    // İlk ölçüm: çok aşırı bozuk (> 120 m) değilse başlangıç noktası olarak kabul et.
+    // İlk ölçüm: çok aşırı bozuk değilse başlangıç noktası olarak kabul et.
     if (!isInitialized) {
       if (measurement.accuracyMeters.isFinite &&
-          measurement.accuracyMeters > 120.0) {
+          measurement.accuracyMeters > initialMaxAccuracyMeters) {
         return GpsFilterResult(
           location: measurement.latLng,
           accuracyMeters: safeAccuracy,

@@ -73,6 +73,7 @@ class MobileMapTabState extends State<MobileMapTab>
 
   StreamSubscription<LocationFix>? _liveLocationSub;
   bool _isTrackingLiveLocation = false;
+  bool _isRefreshingLocation = false;
   final Set<String> _dismissedArPlaceIds = {};
   HistoricalPlace? _activeAudioPlace;
 
@@ -90,7 +91,7 @@ class MobileMapTabState extends State<MobileMapTab>
   double? _userAccuracyMeters;
 
   static const double _initialZoom = 15.0;
-  static const double _minZoom = 11.0;
+  static const double _minZoom = 5.0;
   static const double _maxZoom = 18.5;
 
   /// Zoom'u 0.25'lik adımlara kuantize ederek yalnızca MarkerLayer'ı günceller.
@@ -159,12 +160,92 @@ class MobileMapTabState extends State<MobileMapTab>
     super.dispose();
   }
 
+  Future<void> _refreshUserLocation() async {
+    if (_isRefreshingLocation) return;
+    setState(() {
+      _isRefreshingLocation = true;
+    });
+
+    try {
+      await _liveLocationSub?.cancel();
+      _liveLocationSub = null;
+
+      final stream = await _locationService.watchLocationFixes();
+      if (!mounted) return;
+      _liveLocationSub = stream.listen(
+        (fix) {
+          if (!mounted) return;
+          setState(() {
+            _userLocation = fix.location;
+            _userAccuracyMeters = fix.accuracyMeters;
+          });
+        },
+        onError: (_) {
+          if (!mounted) return;
+          _stopLiveLocationTracking();
+        },
+      );
+
+      setState(() {
+        _isTrackingLiveLocation = true;
+      });
+
+      final current = await _locationService.getCurrentLocation();
+      if (!mounted) return;
+      setState(() {
+        _userLocation = current;
+      });
+      _animatedMapMove(current, 16.4);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Konum güncellendi.'),
+            duration: Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    } on LocationLookupException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Konum yenilenemedi. GPS/konum servisini kontrol edin.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRefreshingLocation = false;
+        });
+      }
+    }
+  }
+
   Future<void> _toggleLiveLocationTracking() async {
-    if (_isTrackingLiveLocation) {
-      if (_userLocation != null) {
-        _animatedMapMove(_userLocation!, 16.4);
-      } else {
-        await _startLiveLocationTracking(silent: false, moveCamera: true);
+    if (_isTrackingLiveLocation && _userLocation != null) {
+      _animatedMapMove(_userLocation!, 16.4);
+      try {
+        final refreshed = await _locationService.getCurrentLocation();
+        if (!mounted || !_isTrackingLiveLocation) return;
+        setState(() {
+          _userLocation = refreshed;
+        });
+        _animatedMapMove(refreshed, 16.4);
+      } catch (_) {
+        // Canlı akış arka planda devam eder.
       }
       return;
     }
@@ -212,8 +293,22 @@ class MobileMapTabState extends State<MobileMapTab>
         if (moveCamera) {
           _animatedMapMove(current, 16.0);
         }
+      } on LocationLookupException catch (e) {
+        if (!mounted || silent || _userLocation != null) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       } catch (_) {
-        // Akıştan gelen konum beklenir.
+        if (!mounted || silent || _userLocation != null) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Konum alınamadı. GPS/konum servisini kontrol edin.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
     } on LocationLookupException catch (e) {
       if (!mounted || silent) return;
@@ -867,12 +962,7 @@ class MobileMapTabState extends State<MobileMapTab>
               minZoom: _minZoom,
               maxZoom: _maxZoom,
               backgroundColor: palette.mapPlaceholderBg,
-              cameraConstraint: CameraConstraint.contain(
-                bounds: LatLngBounds(
-                  canakkaleSouthWestBound,
-                  canakkaleNorthEastBound,
-                ),
-              ),
+              cameraConstraint: const CameraConstraint.unconstrained(),
               interactionOptions: const InteractionOptions(
                 flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
               ),
@@ -1161,6 +1251,15 @@ class MobileMapTabState extends State<MobileMapTab>
                           onTap: _toggleLiveLocationTracking,
                         ),
                         const SizedBox(height: 10),
+                        _MobileMapCircleButton(
+                          key: const ValueKey('mobile_map_refresh_location'),
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Konumu Yenile',
+                          active: false,
+                          isLoading: _isRefreshingLocation,
+                          onTap: _refreshUserLocation,
+                        ),
+                        const SizedBox(height: 10),
                         if (themeController != null) ...[
                           _MobileMapCircleButton(
                             key: const ValueKey('mobile_map_theme_toggle'),
@@ -1430,6 +1529,7 @@ class _MobileMapCircleButton extends StatelessWidget {
     required this.active,
     required this.onTap,
     this.iconColorOverride,
+    this.isLoading = false,
   });
 
   final IconData icon;
@@ -1437,10 +1537,13 @@ class _MobileMapCircleButton extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
   final Color? iconColorOverride;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final foregroundColor =
+        iconColorOverride ?? (active ? Colors.white : palette.heading);
     return Tooltip(
       message: tooltip,
       child: Material(
@@ -1452,16 +1555,26 @@ class _MobileMapCircleButton extends StatelessWidget {
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: onTap,
+          onTap: isLoading ? null : onTap,
           child: SizedBox(
             width: 44,
             height: 44,
-            child: Icon(
-              icon,
-              size: 21,
-              color: iconColorOverride ??
-                  (active ? Colors.white : palette.heading),
-            ),
+            child: isLoading
+                ? Center(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: foregroundColor,
+                      ),
+                    ),
+                  )
+                : Icon(
+                    icon,
+                    size: 21,
+                    color: foregroundColor,
+                  ),
           ),
         ),
       ),

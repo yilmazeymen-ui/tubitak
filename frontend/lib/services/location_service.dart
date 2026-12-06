@@ -76,25 +76,28 @@ class LocationService {
 
   static LocationSettings _buildPlatformLocationSettings({
     int distanceFilterMeters = 2,
+    LocationAccuracy? accuracyOverride,
+    bool forceLocationManager = false,
   }) {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return AndroidSettings(
-        accuracy: LocationAccuracy.bestForNavigation,
+        accuracy: accuracyOverride ?? LocationAccuracy.high,
         distanceFilter: distanceFilterMeters,
         intervalDuration: const Duration(seconds: 1),
+        forceLocationManager: forceLocationManager,
       );
     }
     if (!kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.iOS ||
             defaultTargetPlatform == TargetPlatform.macOS)) {
       return AppleSettings(
-        accuracy: LocationAccuracy.bestForNavigation,
+        accuracy: accuracyOverride ?? LocationAccuracy.bestForNavigation,
         activityType: ActivityType.fitness,
         distanceFilter: distanceFilterMeters,
       );
     }
     return LocationSettings(
-      accuracy: LocationAccuracy.best,
+      accuracy: accuracyOverride ?? LocationAccuracy.best,
       distanceFilter: distanceFilterMeters,
     );
   }
@@ -129,13 +132,44 @@ class LocationService {
         );
       }
 
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: _buildPlatformLocationSettings(
-          distanceFilterMeters: 0,
-        ),
-      ).timeout(timeout);
+      try {
+        final position = await Geolocator.getCurrentPosition(
+          locationSettings: _buildPlatformLocationSettings(
+            distanceFilterMeters: 0,
+          ),
+        ).timeout(timeout);
+        return LatLng(position.latitude, position.longitude);
+      } catch (_) {
+        // Android'de kapalı alanlarda veya Google Play Services olmayan cihazlarda
+        // LocationManager + orta doğruluk ve son bilinen konum yedeğini dene.
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+          try {
+            final fallbackPos = await Geolocator.getCurrentPosition(
+              locationSettings: _buildPlatformLocationSettings(
+                distanceFilterMeters: 0,
+                accuracyOverride: LocationAccuracy.medium,
+                forceLocationManager: true,
+              ),
+            ).timeout(const Duration(seconds: 6));
+            return LatLng(fallbackPos.latitude, fallbackPos.longitude);
+          } catch (_) {
+            // Son bilinen konuma geç.
+          }
+        }
 
-      return LatLng(position.latitude, position.longitude);
+        if (!kIsWeb) {
+          try {
+            final lastKnown = await Geolocator.getLastKnownPosition();
+            if (lastKnown != null) {
+              return LatLng(lastKnown.latitude, lastKnown.longitude);
+            }
+          } catch (_) {
+            // Asıl hatayı ilet.
+          }
+        }
+
+        rethrow;
+      }
     } on LocationLookupException {
       rethrow;
     } on TimeoutException {
@@ -152,7 +186,7 @@ class LocationService {
   /// Yürüyüş sırasında Kalman filtreli ve doğruluk yarıçaplı canlı konum akışı başlatır.
   Future<Stream<LocationFix>> watchLocationFixes({
     int distanceFilterMeters = 2,
-    double maxAccuracyMeters = 45.0,
+    double maxAccuracyMeters = 150.0,
   }) async {
     if (positionStreamProvider != null) {
       return positionStreamProvider!().map(
@@ -189,15 +223,15 @@ class LocationService {
 
     final kalmanFilter = GpsKalmanFilter(
       maxAccuracyMeters: maxAccuracyMeters,
+      initialMaxAccuracyMeters: 500.0,
       processNoiseMps: 1.8,
     );
 
-    return Geolocator.getPositionStream(
-      locationSettings: _buildPlatformLocationSettings(
-        distanceFilterMeters: distanceFilterMeters,
-      ),
-    ).transform(
-      StreamTransformer<Position, LocationFix>.fromHandlers(
+    final isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+    StreamTransformer<Position, LocationFix> buildTransformer() {
+      return StreamTransformer<Position, LocationFix>.fromHandlers(
         handleData: (position, sink) {
           final result = kalmanFilter.update(
             GpsMeasurement(
@@ -219,8 +253,51 @@ class LocationService {
             ),
           );
         },
-      ),
+      );
+    }
+
+    if (!isAndroid) {
+      return Geolocator.getPositionStream(
+        locationSettings: _buildPlatformLocationSettings(
+          distanceFilterMeters: distanceFilterMeters,
+        ),
+      ).transform(buildTransformer());
+    }
+
+    // Android'de FusedLocationProvider hata verirse (ör. Play Services yoksa)
+    // otomatik olarak platform LocationManager akışına düş.
+    late final StreamController<LocationFix> controller;
+    StreamSubscription<LocationFix>? activeSub;
+    var usingFallback = false;
+
+    void listenStream({required bool forceLocationManager}) {
+      activeSub?.cancel();
+      activeSub = Geolocator.getPositionStream(
+        locationSettings: _buildPlatformLocationSettings(
+          distanceFilterMeters: distanceFilterMeters,
+          accuracyOverride:
+              forceLocationManager ? LocationAccuracy.medium : LocationAccuracy.high,
+          forceLocationManager: forceLocationManager,
+        ),
+      ).transform(buildTransformer()).listen(
+        controller.add,
+        onError: (Object error, StackTrace stackTrace) {
+          if (!usingFallback) {
+            usingFallback = true;
+            listenStream(forceLocationManager: true);
+          } else {
+            controller.addError(error, stackTrace);
+          }
+        },
+      );
+    }
+
+    controller = StreamController<LocationFix>(
+      onListen: () => listenStream(forceLocationManager: false),
+      onCancel: () => activeSub?.cancel(),
     );
+
+    return controller.stream;
   }
 
   /// Yürüyüş sırasında canlı konum akışı başlatır (Kalman filtreli koordinat akışı).

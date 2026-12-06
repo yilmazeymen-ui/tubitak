@@ -895,12 +895,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                 minZoom: _minZoom,
                 maxZoom: _maxZoom,
                 backgroundColor: palette.mapPlaceholderBg,
-                cameraConstraint: CameraConstraint.contain(
-                  bounds: LatLngBounds(
-                    canakkaleSouthWestBound,
-                    canakkaleNorthEastBound,
-                  ),
-                ),
+                cameraConstraint: const CameraConstraint.unconstrained(),
                 interactionOptions: const InteractionOptions(
                   flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                 ),
