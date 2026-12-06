@@ -18,6 +18,7 @@ import '../services/walking_route_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/place_clustering.dart';
 import '../widgets/add_place_dialog.dart';
+import '../widgets/custom_route_builder_dialog.dart';
 import '../widgets/map_overlay_controls.dart';
 import '../widgets/place_cluster_marker.dart';
 import '../widgets/place_detail_panel.dart';
@@ -39,6 +40,7 @@ class MapHomeScreen extends StatefulWidget {
     this.autoSelectFirstStop = false,
     this.initialPlaceId,
     this.userLocation,
+    this.initialCustomRoutePlaceIds,
     this.onBackToMenu,
   });
 
@@ -57,6 +59,9 @@ class MapHomeScreen extends StatefulWidget {
   final bool autoSelectFirstStop;
   final String? initialPlaceId;
   final LatLng? userLocation;
+
+  /// Kullanıcının "Rota Oluştur!" ile seçtiği sıralı durak kimlikleri.
+  final List<String>? initialCustomRoutePlaceIds;
   final VoidCallback? onBackToMenu;
 
   @override
@@ -95,6 +100,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
 
   MapLayerMode _layerMode = MapLayerMode.satellite;
   late bool _showRoute;
+  List<String> _activeCustomRouteIds = const [];
   PlaceCategory? _selectedCategory;
   bool? _categoryPanelExpanded;
   String _searchQuery = '';
@@ -115,6 +121,9 @@ class _MapHomeScreenState extends State<MapHomeScreen>
   void initState() {
     super.initState();
     _showRoute = widget.initialShowRoute;
+    _activeCustomRouteIds = List<String>.unmodifiable(
+      widget.initialCustomRoutePlaceIds ?? const [],
+    );
     _ownsApiService = widget.apiService == null;
     _apiService = widget.apiService ?? PlacesApiService();
     _ownsWalkingRouteService = widget.walkingRouteService == null;
@@ -220,7 +229,16 @@ class _MapHomeScreenState extends State<MapHomeScreen>
             }
           }
         } else if (widget.autoSelectFirstStop) {
-          autoSelected = merged.first;
+          if (_activeCustomRouteIds.isNotEmpty) {
+            final byId = {for (final p in merged) p.id: p};
+            for (final id in _activeCustomRouteIds) {
+              if (byId[id] != null) {
+                autoSelected = byId[id];
+                break;
+              }
+            }
+          }
+          autoSelected ??= merged.first;
         }
       }
 
@@ -354,23 +372,67 @@ class _MapHomeScreenState extends State<MapHomeScreen>
     );
   }
 
+  List<HistoricalPlace> get _routeScopedPlaces {
+    if (_activeCustomRouteIds.isEmpty) return _places;
+    final byId = {for (final p in _places) p.id: p};
+    final ordered = <HistoricalPlace>[];
+    for (final id in _activeCustomRouteIds) {
+      final place = byId[id];
+      if (place != null) {
+        ordered.add(place);
+      }
+    }
+    return ordered.isEmpty ? _places : ordered;
+  }
+
   List<HistoricalPlace> get _categoryPlaces {
-    if (_selectedCategory == null) return _places;
-    return _places
+    final base = _routeScopedPlaces;
+    if (_selectedCategory == null) return base;
+    return base
         .where((place) => place.category == _selectedCategory)
         .toList(growable: false);
   }
 
-  /// Kategori filtresi seçildiğinde ilgili kategorideki durakları kendi içinde
-  /// 1, 2, 3... şeklinde sıralar; "Tümü" seçiliyken genel durak sırasını korur.
+  /// Kategori filtresi veya kişisel rota etkinken durakları 1, 2, 3... şeklinde numaralandırır.
   Map<String, int> get _displayStopNumbers {
-    if (_selectedCategory == null) {
+    if (_selectedCategory == null && _activeCustomRouteIds.isEmpty) {
       return {for (final place in _places) place.id: place.stopNumber};
     }
     final scoped = _categoryPlaces;
     return {
       for (var i = 0; i < scoped.length; i++) scoped[i].id: i + 1,
     };
+  }
+
+  Future<void> _openEditCustomRouteDialog() async {
+    if (_places.isEmpty) return;
+    final updatedIds = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => CustomRouteBuilderDialog(
+        places: _places,
+        initialSelectedIds: _activeCustomRouteIds,
+      ),
+    );
+    if (!mounted || updatedIds == null || updatedIds.isEmpty) return;
+    setState(() {
+      _activeCustomRouteIds = List<String>.unmodifiable(updatedIds);
+      _selectedCategory = null;
+      _showRoute = true;
+      final scoped = _routeScopedPlaces;
+      if (scoped.isNotEmpty) {
+        _selectedPlace = scoped.first;
+      }
+    });
+    final scoped = _routeScopedPlaces;
+    if (scoped.isNotEmpty) {
+      _animatedMapMove(scoped.first.coordinates, 15.8);
+    }
+  }
+
+  void _clearCustomRoute() {
+    setState(() {
+      _activeCustomRouteIds = const [];
+    });
   }
 
   Map<PlaceCategory, int> get _categoryCounts {
@@ -1157,6 +1219,92 @@ class _MapHomeScreenState extends State<MapHomeScreen>
                         onTap: widget.onBackToMenu!,
                       ),
                   ],
+                ),
+              ),
+            ),
+
+          // 3b. Aktif Kişisel Rota Bilgi Bandı
+          if (_activeCustomRouteIds.isNotEmpty)
+            Positioned(
+              left: isWide ? 286 : 16,
+              right: isWide && selected != null ? 510 : 88,
+              bottom: 24,
+              child: SafeArea(
+                top: false,
+                child: Center(
+                  child: Container(
+                    key: const ValueKey('map_custom_route_banner'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.navy.withValues(alpha: 0.94),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: AppColors.skyBlue.withValues(alpha: 0.55),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.28),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.alt_route_rounded,
+                          size: 17,
+                          color: AppColors.skyBlue,
+                        ),
+                        Text(
+                          'Kişisel Rota · ${_routeScopedPlaces.length} Durak',
+                          style: const TextStyle(
+                            color: AppColors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        TextButton(
+                          key: const ValueKey('map_edit_custom_route_button'),
+                          onPressed: _openEditCustomRouteDialog,
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            foregroundColor: AppColors.skyBlue,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          child: const Text(
+                            'Düzenle',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          key: const ValueKey('map_clear_custom_route_button'),
+                          onPressed: _clearCustomRoute,
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            foregroundColor: AppColors.softSky,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          child: const Text(
+                            'Tüm Duraklar',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),

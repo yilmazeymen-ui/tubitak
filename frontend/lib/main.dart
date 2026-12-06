@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'services/app_router.dart';
@@ -112,6 +113,7 @@ class _AdimAdimCanakkaleAppState extends State<AdimAdimCanakkaleApp> {
                 ? 'Yönetim Paneli — Adım Adım Çanakkale'
                 : 'Adım Adım Çanakkale',
             debugShowCheckedModeBanner: false,
+            scrollBehavior: const _AppScrollBehavior(),
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: _themeController.themeMode,
@@ -123,4 +125,16 @@ class _AdimAdimCanakkaleAppState extends State<AdimAdimCanakkaleApp> {
       ),
     );
   }
+}
+
+class _AppScrollBehavior extends MaterialScrollBehavior {
+  const _AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+        PointerDeviceKind.trackpad,
+      };
 }

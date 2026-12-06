@@ -285,7 +285,7 @@ void main() {
     );
 
     testWidgets(
-      'ArCameraScreen renders 360° radar strip and selectable multi-target pins within 300m',
+      'ArCameraScreen renders selectable multi-target pins within 300m without top radar strip',
       (tester) async {
         const origin = LatLng(40.1490, 26.4020);
         final primary = _samplePlace(
@@ -346,7 +346,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Üstteki 360° pusula/radar şeridi kaldırılmış olmalı
+        // Üst 360° pusula/radar şeridi kaldırılmış olmalı
         expect(find.byKey(const ValueKey('ar_radar_strip')), findsNothing);
 
         // Yakın ikincil durak pin'i ekranda görünmeli, 620m'deki uzak durak görünmemeli
@@ -448,9 +448,18 @@ void main() {
           find.byKey(const ValueKey('ar_capture_memory_button')),
         );
         await tester.pump();
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 300)),
-        );
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 120)),
+          );
+          await tester.pump();
+          if (find
+              .byKey(const ValueKey('ar_memory_preview_dialog'))
+              .evaluate()
+              .isNotEmpty) {
+            break;
+          }
+        }
         await tester.pumpAndSettle();
 
         expect(

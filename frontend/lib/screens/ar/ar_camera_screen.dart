@@ -818,7 +818,7 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                 ),
               ),
 
-              // 6. Üst Bar
+              // 6. Sade Üst Bar
               Positioned(
                 top: 0,
                 left: 0,

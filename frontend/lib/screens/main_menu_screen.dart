@@ -7,6 +7,7 @@ import '../config/api_config.dart';
 import '../models/historical_place.dart';
 import '../services/app_router.dart';
 import '../services/auth_controller.dart';
+import '../services/custom_route_storage.dart';
 import '../services/local_places_storage.dart';
 import '../services/location_service.dart';
 import '../services/places_api_service.dart';
@@ -14,9 +15,11 @@ import '../services/theme_controller.dart';
 import '../theme/app_theme.dart';
 import '../utils/external_link.dart';
 import '../widgets/account_action_button.dart';
+import '../widgets/custom_route_builder_dialog.dart';
 import '../widgets/home_stats_and_showcase.dart';
 import '../widgets/nearby_places_dialog.dart';
 import '../widgets/place_symbol.dart';
+import '../widgets/smooth_scroll_view.dart';
 import '../widgets/vector_icons.dart';
 import 'map_home_screen.dart';
 
@@ -44,13 +47,16 @@ class MainMenuScreen extends StatefulWidget {
 
 class _MainMenuScreenState extends State<MainMenuScreen>
     with SingleTickerProviderStateMixin {
+  final ScrollController _scrollController = ScrollController();
   late final AnimationController _entranceController;
   late final PlacesApiService _apiService;
   late final bool _ownsApiService;
   late final LocationService _locationService;
   final LocalPlacesStorage _localStorage = const LocalPlacesStorage();
+  final CustomRouteStorage _customRouteStorage = const CustomRouteStorage();
 
   List<HistoricalPlace> _homePlaces = const [];
+  List<String> _savedCustomRouteIds = const [];
   bool _isLoadingPlaces = true;
   String? _placesError;
   bool _wasMapOpen = false;
@@ -73,6 +79,13 @@ class _MainMenuScreenState extends State<MainMenuScreen>
       }
     });
     _loadHomePlaces();
+    _loadSavedCustomRoute();
+  }
+
+  Future<void> _loadSavedCustomRoute() async {
+    final ids = await _customRouteStorage.loadRoutePlaceIds();
+    if (!mounted) return;
+    setState(() => _savedCustomRouteIds = ids);
   }
 
   @override
@@ -99,6 +112,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     if (_ownsApiService) {
       _apiService.dispose();
     }
+    _scrollController.dispose();
     _entranceController.dispose();
     super.dispose();
   }
@@ -147,6 +161,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     bool autoSelectFirstStop = false,
     String? initialPlaceId,
     LatLng? userLocation,
+    List<String>? customRoutePlaceIds,
   }) async {
     final nav =
         widget.navigationController ?? AppNavigationScope.readOf(context);
@@ -156,6 +171,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
         autoSelectFirstStop: autoSelectFirstStop,
         initialPlaceId: initialPlaceId,
         userLocation: userLocation,
+        customRoutePlaceIds: customRoutePlaceIds,
       );
       return;
     }
@@ -170,6 +186,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
           autoSelectFirstStop: autoSelectFirstStop,
           initialPlaceId: initialPlaceId,
           userLocation: userLocation,
+          initialCustomRoutePlaceIds: customRoutePlaceIds,
           onBackToMenu: () => Navigator.of(routeContext).pop(),
         ),
       ),
@@ -177,6 +194,44 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     if (mounted) {
       _loadHomePlaces();
     }
+  }
+
+  Future<void> _openCustomRouteBuilder(BuildContext context) async {
+    if (_homePlaces.isEmpty) {
+      await _loadHomePlaces();
+      if (!context.mounted) return;
+    }
+    if (_homePlaces.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Rota oluşturmak için duraklar henüz yüklenmedi.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final selectedIds = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => CustomRouteBuilderDialog(
+        places: _homePlaces,
+        initialSelectedIds: _savedCustomRouteIds,
+      ),
+    );
+
+    if (!context.mounted || selectedIds == null || selectedIds.isEmpty) return;
+
+    await _customRouteStorage.saveRoutePlaceIds(selectedIds);
+    if (!mounted) return;
+    setState(() => _savedCustomRouteIds = selectedIds);
+    if (!context.mounted) return;
+
+    await _openMap(
+      context,
+      initialShowRoute: true,
+      autoSelectFirstStop: true,
+      customRoutePlaceIds: selectedIds,
+    );
   }
 
   void _openNearbyPlaces(BuildContext context) {
@@ -352,117 +407,149 @@ class _MainMenuScreenState extends State<MainMenuScreen>
             authController: widget.authController,
           ),
 
-          // 2. Tam genişlik editöryal akış
+          // 2. Tam genişlik editöryal akış (akıcı tekerlek süzülmesi + GPU katman izolasyonu)
           Expanded(
             child: SafeArea(
               top: false,
-              child: SingleChildScrollView(
+              child: SmoothWheelScrollView(
+                controller: _scrollController,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Tam genişlik, ortasında otomatik değişen konum görselli Hero
-                    _EditorialRotatingHero(
-                      isWide: isWide,
-                      places: _homePlaces,
-                      allowNetworkPhotos: widget.enableNetworkTiles,
-                      entranceController: _entranceController,
-                      onStartExploring: () => _openMap(context),
-                      onExploreNearby: () => _openNearbyPlaces(context),
-                      onSelectPlace: (place) => _openMap(
-                        context,
-                        initialShowRoute: true,
-                        initialPlaceId: place.id,
-                      ),
-                    ),
-
-                    // Kutusuz, ince çizgili 3 sütunlu sade gezinme şeridi
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1080),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isWide ? 36 : 20,
-                            vertical: isWide ? 48 : 30,
-                          ),
-                          child: _SlideUpReveal(
-                            controller: _entranceController,
-                            beginInterval: 0.25,
-                            endInterval: 0.72,
-                            distancePx: 36,
-                            child: _EditorialFeatureStrip(
-                              isWide: isWide,
-                              onOpenMap: () => _openMap(context),
-                              onStartRoute: () => _openMap(
-                                context,
-                                initialShowRoute: true,
-                                autoSelectFirstStop: true,
-                              ),
-                              onOpenDirectory: () =>
-                                  _openPlacesDirectory(context),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Tam genişlik, ortasında otomatik değişen konum görselli Hero
+                        RepaintBoundary(
+                          child: _EditorialRotatingHero(
+                            isWide: isWide,
+                            places: _homePlaces,
+                            allowNetworkPhotos: widget.enableNetworkTiles,
+                            entranceController: _entranceController,
+                            onStartExploring: () => _openMap(context),
+                            onExploreNearby: () => _openNearbyPlaces(context),
+                            onSelectPlace: (place) => _openMap(
+                              context,
+                              initialShowRoute: true,
+                              initialPlaceId: place.id,
                             ),
                           ),
                         ),
-                      ),
-                    ),
 
-                    // 50/50 görsel + sade metin editöryal bant (artehukuk esinli)
-                    _EditorialHeritageSplitBand(
-                      isWide: isWide,
-                      places: _homePlaces,
-                      allowNetworkPhotos: widget.enableNetworkTiles,
-                      onOpenDirectory: () => _openPlacesDirectory(context),
-                      onSelectPlace: (place) => _openMap(
-                        context,
-                        initialShowRoute: true,
-                        initialPlaceId: place.id,
-                      ),
-                    ),
-
-                    // Çerçevesiz editöryal tarihî yerler vitrini
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1080),
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            isWide ? 36 : 20,
-                            isWide ? 56 : 36,
-                            isWide ? 36 : 20,
-                            isWide ? 64 : 44,
-                          ),
-                          child: _SlideUpReveal(
-                            controller: _entranceController,
-                            beginInterval: 0.55,
-                            endInterval: 0.96,
-                            distancePx: 28,
-                            child: HomePlacesShowcase(
-                              places: _homePlaces,
-                              isLoading: _isLoadingPlaces,
-                              errorMessage: _placesError,
-                              onRetry: _loadHomePlaces,
-                              onSelectPlace: (place) => _openMap(
-                                context,
-                                initialShowRoute: true,
-                                initialPlaceId: place.id,
+                        // Kutusuz, ince çizgili 3 sütunlu sade gezinme şeridi
+                        RepaintBoundary(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1080),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: isWide ? 36 : 20,
+                                  vertical: isWide ? 48 : 30,
+                                ),
+                                child: _SlideUpReveal(
+                                  controller: _entranceController,
+                                  beginInterval: 0.25,
+                                  endInterval: 0.72,
+                                  distancePx: 36,
+                                  child: _EditorialFeatureStrip(
+                                    isWide: isWide,
+                                    onOpenMap: () => _openMap(context),
+                                    onStartRoute: () => _openMap(
+                                      context,
+                                      initialShowRoute: true,
+                                      autoSelectFirstStop: true,
+                                    ),
+                                    onOpenDirectory: () =>
+                                        _openPlacesDirectory(context),
+                                  ),
+                                ),
                               ),
-                              onOpenAllOnMap: () => _openMap(context),
                             ),
                           ),
                         ),
-                      ),
-                    ),
 
-                    // Kurumumuz — Çanakkale Anadolu İmam Hatip Lisesi bölümü
-                    _EditorialSchoolSection(isWide: isWide),
+                        // 50/50 görsel + sade metin editöryal bant (artehukuk esinli)
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          child: _EditorialHeritageSplitBand(
+                            isWide: isWide,
+                            places: _homePlaces,
+                            allowNetworkPhotos: widget.enableNetworkTiles,
+                            onOpenDirectory: () =>
+                                _openPlacesDirectory(context),
+                            onSelectPlace: (place) => _openMap(
+                              context,
+                              initialShowRoute: true,
+                              initialPlaceId: place.id,
+                            ),
+                          ),
+                        ),
 
-                    // Minimalist alt bilgi şeridi
-                    _EditorialFooter(
-                      isWide: isWide,
-                      onOpenMap: () => _openMap(context),
-                      onOpenDirectory: () => _openPlacesDirectory(context),
-                      onAboutTap: () => _openAboutDialog(context),
+                        // Kişisel Rota Oluşturucu bandı ("Nereleri Görmek İstiyorsun? Rota Oluştur!")
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          child: _EditorialCustomRouteBand(
+                            isWide: isWide,
+                            places: _homePlaces,
+                            savedRouteIds: _savedCustomRouteIds,
+                            onCreateRoute: () =>
+                                _openCustomRouteBuilder(context),
+                            onOpenSavedRoute: (ids) => _openMap(
+                              context,
+                              initialShowRoute: true,
+                              autoSelectFirstStop: true,
+                              customRoutePlaceIds: ids,
+                            ),
+                          ),
+                        ),
+
+                        // Çerçevesiz editöryal tarihî yerler vitrini
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1080),
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  isWide ? 36 : 20,
+                                  isWide ? 56 : 36,
+                                  isWide ? 36 : 20,
+                                  isWide ? 64 : 44,
+                                ),
+                                child: HomePlacesShowcase(
+                                  places: _homePlaces,
+                                  isLoading: _isLoadingPlaces,
+                                  errorMessage: _placesError,
+                                  onRetry: _loadHomePlaces,
+                                  onSelectPlace: (place) => _openMap(
+                                    context,
+                                    initialShowRoute: true,
+                                    initialPlaceId: place.id,
+                                  ),
+                                  onOpenAllOnMap: () => _openMap(context),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        // Kurumumuz — Çanakkale Anadolu İmam Hatip Lisesi bölümü
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          child: _EditorialSchoolSection(isWide: isWide),
+                        ),
+
+                        // Minimalist alt bilgi şeridi
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          offsetY: 18,
+                          child: _EditorialFooter(
+                            isWide: isWide,
+                            onOpenMap: () => _openMap(context),
+                            onOpenDirectory: () =>
+                                _openPlacesDirectory(context),
+                            onAboutTap: () => _openAboutDialog(context),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
               ),
             ),
           ),
@@ -501,6 +588,8 @@ class _SlideUpReveal extends StatelessWidget {
       child: child,
       builder: (context, child) {
         final t = curved.value;
+        // Animasyon tamamlandığında GPU Opacity saveLayer yükünü tamamen kaldır.
+        if (t >= 0.999) return child!;
         return Opacity(
           opacity: t.clamp(0.0, 1.0),
           child: Transform.translate(
@@ -870,6 +959,8 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
             bytes,
             key: ValueKey(slide.key),
             fit: BoxFit.cover,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
             width: double.infinity,
             height: double.infinity,
             errorBuilder: (_, _, _) => fallback(),
@@ -881,6 +972,8 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
           ApiConfig.resolveMediaUrl(photo.assetPath),
           key: ValueKey(slide.key),
           fit: BoxFit.cover,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
           width: double.infinity,
           height: double.infinity,
           errorBuilder: (_, _, _) => fallback(),
@@ -892,6 +985,8 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
       slide.imagePath,
       key: ValueKey(slide.key),
       fit: BoxFit.cover,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
       width: double.infinity,
       height: double.infinity,
       errorBuilder: (_, _, _) => fallback(),
@@ -1669,6 +1764,393 @@ class _EditorialHeritageSplitBand extends StatelessWidget {
   }
 }
 
+/// Ana menüde Arşiv bandı ile Tarihî Yerler vitrini arasında yer alan
+/// "Nereleri Görmek İstiyorsun? Rota Oluştur!" kişisel rota planlayıcı bölümü.
+class _EditorialCustomRouteBand extends StatelessWidget {
+  const _EditorialCustomRouteBand({
+    required this.isWide,
+    required this.places,
+    required this.savedRouteIds,
+    required this.onCreateRoute,
+    required this.onOpenSavedRoute,
+  });
+
+  final bool isWide;
+  final List<HistoricalPlace> places;
+  final List<String> savedRouteIds;
+  final VoidCallback onCreateRoute;
+  final ValueChanged<List<String>> onOpenSavedRoute;
+
+  List<HistoricalPlace> _resolveSavedStops() {
+    if (savedRouteIds.isEmpty || places.isEmpty) return const [];
+    final byId = {for (final p in places) p.id: p};
+    return [
+      for (final id in savedRouteIds)
+        if (byId[id] != null) byId[id]!,
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final accent = palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
+    final savedStops = _resolveSavedStops();
+    final totalMeters =
+        CustomRoutePlanner.calculateTotalDistanceMeters(savedStops);
+    final totalMinutes = CustomRoutePlanner.estimateWalkingMinutes(totalMeters);
+
+    final leftColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < 3; i++) ...[
+              Container(
+                width: 1.5,
+                height: 20,
+                color: accent.withValues(alpha: i == 1 ? 0.95 : 0.45),
+              ),
+              if (i < 2) const SizedBox(width: 4),
+            ],
+            const SizedBox(width: 14),
+            Text(
+              'KİŞİSEL GEZİ PLANLAYICI',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 2.0,
+                color: accent,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Nereleri Görmek İstiyorsun?',
+          style: TextStyle(
+            fontFamily: 'PlayfairDisplay',
+            fontSize: isWide ? 36 : 26,
+            fontWeight: FontWeight.w500,
+            color: palette.heading,
+            height: 1.18,
+            letterSpacing: -0.2,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'İlgini çeken tarihî durakları kendin seç, gezi sıranı belirle ya da en kısa yürüyüş düzenine göre otomatik sırala; sana özel Çanakkale rotasını haritada adım adım takip et.',
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.68,
+            color: palette.mutedInk,
+          ),
+        ),
+        const SizedBox(height: 24),
+        Wrap(
+          spacing: 12,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.icon(
+              key: const ValueKey('main_menu_create_route_button'),
+              onPressed: onCreateRoute,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primaryBlue,
+                foregroundColor: AppColors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 16,
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              icon: const Icon(Icons.alt_route_rounded, size: 18),
+              label: Text(
+                savedStops.isNotEmpty ? 'Rotanı Düzenle' : 'Rota Oluştur!',
+              ),
+            ),
+            if (savedStops.isNotEmpty)
+              OutlinedButton.icon(
+                key: const ValueKey('main_menu_open_saved_route_button'),
+                onPressed: () => onOpenSavedRoute(
+                  savedStops.map((p) => p.id).toList(growable: false),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: palette.heading,
+                  side: BorderSide(
+                    color: accent.withValues(alpha: 0.72),
+                    width: 1,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 16,
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                icon: Icon(Icons.map_outlined, size: 17, color: accent),
+                label: Text('Kayıtlı Rotayı Aç (${savedStops.length} Durak)'),
+              ),
+          ],
+        ),
+      ],
+    );
+
+    final rightCard = Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: palette.cardSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.border),
+      ),
+      child: savedStops.isNotEmpty
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.route_rounded, size: 17, color: accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'KAYITLI KİŞİSEL ROTAN',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.5,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                    if (savedStops.length >= 2)
+                      Text(
+                        '~${CustomRoutePlanner.formatDistance(totalMeters)} · ~$totalMinutes dk',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.mutedInk,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                for (var i = 0; i < savedStops.take(4).length; i++) ...[
+                  Row(
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '${i + 1}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          savedStops[i].name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.heading,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        savedStops[i].category.label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: palette.mutedInk,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (i < savedStops.take(4).length - 1)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 11.5),
+                      child: Container(
+                        width: 1,
+                        height: 12,
+                        color: palette.border,
+                      ),
+                    ),
+                ],
+                if (savedStops.length > 4) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '+${savedStops.length - 4} durak daha',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.mutedInk,
+                    ),
+                  ),
+                ],
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '3 ADIMDA ÖZEL ROTAN',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.5,
+                    color: accent,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _CustomRouteStepRow(
+                  step: '01',
+                  title: 'Duraklarını Seç',
+                  subtitle: 'Camiler, kaleler, çarşılar ve anıtlardan dilediğini ekle.',
+                  accent: accent,
+                ),
+                const SizedBox(height: 12),
+                _CustomRouteStepRow(
+                  step: '02',
+                  title: 'Sırala veya Optimize Et',
+                  subtitle: 'Tek tıkla en kısa yürüyüş sırasını oluştur.',
+                  accent: accent,
+                ),
+                const SizedBox(height: 12),
+                _CustomRouteStepRow(
+                  step: '03',
+                  title: 'Haritada Adım Adım Gez',
+                  subtitle: 'Sokak bazlı yaya rotasıyla kendi turunu başlat.',
+                  accent: accent,
+                ),
+              ],
+            ),
+    );
+
+    return Container(
+      key: const ValueKey('main_menu_custom_route_band'),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: palette.scaffoldBg,
+        border: Border(
+          bottom: BorderSide(color: palette.border, width: 1),
+        ),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1080),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: isWide ? 36 : 20,
+              vertical: isWide ? 52 : 34,
+            ),
+            child: isWide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(flex: 12, child: leftColumn),
+                      const SizedBox(width: 44),
+                      Expanded(flex: 10, child: rightCard),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      leftColumn,
+                      const SizedBox(height: 24),
+                      rightCard,
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CustomRouteStepRow extends StatelessWidget {
+  const _CustomRouteStepRow({
+    required this.step,
+    required this.title,
+    required this.subtitle,
+    required this.accent,
+  });
+
+  final String step;
+  final String title;
+  final String subtitle;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          step,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.2,
+            color: accent,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: palette.heading,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: palette.mutedInk,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Sayfanın alt kısmında yer alan "Kurumumuz — Çanakkale Anadolu İmam Hatip Lisesi" bölümü.
 class _EditorialSchoolSection extends StatefulWidget {
   const _EditorialSchoolSection({required this.isWide});
@@ -1725,7 +2207,8 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
         child: Image.asset(
           'assets/images/canakkale_aihl.jpg',
           fit: BoxFit.cover,
-          filterQuality: FilterQuality.high,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
           errorBuilder: (_, _, _) => Container(
             color: palette.elevatedSurface,
             alignment: Alignment.center,

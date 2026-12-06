@@ -111,7 +111,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Açılışta doğrudan Ana Menü ve tarihî yerler vitrini görünmeli
+      // Açılışta doğrudan Ana Menü ve tarihî yerler vitrini görünmeli;
+      // masaüstünde AR Deneme Menüsü kartı ve 4 sütunlu istatistik şeridi yer almamalı.
       expect(find.textContaining('Adım Adım Çanakkale'), findsOneWidget);
       expect(find.text('Haritayı Keşfet'), findsOneWidget);
       expect(find.text('Adım Adım Rota Başlat'), findsOneWidget);
