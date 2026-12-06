@@ -130,12 +130,14 @@ class DesktopMapLaunchOptions {
     this.autoSelectFirstStop = false,
     this.initialPlaceId,
     this.userLocation,
+    this.customRoutePlaceIds,
   });
 
   final bool initialShowRoute;
   final bool autoSelectFirstStop;
   final String? initialPlaceId;
   final LatLng? userLocation;
+  final List<String>? customRoutePlaceIds;
 }
 
 /// Tüm uygulama için çoklu tarayıcı geçmişi (multi-entry history) destekli
@@ -269,6 +271,7 @@ class AppNavigationController extends ChangeNotifier {
     bool autoSelectFirstStop = false,
     String? initialPlaceId,
     LatLng? userLocation,
+    List<String>? customRoutePlaceIds,
   }) {
     _desktopMapSessionId++;
     _desktopMapOptions = DesktopMapLaunchOptions(
@@ -276,6 +279,7 @@ class AppNavigationController extends ChangeNotifier {
       autoSelectFirstStop: autoSelectFirstStop,
       initialPlaceId: initialPlaceId,
       userLocation: userLocation,
+      customRoutePlaceIds: customRoutePlaceIds,
     );
     _updateRoute(
       AppRoutePath(
@@ -607,6 +611,7 @@ class AppRouterDelegate extends RouterDelegate<AppRoutePath>
               autoSelectFirstStop: opts.autoSelectFirstStop,
               initialPlaceId: opts.initialPlaceId ?? route.placeId,
               userLocation: opts.userLocation,
+              initialCustomRoutePlaceIds: opts.customRoutePlaceIds,
               onBackToMenu: controller.closeDesktopMap,
             ),
           ),

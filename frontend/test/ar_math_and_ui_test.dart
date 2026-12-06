@@ -259,7 +259,7 @@ void main() {
     );
 
     testWidgets(
-      'ArCameraScreen renders 360° radar strip and selectable multi-target pins within 300m',
+      'ArCameraScreen renders selectable multi-target pins within 300m without top radar strip',
       (tester) async {
         const origin = LatLng(40.1490, 26.4020);
         final primary = _samplePlace(
@@ -320,9 +320,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 360° radar şeridi görünmeli ve 300 m içindeki 2 durağı saymalı
-        expect(find.byKey(const ValueKey('ar_radar_strip')), findsOneWidget);
-        expect(find.text('2 durak'), findsOneWidget);
+        // Üst 360° radar şeridi kaldırılmış olmalı
+        expect(find.byKey(const ValueKey('ar_radar_strip')), findsNothing);
 
         // Yakın ikincil durak pin'i ekranda görünmeli, 620m'deki uzak durak görünmemeli
         expect(find.byKey(const ValueKey('ar_pin_yali_camii')), findsOneWidget);

@@ -17,7 +17,6 @@ import '../../utils/ar_math.dart';
 import '../../widgets/ar_direction_arrow.dart';
 import '../../widgets/ar_memory_preview_dialog.dart';
 import '../../widgets/ar_multi_target_layer.dart';
-import '../../widgets/ar_radar_strip.dart';
 import '../../widgets/ar_time_window_overlay.dart';
 
 /// Canlı kamera görüntüsü üzerinde konum ve pusula tabanlı AR tanıtım ekranı.
@@ -652,7 +651,7 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                 ),
               ),
 
-              // 6. Üst Bar + 360° Radar Şeridi
+              // 6. Sade Üst Bar
               Positioned(
                 top: 0,
                 left: 0,
@@ -661,50 +660,37 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                   bottom: false,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            _HudCircleButton(
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: 'Geri Dön',
-                              onPressed: () => Navigator.of(context).pop(),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _CompassHeaderPill(
-                                targetName:
-                                    baseTarget?.place.name ?? 'Durak yok',
-                                onTapTarget: targets.length > 1
-                                    ? () =>
-                                        _openTargetPicker(targets, baseTarget)
-                                    : null,
-                              ),
-                            ),
-                            if (widget.simulationMode) ...[
-                              const SizedBox(width: 10),
-                              _HudCircleButton(
-                                key: const ValueKey('ar_sim_panel_toggle'),
-                                icon: Icons.tune_rounded,
-                                tooltip: 'Simülasyon Kontrolleri',
-                                active: _showSimulationPanel,
-                                onPressed: () => setState(
-                                  () => _showSimulationPanel =
-                                      !_showSimulationPanel,
-                                ),
-                              ),
-                            ],
-                          ],
+                        _HudCircleButton(
+                          icon: Icons.arrow_back_rounded,
+                          tooltip: 'Geri Dön',
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
-                        const SizedBox(height: 8),
-                        ArRadarStrip(
-                          headingDegrees: heading,
-                          targets: targets,
-                          activeTarget: target,
-                          radarRadiusMeters: widget.nearbyPinRadiusMeters,
-                          onSelectTarget: _selectTargetInPlace,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _CompassHeaderPill(
+                            targetName:
+                                baseTarget?.place.name ?? 'Durak yok',
+                            onTapTarget: targets.length > 1
+                                ? () =>
+                                    _openTargetPicker(targets, baseTarget)
+                                : null,
+                          ),
                         ),
+                        if (widget.simulationMode) ...[
+                          const SizedBox(width: 10),
+                          _HudCircleButton(
+                            key: const ValueKey('ar_sim_panel_toggle'),
+                            icon: Icons.tune_rounded,
+                            tooltip: 'Simülasyon Kontrolleri',
+                            active: _showSimulationPanel,
+                            onPressed: () => setState(
+                              () => _showSimulationPanel =
+                                  !_showSimulationPanel,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -720,7 +706,7 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                   child: SafeArea(
                     bottom: false,
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 108),
+                      padding: const EdgeInsets.only(top: 62),
                       child: _ArFocusCueBanner(
                         key: const ValueKey('ar_focus_cue_banner'),
                         cue: activeCue,
