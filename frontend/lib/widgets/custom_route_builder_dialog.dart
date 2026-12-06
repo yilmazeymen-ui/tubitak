@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../config/api_config.dart';
 import '../models/historical_place.dart';
 import '../theme/app_theme.dart';
 import 'place_symbol.dart';
@@ -80,10 +81,12 @@ class CustomRouteBuilderDialog extends StatefulWidget {
     super.key,
     required this.places,
     this.initialSelectedIds = const [],
+    this.allowNetworkPhotos = true,
   });
 
   final List<HistoricalPlace> places;
   final List<String> initialSelectedIds;
+  final bool allowNetworkPhotos;
 
   @override
   State<CustomRouteBuilderDialog> createState() =>
@@ -96,6 +99,8 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
 
   PlaceCategory? _selectedCategory;
   String _searchQuery = '';
+  HistoricalPlace? _previewPlace;
+  int _previewPhotoIndex = 0;
 
   @override
   void initState() {
@@ -109,6 +114,11 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
         }
       }
     }
+    if (_selectedStops.isNotEmpty) {
+      _previewPlace = _selectedStops.last;
+    } else if (widget.places.isNotEmpty) {
+      _previewPlace = widget.places.first;
+    }
   }
 
   @override
@@ -120,6 +130,37 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
   bool _isSelected(HistoricalPlace place) =>
       _selectedStops.any((p) => p.id == place.id);
 
+  void _setPreviewPlace(HistoricalPlace place) {
+    if (_previewPlace?.id == place.id) return;
+    setState(() {
+      _previewPlace = place;
+      _previewPhotoIndex = 0;
+    });
+  }
+
+  List<PlacePhoto> _displayablePhotos(HistoricalPlace place) {
+    return place.photos
+        .where(
+          (photo) =>
+              photo.assetPath.isNotEmpty &&
+              (widget.allowNetworkPhotos || !photo.isNetworkImage),
+        )
+        .toList(growable: false);
+  }
+
+  void _stepPreviewPhoto(int delta) {
+    final place = _previewPlace;
+    if (place == null) return;
+    final photos = _displayablePhotos(place);
+    if (photos.length < 2) return;
+    setState(() {
+      _previewPhotoIndex = (_previewPhotoIndex + delta) % photos.length;
+      if (_previewPhotoIndex < 0) {
+        _previewPhotoIndex += photos.length;
+      }
+    });
+  }
+
   void _togglePlace(HistoricalPlace place) {
     setState(() {
       final existingIdx = _selectedStops.indexWhere((p) => p.id == place.id);
@@ -127,6 +168,10 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
         _selectedStops.removeAt(existingIdx);
       } else {
         _selectedStops.add(place);
+      }
+      if (_previewPlace?.id != place.id) {
+        _previewPlace = place;
+        _previewPhotoIndex = 0;
       }
     });
   }
@@ -264,77 +309,95 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
                   itemBuilder: (context, index) {
                     final place = filtered[index];
                     final selected = _isSelected(place);
+                    final isPreviewed = _previewPlace?.id == place.id;
                     final orderIndex = selected
                         ? _selectedStops.indexWhere((p) => p.id == place.id) + 1
                         : null;
+                    final placePhotos = _displayablePhotos(place);
 
-                    return ListTile(
-                      key: ValueKey('custom_route_catalog_${place.id}'),
-                      dense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      onTap: () => _togglePlace(place),
-                      leading: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? accent
-                              : place.category.color.withValues(alpha: 0.16),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: selected
-                                ? accent
-                                : place.category.color.withValues(alpha: 0.45),
+                    return MouseRegion(
+                      onEnter: (_) => _setPreviewPlace(place),
+                      child: ListTile(
+                        key: ValueKey('custom_route_catalog_${place.id}'),
+                        dense: true,
+                        selected: isPreviewed,
+                        selectedTileColor: accent.withValues(alpha: 0.08),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        onTap: () => _togglePlace(place),
+                        leading: GestureDetector(
+                          onTap: () => _setPreviewPlace(place),
+                          child: _PlaceThumbnail(
+                            place: place,
+                            photo: placePhotos.isNotEmpty
+                                ? placePhotos.first
+                                : null,
+                            allowNetworkPhotos: widget.allowNetworkPhotos,
+                            size: 44,
+                            selected: selected,
+                            orderIndex: orderIndex,
+                            accent: accent,
                           ),
                         ),
-                        alignment: Alignment.center,
-                        child: selected
-                            ? Text(
-                                '$orderIndex',
-                                style: TextStyle(
-                                  color: palette.isDark
-                                      ? AppColors.deepSea
-                                      : AppColors.white,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
+                        title: Text(
+                          place.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: palette.heading,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${place.category.label}${place.yearLabel.isNotEmpty ? ' · ${place.yearLabel}' : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: palette.mutedInk,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (placePhotos.isNotEmpty)
+                              IconButton(
+                                key: ValueKey(
+                                  'custom_route_preview_btn_${place.id}',
                                 ),
-                              )
-                            : PlaceSymbol(
-                                type: place.symbolType,
-                                size: 16,
-                                color: palette.readableAccent(
-                                  place.category.color,
+                                tooltip: 'Görseli Önizle',
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 28,
+                                  minHeight: 28,
+                                ),
+                                onPressed: () => _setPreviewPlace(place),
+                                icon: Icon(
+                                  Icons.photo_outlined,
+                                  size: 16,
+                                  color: isPreviewed
+                                      ? accent
+                                      : palette.mutedInk
+                                          .withValues(alpha: 0.75),
                                 ),
                               ),
-                      ),
-                      title: Text(
-                        place.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.heading,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
+                            const SizedBox(width: 2),
+                            Icon(
+                              selected
+                                  ? Icons.check_circle_rounded
+                                  : Icons.add_circle_outline_rounded,
+                              color: selected ? accent : palette.mutedInk,
+                              size: 20,
+                            ),
+                          ],
                         ),
-                      ),
-                      subtitle: Text(
-                        '${place.category.label}${place.yearLabel.isNotEmpty ? ' · ${place.yearLabel}' : ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.mutedInk,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                      trailing: Icon(
-                        selected
-                            ? Icons.check_circle_rounded
-                            : Icons.add_circle_outline_rounded,
-                        color: selected ? accent : palette.mutedInk,
-                        size: 20,
                       ),
                     );
                   },
@@ -420,24 +483,24 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
           Expanded(
             child: _selectedStops.isEmpty
                 ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(12),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             Icons.route_outlined,
-                            size: 36,
+                            size: isWide ? 36 : 24,
                             color: palette.mutedInk.withValues(alpha: 0.55),
                           ),
-                          const SizedBox(height: 10),
+                          SizedBox(height: isWide ? 10 : 6),
                           Text(
-                            'Görmek istediğin durakları soldaki listeden seçerek kendi rotanı oluştur.',
+                            'Görmek istediğin durakları listeden seçerek kendi rotanı oluştur.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: palette.mutedInk,
-                              fontSize: 12.5,
-                              height: 1.45,
+                              fontSize: 12,
+                              height: 1.4,
                             ),
                           ),
                         ],
@@ -449,112 +512,125 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
                     separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (context, index) {
                       final stop = _selectedStops[index];
-                      return Container(
-                        key: ValueKey('custom_route_selected_${stop.id}'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.cardSurface,
+                      final stopPhotos = _displayablePhotos(stop);
+                      final isPreviewed = _previewPlace?.id == stop.id;
+                      return MouseRegion(
+                        onEnter: (_) => _setPreviewPlace(stop),
+                        child: InkWell(
+                          key: ValueKey('custom_route_selected_${stop.id}'),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: palette.border),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 24,
-                              height: 24,
-                              decoration: BoxDecoration(
-                                color: accent.withValues(alpha: 0.16),
-                                shape: BoxShape.circle,
+                          onTap: () => _setPreviewPlace(stop),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.cardSurface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isPreviewed
+                                    ? accent.withValues(alpha: 0.7)
+                                    : palette.border,
                               ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                '${index + 1}',
-                                style: TextStyle(
-                                  color: accent,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 11.5,
+                            ),
+                            child: Row(
+                              children: [
+                                _PlaceThumbnail(
+                                  place: stop,
+                                  photo: stopPhotos.isNotEmpty
+                                      ? stopPhotos.first
+                                      : null,
+                                  allowNetworkPhotos:
+                                      widget.allowNetworkPhotos,
+                                  size: 34,
+                                  selected: true,
+                                  orderIndex: index + 1,
+                                  accent: accent,
                                 ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    stop.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: palette.heading,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12.5,
-                                    ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        stop.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: palette.heading,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                      Text(
+                                        stop.category.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: palette.mutedInk,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  Text(
-                                    stop.category.label,
-                                    style: TextStyle(
-                                      color: palette.mutedInk,
-                                      fontSize: 11,
-                                    ),
+                                ),
+                                IconButton(
+                                  key: ValueKey('custom_route_up_${stop.id}'),
+                                  tooltip: 'Yukarı Taşı',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 28,
+                                    minHeight: 28,
                                   ),
-                                ],
-                              ),
+                                  onPressed: index > 0
+                                      ? () => _moveStop(index, -1)
+                                      : null,
+                                  icon: const Icon(
+                                    Icons.keyboard_arrow_up_rounded,
+                                    size: 18,
+                                  ),
+                                ),
+                                IconButton(
+                                  key: ValueKey('custom_route_down_${stop.id}'),
+                                  tooltip: 'Aşağı Taşı',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 28,
+                                    minHeight: 28,
+                                  ),
+                                  onPressed: index < _selectedStops.length - 1
+                                      ? () => _moveStop(index, 1)
+                                      : null,
+                                  icon: const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 18,
+                                  ),
+                                ),
+                                IconButton(
+                                  key: ValueKey(
+                                    'custom_route_remove_${stop.id}',
+                                  ),
+                                  tooltip: 'Rotadan Çıkar',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 28,
+                                    minHeight: 28,
+                                  ),
+                                  onPressed: () => _togglePlace(stop),
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    size: 17,
+                                    color: palette.mutedInk,
+                                  ),
+                                ),
+                              ],
                             ),
-                            IconButton(
-                              key: ValueKey('custom_route_up_${stop.id}'),
-                              tooltip: 'Yukarı Taşı',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 28,
-                                minHeight: 28,
-                              ),
-                              onPressed: index > 0
-                                  ? () => _moveStop(index, -1)
-                                  : null,
-                              icon: const Icon(
-                                Icons.keyboard_arrow_up_rounded,
-                                size: 18,
-                              ),
-                            ),
-                            IconButton(
-                              key: ValueKey('custom_route_down_${stop.id}'),
-                              tooltip: 'Aşağı Taşı',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 28,
-                                minHeight: 28,
-                              ),
-                              onPressed: index < _selectedStops.length - 1
-                                  ? () => _moveStop(index, 1)
-                                  : null,
-                              icon: const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 18,
-                              ),
-                            ),
-                            IconButton(
-                              key: ValueKey('custom_route_remove_${stop.id}'),
-                              tooltip: 'Rotadan Çıkar',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 28,
-                                minHeight: 28,
-                              ),
-                              onPressed: () => _togglePlace(stop),
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 17,
-                                color: palette.mutedInk,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       );
                     },
@@ -563,6 +639,41 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
         ],
       ),
     );
+
+    final previewPlace = _previewPlace;
+    final previewPhotos = previewPlace != null
+        ? _displayablePhotos(previewPlace)
+        : const <PlacePhoto>[];
+    final safePreviewIndex = previewPhotos.isEmpty
+        ? 0
+        : _previewPhotoIndex.clamp(0, previewPhotos.length - 1);
+
+    final Widget? previewCard = previewPlace == null
+        ? null
+        : _PlacePreviewCard(
+            key: const ValueKey('custom_route_preview_card'),
+            place: previewPlace,
+            photos: previewPhotos,
+            photoIndex: safePreviewIndex,
+            allowNetworkPhotos: widget.allowNetworkPhotos,
+            isSelected: _isSelected(previewPlace),
+            compact: !isWide,
+            accent: accent,
+            onPrevPhoto: () => _stepPreviewPhoto(-1),
+            onNextPhoto: () => _stepPreviewPhoto(1),
+            onToggleSelect: () => _togglePlace(previewPlace),
+          );
+
+    final rightColumn = isWide && previewCard != null
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              previewCard,
+              const SizedBox(height: 12),
+              Expanded(child: selectedPanel),
+            ],
+          )
+        : selectedPanel;
 
     return Dialog(
       key: const ValueKey('custom_route_builder_dialog'),
@@ -574,8 +685,8 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: isWide ? 880 : 540,
-          maxHeight: size.height * 0.86,
+          maxWidth: isWide ? 960 : 540,
+          maxHeight: size.height * 0.88,
         ),
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -623,21 +734,25 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
               Divider(height: 1, color: palette.border),
               const SizedBox(height: 14),
 
-              // İçerik: Sol (durak seçimi) + Sağ (seçili rota)
+              // İçerik: Sol (durak seçimi) + Sağ (görsel önizleme + seçili rota)
               Expanded(
                 child: isWide
                     ? Row(
                         children: [
                           Expanded(flex: 11, child: catalogPanel),
                           const SizedBox(width: 16),
-                          Expanded(flex: 10, child: selectedPanel),
+                          Expanded(flex: 11, child: rightColumn),
                         ],
                       )
                     : Column(
                         children: [
+                          if (previewCard != null) ...[
+                            previewCard,
+                            const SizedBox(height: 10),
+                          ],
                           Expanded(flex: 11, child: catalogPanel),
-                          const SizedBox(height: 12),
-                          Expanded(flex: 9, child: selectedPanel),
+                          const SizedBox(height: 10),
+                          Expanded(flex: 8, child: selectedPanel),
                         ],
                       ),
               ),
@@ -654,40 +769,629 @@ class _CustomRouteBuilderDialogState extends State<CustomRouteBuilderDialog> {
                     onPressed: () => Navigator.of(context).pop(),
                     child: const Text('Vazgeç'),
                   ),
-                  const SizedBox(width: 10),
-                  FilledButton.icon(
-                    key: const ValueKey('custom_route_start_button'),
-                    onPressed: _selectedStops.isEmpty
-                        ? null
-                        : () => Navigator.of(context).pop(
-                              _selectedStops
-                                  .map((p) => p.id)
-                                  .toList(growable: false),
-                            ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.primaryBlue,
-                      foregroundColor: AppColors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FilledButton.icon(
+                      key: const ValueKey('custom_route_start_button'),
+                      onPressed: _selectedStops.isEmpty
+                          ? null
+                          : () => Navigator.of(context).pop(
+                                _selectedStops
+                                    .map((p) => p.id)
+                                    .toList(growable: false),
+                              ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: AppColors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isWide ? 20 : 12,
+                          vertical: isWide ? 14 : 11,
+                        ),
                       ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 14,
+                      icon: const Icon(Icons.map_rounded, size: 18),
+                      label: Text(
+                        _selectedStops.length >= 2
+                            ? 'Rotayı Başlat (${_selectedStops.length} Durak)'
+                            : (_selectedStops.length == 1
+                                ? 'Durağı Haritada Aç'
+                                : 'En Az 1 Durak Seçin'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                    ),
-                    icon: const Icon(Icons.map_rounded, size: 18),
-                    label: Text(
-                      _selectedStops.length >= 2
-                          ? 'Rotayı Haritada Başlat (${_selectedStops.length} Durak)'
-                          : (_selectedStops.length == 1
-                              ? 'Durağı Haritada Aç'
-                              : 'En Az 1 Durak Seçin'),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
                 ],
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaceThumbnail extends StatelessWidget {
+  const _PlaceThumbnail({
+    required this.place,
+    required this.photo,
+    required this.allowNetworkPhotos,
+    required this.size,
+    required this.selected,
+    required this.orderIndex,
+    required this.accent,
+  });
+
+  final HistoricalPlace place;
+  final PlacePhoto? photo;
+  final bool allowNetworkPhotos;
+  final double size;
+  final bool selected;
+  final int? orderIndex;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final hasPhoto = photo != null;
+    final radius = BorderRadius.circular(hasPhoto ? 9 : size / 2);
+
+    Widget content;
+    if (hasPhoto) {
+      content = ClipRRect(
+        borderRadius: radius,
+        child: _PlacePhotoImage(
+          photo: photo!,
+          allowNetworkPhotos: allowNetworkPhotos,
+          fallback: _fallbackIcon(palette),
+        ),
+      );
+    } else {
+      content = _fallbackIcon(palette);
+    }
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: selected
+                    ? accent
+                    : place.category.color.withValues(alpha: 0.45),
+                width: selected ? 1.8 : 1.0,
+              ),
+            ),
+            child: content,
+          ),
+          if (selected && orderIndex != null)
+            Positioned(
+              right: -1,
+              bottom: -1,
+              child: Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: palette.cardSurface,
+                    width: 1.5,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '$orderIndex',
+                  style: TextStyle(
+                    color: palette.isDark
+                        ? AppColors.deepSea
+                        : AppColors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 9.5,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fallbackIcon(AppPalette palette) {
+    return Container(
+      decoration: BoxDecoration(
+        color: selected
+            ? accent.withValues(alpha: 0.22)
+            : place.category.color.withValues(alpha: 0.16),
+        shape: photo != null ? BoxShape.rectangle : BoxShape.circle,
+        borderRadius: photo != null ? BorderRadius.circular(8) : null,
+      ),
+      alignment: Alignment.center,
+      child: PlaceSymbol(
+        type: place.symbolType,
+        size: size * 0.45,
+        color: palette.readableAccent(place.category.color),
+      ),
+    );
+  }
+}
+
+class _PlacePreviewCard extends StatelessWidget {
+  const _PlacePreviewCard({
+    super.key,
+    required this.place,
+    required this.photos,
+    required this.photoIndex,
+    required this.allowNetworkPhotos,
+    required this.isSelected,
+    required this.compact,
+    required this.accent,
+    required this.onPrevPhoto,
+    required this.onNextPhoto,
+    required this.onToggleSelect,
+  });
+
+  final HistoricalPlace place;
+  final List<PlacePhoto> photos;
+  final int photoIndex;
+  final bool allowNetworkPhotos;
+  final bool isSelected;
+  final bool compact;
+  final Color accent;
+  final VoidCallback onPrevPhoto;
+  final VoidCallback onNextPhoto;
+  final VoidCallback onToggleSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final activePhoto = photos.isNotEmpty ? photos[photoIndex] : null;
+    final periodLabel = activePhoto != null
+        ? (activePhoto.period == PhotoPeriod.old ? 'Eski' : 'Yeni')
+        : null;
+    final subtitleText = activePhoto != null &&
+            activePhoto.displayCaption.isNotEmpty
+        ? activePhoto.displayCaption
+        : (place.summary.isNotEmpty ? place.summary : place.subtitle);
+
+    if (compact) {
+      return Container(
+        height: 86,
+        decoration: BoxDecoration(
+          color: palette.pageBg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: palette.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 112,
+              height: double.infinity,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (activePhoto != null)
+                    _PlacePhotoImage(
+                      photo: activePhoto,
+                      allowNetworkPhotos: allowNetworkPhotos,
+                      fallback: _emptyPhotoPlaceholder(palette),
+                    )
+                  else
+                    _emptyPhotoPlaceholder(palette),
+                  if (photos.length > 1)
+                    Positioned(
+                      right: 4,
+                      bottom: 4,
+                      child: _PhotoPill(
+                        label: '${photoIndex + 1}/${photos.length}',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            place.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.heading,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                        if (photos.length > 1) ...[
+                          InkWell(
+                            key: const ValueKey('custom_route_preview_prev'),
+                            onTap: onPrevPhoto,
+                            child: Icon(
+                              Icons.chevron_left_rounded,
+                              size: 18,
+                              color: palette.mutedInk,
+                            ),
+                          ),
+                          InkWell(
+                            key: const ValueKey('custom_route_preview_next'),
+                            onTap: onNextPhoto,
+                            child: Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: palette.mutedInk,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitleText,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.mutedInk,
+                        fontSize: 11,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      height: 196,
+      decoration: BoxDecoration(
+        color: palette.pageBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: activePhoto != null
+                ? KeyedSubtree(
+                    key: ValueKey('${place.id}_$photoIndex'),
+                    child: _PlacePhotoImage(
+                      photo: activePhoto,
+                      allowNetworkPhotos: allowNetworkPhotos,
+                      fallback: _emptyPhotoPlaceholder(palette),
+                    ),
+                  )
+                : KeyedSubtree(
+                    key: ValueKey('${place.id}_empty'),
+                    child: _emptyPhotoPlaceholder(palette),
+                  ),
+          ),
+
+          // Alt okunabilirlik gradyanı
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.black.withValues(alpha: 0.25),
+                  Colors.transparent,
+                  Colors.black.withValues(alpha: 0.82),
+                ],
+                stops: const [0.0, 0.42, 1.0],
+              ),
+            ),
+          ),
+
+          // Üst rozetler (dönem, fotoğraf sayacı, hızlı ekle/çıkar)
+          Positioned(
+            top: 10,
+            left: 10,
+            right: 10,
+            child: Row(
+              children: [
+                if (periodLabel != null)
+                  _PhotoPill(
+                    label: periodLabel,
+                    accentColor: activePhoto!.period == PhotoPeriod.old
+                        ? const Color(0xFFD99A4E)
+                        : accent,
+                  ),
+                if (photos.length > 1) ...[
+                  const SizedBox(width: 6),
+                  _PhotoPill(label: '${photoIndex + 1} / ${photos.length}'),
+                ],
+                const Spacer(),
+                Material(
+                  color: isSelected
+                      ? accent
+                      : Colors.black.withValues(alpha: 0.52),
+                  borderRadius: BorderRadius.circular(999),
+                  child: InkWell(
+                    onTap: onToggleSelect,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isSelected
+                                ? Icons.check_rounded
+                                : Icons.add_rounded,
+                            size: 13,
+                            color: isSelected && palette.isDark
+                                ? AppColors.deepSea
+                                : Colors.white,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            isSelected ? 'Rotada' : 'Rotaya Ekle',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected && palette.isDark
+                                  ? AppColors.deepSea
+                                  : Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Çoklu fotoğraf sağ/sol okları
+          if (photos.length > 1) ...[
+            Positioned(
+              left: 8,
+              top: 0,
+              bottom: 24,
+              child: Center(
+                child: _PreviewNavArrow(
+                  key: const ValueKey('custom_route_preview_prev'),
+                  icon: Icons.chevron_left_rounded,
+                  tooltip: 'Önceki görsel',
+                  onTap: onPrevPhoto,
+                ),
+              ),
+            ),
+            Positioned(
+              right: 8,
+              top: 0,
+              bottom: 24,
+              child: Center(
+                child: _PreviewNavArrow(
+                  key: const ValueKey('custom_route_preview_next'),
+                  icon: Icons.chevron_right_rounded,
+                  tooltip: 'Sonraki görsel',
+                  onTap: onNextPhoto,
+                ),
+              ),
+            ),
+          ],
+
+          // Alt bilgi metni
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 10,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  place.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    shadows: [
+                      Shadow(
+                        color: Colors.black54,
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitleText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.88),
+                    fontSize: 11.5,
+                    height: 1.25,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyPhotoPlaceholder(AppPalette palette) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            place.category.color.withValues(alpha: 0.24),
+            palette.pageBg,
+          ],
+        ),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PlaceSymbol(
+              type: place.symbolType,
+              size: compact ? 24 : 34,
+              color: palette.readableAccent(place.category.color),
+            ),
+            if (!compact) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Bu durak için görsel henüz eklenmemiş',
+                style: TextStyle(
+                  color: palette.mutedInk,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 18),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlacePhotoImage extends StatelessWidget {
+  const _PlacePhotoImage({
+    required this.photo,
+    required this.allowNetworkPhotos,
+    required this.fallback,
+  });
+
+  final PlacePhoto photo;
+  final bool allowNetworkPhotos;
+  final Widget fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    if (photo.assetPath.isEmpty) return fallback;
+
+    if (photo.isDataUri) {
+      final bytes = photo.decodeDataUri();
+      if (bytes != null) {
+        return Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => fallback,
+        );
+      }
+      return fallback;
+    }
+
+    if (photo.isNetworkImage) {
+      if (!allowNetworkPhotos) return fallback;
+      return Image.network(
+        ApiConfig.resolveMediaUrl(photo.assetPath),
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+
+    return Image.asset(
+      photo.assetPath,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => fallback,
+    );
+  }
+}
+
+class _PhotoPill extends StatelessWidget {
+  const _PhotoPill({required this.label, this.accentColor});
+
+  final String label;
+  final Color? accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.56),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: (accentColor ?? Colors.white).withValues(alpha: 0.45),
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: accentColor ?? Colors.white,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewNavArrow extends StatelessWidget {
+  const _PreviewNavArrow({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.48),
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Icon(icon, size: 18, color: Colors.white),
           ),
         ),
       ),

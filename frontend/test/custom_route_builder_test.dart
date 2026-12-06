@@ -230,5 +230,116 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'shows place photo preview card and switches photos on desktop and mobile',
+      (tester) async {
+        final placesWithPhotos = [
+          HistoricalPlace(
+            id: 'saat_kulesi',
+            stopNumber: 1,
+            name: 'Çanakkale Saat Kulesi',
+            subtitle: 'İskele Meydanı',
+            category: PlaceCategory.monument,
+            era: HistoricalEra.ottoman,
+            yearLabel: '1897',
+            coordinates: const LatLng(40.1496, 26.4048),
+            symbolType: PlaceSymbolType.clockTower,
+            imageFolder: 'assets/images/saat_kulesi/',
+            photos: const [
+              PlacePhoto(
+                assetPath: 'assets/images/saat_kulesi/1.jpg',
+                caption: '[Eski] Saat Kulesi 1900',
+              ),
+              PlacePhoto(
+                assetPath: 'assets/images/saat_kulesi/2.jpg',
+                caption: '[Yeni] Saat Kulesi Günümüz',
+              ),
+            ],
+            summary: '1897 tarihli simge kule.',
+            history: 'Tarihçe.',
+            culturalNote: '',
+            address: 'Merkez',
+            sources: const [],
+          ),
+          HistoricalPlace(
+            id: 'cimenlik_kalesi',
+            stopNumber: 2,
+            name: 'Çimenlik Kalesi',
+            subtitle: 'Boğaz Girişi',
+            category: PlaceCategory.castle,
+            era: HistoricalEra.ottoman,
+            yearLabel: '1462',
+            coordinates: const LatLng(40.1460, 26.4000),
+            symbolType: PlaceSymbolType.castle,
+            imageFolder: 'assets/images/cimenlik_kalesi/',
+            photos: const [
+              PlacePhoto(
+                assetPath: 'assets/images/cimenlik_kalesi/1.jpg',
+                caption: '[Eski] Kale-i Sultaniye',
+              ),
+            ],
+            summary: 'Fatih Sultan Mehmed tarafından yaptırılan kale.',
+            history: 'Tarihçe.',
+            culturalNote: '',
+            address: 'Merkez',
+            sources: const [],
+          ),
+        ];
+
+        // 1. Desktop (1280x900)
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: CustomRouteBuilderDialog(
+                places: placesWithPhotos,
+                allowNetworkPhotos: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('custom_route_preview_card')),
+          findsOneWidget,
+        );
+        expect(find.text('1 / 2'), findsOneWidget);
+        expect(find.text('Eski'), findsOneWidget);
+        expect(find.text('Saat Kulesi 1900'), findsOneWidget);
+
+        // Sonraki fotoğrafa geç
+        await tester.tap(
+          find.byKey(const ValueKey('custom_route_preview_next')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('2 / 2'), findsOneWidget);
+        expect(find.text('Yeni'), findsOneWidget);
+        expect(find.text('Saat Kulesi Günümüz'), findsOneWidget);
+
+        // Diğer durağın önizleme butonuna bas
+        await tester.tap(
+          find.byKey(const ValueKey('custom_route_preview_btn_cimenlik_kalesi')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Kale-i Sultaniye'), findsOneWidget);
+
+        // 2. Mobile (390x844) overflow kontrolü
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('custom_route_preview_card')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
