@@ -242,11 +242,11 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
     _loadData();
   }
 
-  Color _levelColor(String level) {
+  Color _levelColor(String level, AppPalette palette) {
     return switch (level.toLowerCase()) {
-      'error' => AppColors.errorRed,
-      'warning' => const Color(0xFFD97706),
-      _ => AppColors.primaryBlue,
+      'error' => palette.errorColor,
+      'warning' => palette.warningColor,
+      _ => palette.accentText,
     };
   }
 
@@ -283,6 +283,7 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final summary = _summary;
     final paged = _pagedLogs;
     final items = paged?.items ?? const [];
@@ -298,7 +299,7 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Column(
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
@@ -306,13 +307,13 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.navy,
+                    color: palette.heading,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   'Giriş hareketleri, moderasyon işlemleri ve sistem olaylarını izleyin.',
-                  style: TextStyle(fontSize: 13, color: AppColors.mutedInk),
+                  style: TextStyle(fontSize: 13, color: palette.mutedInk),
                 ),
               ],
             ),
@@ -360,25 +361,25 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
                 label: 'Toplam Kayıt',
                 value: '${summary.totalCount}',
                 icon: Icons.receipt_long_rounded,
-                color: AppColors.navy,
+                color: palette.heading,
               ),
               _LogMetricCard(
                 label: 'Son 24 Saat',
                 value: '${summary.last24HoursCount}',
                 icon: Icons.schedule_rounded,
-                color: AppColors.primaryBlue,
+                color: palette.accentText,
               ),
               _LogMetricCard(
                 label: 'Başarısız Giriş (24s)',
                 value: '${summary.failedLoginsLast24Hours}',
                 icon: Icons.gpp_maybe_rounded,
-                color: const Color(0xFFD97706),
+                color: palette.warningColor,
               ),
               _LogMetricCard(
                 label: 'Sistem Hatası (24s)',
                 value: '${summary.errorsLast24Hours}',
                 icon: Icons.error_outline_rounded,
-                color: AppColors.errorRed,
+                color: palette.errorColor,
               ),
             ],
           ),
@@ -388,10 +389,10 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
         // 2. Filtre Çubuğu
         Card(
           elevation: 0,
-          color: AppColors.white,
+          color: palette.cardSurface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: AppColors.border),
+            side: BorderSide(color: palette.border),
           ),
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -464,6 +465,10 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
                     FilledButton.tonal(
                       key: const ValueKey('admin_logs_search_button'),
                       onPressed: _applySearch,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: palette.elevatedSurface,
+                        foregroundColor: palette.heading,
+                      ),
                       child: const Text('Ara'),
                     ),
                   ],
@@ -474,12 +479,12 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text(
+                    Text(
                       'Seviye:',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.mutedInk,
+                        color: palette.mutedInk,
                       ),
                     ),
                     ChoiceChip(
@@ -525,22 +530,26 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
         else if (_errorMessage != null)
           Card(
             elevation: 0,
-            color: AppColors.white,
+            color: palette.cardSurface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.border),
+              side: BorderSide(color: palette.border),
             ),
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.error_outline_rounded,
-                    color: AppColors.errorRed,
+                    color: palette.errorColor,
                     size: 32,
                   ),
                   const SizedBox(height: 8),
-                  Text(_errorMessage!, textAlign: TextAlign.center),
+                  Text(
+                    _errorMessage!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: palette.ink),
+                  ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () => _loadData(includeSummary: true),
@@ -554,17 +563,17 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
         else if (items.isEmpty)
           Card(
             elevation: 0,
-            color: AppColors.white,
+            color: palette.cardSurface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.border),
+              side: BorderSide(color: palette.border),
             ),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
               child: Center(
                 child: Text(
                   'Seçili filtrelere uygun denetim kaydı bulunamadı.',
-                  style: TextStyle(color: AppColors.mutedInk),
+                  style: TextStyle(color: palette.mutedInk),
                 ),
               ),
             ),
@@ -572,10 +581,10 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
         else
           Card(
             elevation: 0,
-            color: AppColors.white,
+            color: palette.cardSurface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.border),
+              side: BorderSide(color: palette.border),
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -585,10 +594,10 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: items.length,
                   separatorBuilder: (_, _) =>
-                      const Divider(height: 1, color: AppColors.border),
+                      Divider(height: 1, color: palette.border),
                   itemBuilder: (context, index) {
                     final item = items[index];
-                    final lvlColor = _levelColor(item.level);
+                    final lvlColor = _levelColor(item.level, palette);
                     final actor = item.actorDisplayName?.isNotEmpty == true
                         ? item.actorDisplayName!
                         : (item.actorEmail ?? 'Sistem / Anonim');
@@ -606,10 +615,12 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: lvlColor.withValues(alpha: 0.14),
+                          color: lvlColor.withValues(
+                            alpha: palette.isDark ? 0.20 : 0.14,
+                          ),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: lvlColor.withValues(alpha: 0.4),
+                            color: lvlColor.withValues(alpha: 0.45),
                           ),
                         ),
                         child: Text(
@@ -623,10 +634,10 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
                       ),
                       title: Text(
                         item.summary,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 13.5,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                       subtitle: Padding(
@@ -654,17 +665,17 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
                         children: [
                           Text(
                             _formatDateTime(item.createdAtUtc),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: AppColors.mutedInk,
+                              color: palette.mutedInk,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 2),
-                          const Icon(
+                          Icon(
                             Icons.chevron_right_rounded,
                             size: 18,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ],
                       ),
@@ -672,7 +683,7 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
                   },
                 ),
                 if (paged != null && paged.totalPages > 1) ...[
-                  const Divider(height: 1, color: AppColors.border),
+                  Divider(height: 1, color: palette.border),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -683,9 +694,9 @@ class _AdminLogsTabState extends State<AdminLogsTab> {
                       children: [
                         Text(
                           'Toplam ${paged.totalCount} kayıt • Sayfa ${paged.page}/${paged.totalPages}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -743,14 +754,16 @@ class _LogMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return SizedBox(
       width: 196,
       child: Card(
         elevation: 0,
-        color: AppColors.white,
+        color: palette.cardSurface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: AppColors.border),
+          side: BorderSide(color: palette.border),
         ),
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -760,7 +773,7 @@ class _LogMetricCard extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
+                  color: color.withValues(alpha: palette.isDark ? 0.18 : 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(icon, color: color, size: 20),
@@ -784,9 +797,9 @@ class _LogMetricCard extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: AppColors.mutedInk,
+                        color: palette.mutedInk,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -808,18 +821,20 @@ class _MetaTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: AppColors.iceSurface,
+        color: palette.isDark ? palette.elevatedSurface : palette.pageBg,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
-          color: AppColors.mutedInk,
+          color: palette.mutedInk,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -845,6 +860,7 @@ class _AuditLogDetailDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final prettyJson = _prettyDetails();
 
     return AlertDialog(
@@ -859,10 +875,10 @@ class _AuditLogDetailDialog extends StatelessWidget {
             children: [
               Text(
                 detail.summary,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 14,
-                  color: AppColors.navy,
+                  color: palette.heading,
                 ),
               ),
               const SizedBox(height: 12),
@@ -898,12 +914,12 @@ class _AuditLogDetailDialog extends StatelessWidget {
                 _DetailRow(label: 'User-Agent', value: detail.userAgent!),
               if (prettyJson != null) ...[
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Ek Detaylar (JSON)',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
-                    color: AppColors.mutedInk,
+                    color: palette.mutedInk,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -911,16 +927,18 @@ class _AuditLogDetailDialog extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppColors.iceSurface,
+                    color: palette.isDark
+                        ? palette.elevatedSurface
+                        : palette.pageBg,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: palette.border),
                   ),
                   child: SelectableText(
                     prettyJson,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11.5,
-                      color: AppColors.ink,
+                      color: palette.ink,
                     ),
                   ),
                 ),
@@ -947,6 +965,8 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
@@ -956,17 +976,17 @@ class _DetailRow extends StatelessWidget {
             width: 108,
             child: Text(
               '$label:',
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 12.5,
-                color: AppColors.mutedInk,
+                color: palette.mutedInk,
               ),
             ),
           ),
           Expanded(
             child: SelectableText(
               value,
-              style: const TextStyle(fontSize: 12.5, color: AppColors.ink),
+              style: TextStyle(fontSize: 12.5, color: palette.ink),
             ),
           ),
         ],

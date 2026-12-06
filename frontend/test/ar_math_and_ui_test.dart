@@ -138,6 +138,32 @@ void main() {
       expect(far, closeTo(0.64, 0.001));
       expect(beyond, closeTo(far, 0.001));
     });
+
+    test('computes perspective depth scale and depth gate distances monotonically', () {
+      final veryClose = ArMath.projectDepthScale(1.0);
+      final close = ArMath.projectDepthScale(5.0);
+      final mid = ArMath.projectDepthScale(25.0);
+      final far = ArMath.projectDepthScale(150.0);
+
+      expect(veryClose, closeTo(0.88, 0.001));
+      expect(close, closeTo(0.5, 0.001));
+      expect(mid, closeTo(0.1, 0.001));
+      expect(far, closeTo(0.035, 0.001));
+      expect(veryClose, greaterThan(close));
+      expect(close, greaterThan(mid));
+      expect(mid, greaterThan(far));
+
+      expect(ArMath.generateDepthGateDistances(3.0), isEmpty);
+      expect(ArMath.generateDepthGateDistances(20.0), [5.0, 10.0, 15.0]);
+      expect(
+        ArMath.generateDepthGateDistances(80.0),
+        [5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0, 75.0],
+      );
+      expect(
+        ArMath.generateDepthGateDistances(500.0).length,
+        lessThanOrEqualTo(16),
+      );
+    });
   });
 
   group('AR UI Flow', () {
@@ -320,9 +346,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 360° radar şeridi görünmeli ve 300 m içindeki 2 durağı saymalı
-        expect(find.byKey(const ValueKey('ar_radar_strip')), findsOneWidget);
-        expect(find.text('2 durak'), findsOneWidget);
+        // Üstteki 360° pusula/radar şeridi kaldırılmış olmalı
+        expect(find.byKey(const ValueKey('ar_radar_strip')), findsNothing);
 
         // Yakın ikincil durak pin'i ekranda görünmeli, 620m'deki uzak durak görünmemeli
         expect(find.byKey(const ValueKey('ar_pin_yali_camii')), findsOneWidget);
@@ -582,6 +607,48 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(ArCameraScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'ArCameraScreen renders visual 3D depth corridor by default and toggles via debug button',
+      (tester) async {
+        final place = _samplePlace();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: ArCameraScreen(
+              places: [place],
+              initialPlace: place,
+              simulationMode: true,
+              initialSimulatedDistanceMeters: 35.0,
+              enableHardwareCamera: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('ar_debug_corner_lines')),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const ValueKey('ar_debug_lines_toggle')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('ar_debug_corner_lines')),
+          findsNothing,
+        );
+
+        await tester.tap(find.byKey(const ValueKey('ar_debug_lines_toggle')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('ar_debug_corner_lines')),
+          findsOneWidget,
+        );
       },
     );
   });

@@ -77,10 +77,11 @@ class _AdminPlacesTabState extends State<AdminPlacesTab> {
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
+    final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? AppColors.errorRed : AppColors.navy,
+        backgroundColor: isError ? AppColors.errorRed : palette.snackBarBg,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -213,6 +214,7 @@ class _AdminPlacesTabState extends State<AdminPlacesTab> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final filtered = _filteredPlaces;
     final isMobile = isMobileViewport(context);
 
@@ -238,7 +240,7 @@ class _AdminPlacesTabState extends State<AdminPlacesTab> {
                     style: TextStyle(
                       fontSize: isMobile ? 19 : 22,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.navy,
+                      color: palette.heading,
                     ),
                   ),
                   Chip(label: Text('${filtered.length} kayıt')),
@@ -318,11 +320,11 @@ class _AdminPlacesTabState extends State<AdminPlacesTab> {
           if (widget.isLoading && widget.places.isEmpty)
             const Expanded(child: Center(child: CircularProgressIndicator()))
           else if (filtered.isEmpty)
-            const Expanded(
+            Expanded(
               child: Center(
                 child: Text(
                   'Seçili filtrelere uygun mekan kaydı bulunamadı.',
-                  style: TextStyle(color: AppColors.mutedInk, fontSize: 15),
+                  style: TextStyle(color: palette.mutedInk, fontSize: 15),
                 ),
               ),
             )
@@ -372,14 +374,14 @@ class _PlaceAdminCard extends StatelessWidget {
   final VoidCallback onReject;
   final VoidCallback onDelete;
 
-  Color _statusColor() {
+  Color _statusColor(AppPalette palette) {
     switch (place.status.toLowerCase()) {
       case 'approved':
-        return Colors.green.shade700;
+        return palette.successColor;
       case 'rejected':
-        return AppColors.errorRed;
+        return palette.errorColor;
       default:
-        return Colors.orange.shade800;
+        return palette.warningColor;
     }
   }
 
@@ -396,7 +398,8 @@ class _PlaceAdminCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _statusColor();
+    final palette = context.palette;
+    final statusColor = _statusColor(palette);
     final isApproved = place.status.toLowerCase() == 'approved';
 
     return Card(
@@ -424,7 +427,9 @@ class _PlaceAdminCard extends StatelessWidget {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.12),
+                          color: statusColor.withValues(
+                            alpha: palette.isDark ? 0.20 : 0.12,
+                          ),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
@@ -456,10 +461,10 @@ class _PlaceAdminCard extends StatelessWidget {
                           place.arFocusCueCount > 0)
                         Chip(
                           visualDensity: VisualDensity.compact,
-                          avatar: const Icon(
+                          avatar: Icon(
                             Icons.spatial_audio_off_rounded,
                             size: 15,
-                            color: AppColors.primaryBlue,
+                            color: palette.accentText,
                           ),
                           label: Text(
                             place.arFocusCueCount > 0
@@ -472,27 +477,27 @@ class _PlaceAdminCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     place.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.navy,
+                      color: palette.heading,
                     ),
                   ),
                   if (place.subtitle.isNotEmpty)
                     Text(
                       place.subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: AppColors.mutedInk,
+                        color: palette.mutedInk,
                       ),
                     ),
                   if (place.submittedByDisplayName != null) ...[
                     const SizedBox(height: 4),
                     Text(
                       'Gönderen: ${place.submittedByDisplayName} (${place.submittedByEmail ?? ''})${place.isAnonymous ? ' • Anonim' : ''}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.mutedInk,
+                        color: palette.mutedInk,
                       ),
                     ),
                   ],
@@ -501,9 +506,9 @@ class _PlaceAdminCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       'Red Gerekçesi: ${place.rejectionReason}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.errorRed,
+                        color: palette.errorColor,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -528,8 +533,8 @@ class _PlaceAdminCard extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: disabled ? null : onReject,
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.orange.shade900,
-                      side: BorderSide(color: Colors.orange.shade800),
+                      foregroundColor: palette.warningColor,
+                      side: BorderSide(color: palette.warningColor),
                     ),
                     icon: const Icon(Icons.block_rounded, size: 17),
                     label: const Text('Reddet'),
@@ -548,9 +553,9 @@ class _PlaceAdminCard extends StatelessWidget {
                 IconButton(
                   tooltip: 'Sil',
                   onPressed: disabled ? null : onDelete,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.delete_outline_rounded,
-                    color: AppColors.errorRed,
+                    color: palette.errorColor,
                   ),
                 ),
               ],

@@ -4,7 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/config/map_config.dart';
 import 'package:frontend/main.dart';
+import 'package:frontend/models/admin_models.dart';
+import 'package:frontend/screens/admin/admin_login_screen.dart';
+import 'package:frontend/screens/admin/admin_shell_screen.dart';
 import 'package:frontend/screens/mobile/mobile_app_shell.dart';
+import 'package:frontend/services/auth_service.dart';
 import 'package:frontend/services/location_service.dart';
 import 'package:frontend/services/places_api_service.dart';
 import 'package:frontend/services/theme_controller.dart';
@@ -257,6 +261,104 @@ void main() {
         find.byKey(const ValueKey('desktop_map_theme_toggle')),
       );
       expect(Theme.of(mapContext).brightness, Brightness.light);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Yönetim paneli giriş ve ana ekranı karanlık moda geçer ve kontrastlı renkler kullanır',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final themeController = ThemeController(
+        initialMode: ThemeMode.light,
+        platformBrightnessProvider: () => Brightness.light,
+      );
+      addTearDown(themeController.dispose);
+
+      final mockAuthService = AuthService(
+        baseUrl: 'http://localhost:5240',
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      addTearDown(mockAuthService.dispose);
+
+      // 1. AdminLoginScreen tema geçişi
+      await tester.pumpWidget(
+        ThemeScope(
+          controller: themeController,
+          child: ListenableBuilder(
+            listenable: themeController,
+            builder: (context, _) => MaterialApp(
+              theme: AppTheme.lightTheme,
+              darkTheme: AppTheme.darkTheme,
+              themeMode: themeController.themeMode,
+              home: AdminLoginScreen(
+                authService: mockAuthService,
+                onLoginSuccess: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('admin_login_theme_toggle')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('admin_login_theme_toggle')));
+      await tester.pumpAndSettle();
+
+      final loginTitle = tester.widget<Text>(find.text('Yönetim Paneli'));
+      expect(loginTitle.style?.color, AppPalette.dark.heading);
+      expect(themeController.isDark, isTrue);
+
+      // 2. AdminShellScreen karanlık mod yüzeyi ve başlık kontrastı
+      final session = AuthSession(
+        token: 'fake-token',
+        expiresAtUtc: DateTime.utc(2099),
+        user: AuthUser(
+          id: 'admin-1',
+          email: 'admin@test.local',
+          displayName: 'Test Admin',
+          role: 'Admin',
+        ),
+      );
+
+      await tester.pumpWidget(
+        ThemeScope(
+          controller: themeController,
+          child: ListenableBuilder(
+            listenable: themeController,
+            builder: (context, _) => MaterialApp(
+              theme: AppTheme.lightTheme,
+              darkTheme: AppTheme.darkTheme,
+              themeMode: themeController.themeMode,
+              home: AdminShellScreen(
+                session: session,
+                onLogout: () {},
+                onBackToMenu: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final shellScaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+      expect(shellScaffold.backgroundColor, AppPalette.dark.pageBg);
+
+      final shellTitle = tester.widget<Text>(find.text('Yönetim Paneli'));
+      expect(shellTitle.style?.color, AppPalette.dark.heading);
+
+      // Admin üst çubuğundan gündüz moduna dön
+      expect(find.byKey(const ValueKey('admin_theme_toggle')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('admin_theme_toggle')));
+      await tester.pumpAndSettle();
+
+      final lightScaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+      expect(lightScaffold.backgroundColor, AppPalette.light.pageBg);
+      expect(themeController.isDark, isFalse);
       expect(tester.takeException(), isNull);
     },
   );

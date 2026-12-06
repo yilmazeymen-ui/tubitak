@@ -80,6 +80,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color errorColor;
   final Color successColor;
 
+  /// Yüksek kontrastlı uyarı rengi (onay bekleyen, uyarı logları vb.).
+  Color get warningColor =>
+      isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+
+  /// Yüksek kontrastlı bilgi rengi (şehirler, istatistikler vb.).
+  Color get infoColor =>
+      isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1);
+
+  /// Gündüz/karanlık modda yüksek kontrastlı SnackBar zemini.
+  Color get snackBarBg => isDark ? elevatedSurface : AppColors.navy;
+
   static const AppPalette light = AppPalette(
     isDark: false,
     scaffoldBg: AppColors.white,
@@ -88,7 +99,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     elevatedSurface: AppColors.softSky,
     heading: AppColors.navy,
     ink: AppColors.ink,
-    mutedInk: AppColors.mutedInk,
+    mutedInk: Color(0xFF3A5A4F),
     border: AppColors.border,
     accentText: AppColors.deepBlue,
     primary: AppColors.primaryBlue,
@@ -114,13 +125,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
     cardSurface: Color(0xFF093125), // Zümrüt-çam kart yüzeyi
     elevatedSurface: Color(0xFF0F4535), // Yükseltilmiş çam yeşili
     heading: AppColors.white, // Net beyaz başlık
-    ink: AppColors.softSky, // #E8F8F1 ferah nane-beyaz gövde metni
-    mutedInk: Color(0xFF9CD4BE), // Ferah adaçayı/nane ikincil metin
-    border: Color(0xFF185A46), // Belirgin zümrüt-çam ince çizgi
+    ink: Color(0xFFF0FDF7), // Yüksek kontrastlı ferah nane-beyaz gövde metni
+    mutedInk: Color(0xFFB2DFCE), // Yüksek kontrastlı adaçayı/nane ikincil metin
+    border: Color(0xFF1F6A53), // Belirgin zümrüt-çam ince çizgi
     accentText: AppColors.skyBlue, // #34D399 parlak zümrüt vurgu
     primary: Color(0xFF10B981), // Canlı zümrüt ana aksiyon
     skyAccent: AppColors.skyBlue, // #34D399 ferah nane vurgusu
-    chipSelectedBg: Color(0xFF10B981),
+    chipSelectedBg: AppColors.skyBlue,
     navBarBg: AppColors.deepSea, // #06291F üst/alt çam yeşili
     navBarBorder: Color(0xFF134B3A),
     heroGradientStart: AppColors.navy, // #0B3D2E derin orman yeşili
@@ -130,7 +141,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     menuBgBottom: Color(0xFF093326),
     mapPlaceholderBg: Color(0xFF06241B),
     shadowColor: Color(0xFF020D0A),
-    errorColor: Color(0xFFFF6B63),
+    errorColor: Color(0xFFFF7B72),
     successColor: Color(0xFF34D399),
   );
 
@@ -256,7 +267,7 @@ class AppTheme {
 
   static ThemeData _buildTheme(AppPalette palette) {
     final brightness = palette.isDark ? Brightness.dark : Brightness.light;
-    final colorScheme = ColorScheme.fromSeed(
+    final baseScheme = ColorScheme.fromSeed(
       seedColor: palette.primary,
       brightness: brightness,
       primary: palette.primary,
@@ -264,13 +275,29 @@ class AppTheme {
       tertiary: palette.skyAccent,
       surface: palette.cardSurface,
     );
-
-    return ThemeData(
+    final colorScheme = baseScheme.copyWith(
+      onSurface: palette.ink,
+      onSurfaceVariant: palette.mutedInk,
+      error: palette.errorColor,
+      outline: palette.border,
+      surfaceContainerHighest: palette.elevatedSurface,
+    );
+    final baseTheme = ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
+    );
+    final chipSelectedFg =
+        palette.isDark ? AppColors.deepSea : AppColors.white;
+
+    return baseTheme.copyWith(
       scaffoldBackgroundColor: palette.scaffoldBg,
+      canvasColor: palette.cardSurface,
       extensions: [palette],
+      textTheme: baseTheme.textTheme.apply(
+        bodyColor: palette.ink,
+        displayColor: palette.heading,
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: palette.cardSurface,
         foregroundColor: palette.heading,
@@ -282,14 +309,77 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: palette.cardSurface,
         surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          color: palette.heading,
+        ),
+        contentTextStyle: TextStyle(
+          fontSize: 14,
+          color: palette.ink,
+          height: 1.45,
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: palette.cardSurface,
         surfaceTintColor: Colors.transparent,
       ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: palette.snackBarBg,
+        contentTextStyle: const TextStyle(
+          color: AppColors.white,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: palette.cardSurface,
+        indicatorColor: palette.isDark
+            ? palette.primary.withValues(alpha: 0.28)
+            : AppColors.softSky,
+        selectedIconTheme: IconThemeData(color: palette.accentText),
+        unselectedIconTheme: IconThemeData(color: palette.mutedInk),
+        selectedLabelTextStyle: TextStyle(
+          color: palette.heading,
+          fontWeight: FontWeight.w700,
+          fontSize: 13,
+        ),
+        unselectedLabelTextStyle: TextStyle(
+          color: palette.mutedInk,
+          fontWeight: FontWeight.w600,
+          fontSize: 13,
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: palette.cardSurface,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: palette.isDark
+            ? palette.primary.withValues(alpha: 0.28)
+            : AppColors.softSky,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return IconThemeData(color: palette.accentText);
+          }
+          return IconThemeData(color: palette.mutedInk);
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return TextStyle(
+              color: palette.heading,
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+            );
+          }
+          return TextStyle(
+            color: palette.mutedInk,
+            fontWeight: FontWeight.w600,
+            fontSize: 12,
+          );
+        }),
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: palette.primary,
+          backgroundColor:
+              palette.isDark ? const Color(0xFF05855C) : AppColors.deepBlue,
           foregroundColor: AppColors.white,
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           textStyle: const TextStyle(
@@ -304,7 +394,12 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: palette.accentText,
-          side: BorderSide(color: palette.primary, width: 1.4),
+          side: BorderSide(
+            color: palette.isDark
+                ? palette.skyAccent.withValues(alpha: 0.72)
+                : palette.primary,
+            width: 1.4,
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           textStyle: const TextStyle(
             fontSize: 14,
@@ -318,6 +413,26 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: palette.accentText,
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return palette.chipSelectedBg;
+            }
+            return palette.isDark
+                ? palette.elevatedSurface
+                : palette.cardSurface;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return chipSelectedFg;
+            }
+            return palette.heading;
+          }),
+          side: WidgetStatePropertyAll(BorderSide(color: palette.border)),
         ),
       ),
       cardTheme: CardThemeData(
@@ -333,17 +448,23 @@ class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: palette.cardSurface,
-        selectedColor: palette.primary,
-        labelStyle: TextStyle(
+        backgroundColor:
+            palette.isDark ? palette.elevatedSurface : palette.cardSurface,
+        selectedColor: palette.chipSelectedBg,
+        checkmarkColor: chipSelectedFg,
+        iconTheme: IconThemeData(color: palette.accentText, size: 16),
+        labelStyle: WidgetStateTextStyle.resolveWith((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: isSelected ? chipSelectedFg : palette.heading,
+          );
+        }),
+        secondaryLabelStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: palette.ink,
-        ),
-        secondaryLabelStyle: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: AppColors.white,
+          color: chipSelectedFg,
         ),
         side: BorderSide(color: palette.border),
         shape: RoundedRectangleBorder(
@@ -355,6 +476,15 @@ class AppTheme {
         fillColor: palette.isDark ? palette.elevatedSurface : palette.pageBg,
         hintStyle: TextStyle(color: palette.mutedInk, fontSize: 14),
         labelStyle: TextStyle(color: palette.mutedInk, fontSize: 14),
+        floatingLabelStyle: TextStyle(
+          color: palette.accentText,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+        errorStyle: TextStyle(
+          color: palette.errorColor,
+          fontWeight: FontWeight.w600,
+        ),
         prefixIconColor: palette.mutedInk,
         suffixIconColor: palette.mutedInk,
         contentPadding: const EdgeInsets.symmetric(
@@ -371,11 +501,12 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(999),
-          borderSide: BorderSide(color: palette.primary, width: 1.6),
+          borderSide: BorderSide(color: palette.accentText, width: 1.6),
         ),
       ),
       listTileTheme: ListTileThemeData(
         textColor: palette.ink,
+        subtitleTextStyle: TextStyle(color: palette.mutedInk, fontSize: 13),
         iconColor: palette.heading,
       ),
     );

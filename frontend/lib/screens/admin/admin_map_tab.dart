@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../config/map_config.dart';
 import '../../models/admin_models.dart';
 import '../../models/historical_place.dart';
 import '../../services/admin_api_service.dart';
@@ -66,9 +67,10 @@ class _AdminMapTabState extends State<AdminMapTab> {
     }).toList();
   }
 
-  String get _tileUrl => _isSatellite
-      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  String _tileUrl(bool isDarkMode) => resolveMapTileUrl(
+        isSatellite: _isSatellite,
+        isDarkMode: isDarkMode,
+      );
 
   @override
   void dispose() {
@@ -78,10 +80,11 @@ class _AdminMapTabState extends State<AdminMapTab> {
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
+    final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? AppColors.errorRed : AppColors.navy,
+        backgroundColor: isError ? AppColors.errorRed : palette.snackBarBg,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -263,7 +266,18 @@ class _AdminMapTabState extends State<AdminMapTab> {
     }
   }
 
-  Color _statusColor(String status) {
+  Color _statusColor(String status, AppPalette palette) {
+    switch (status.toLowerCase()) {
+      case 'approved':
+        return palette.successColor;
+      case 'rejected':
+        return palette.errorColor;
+      default:
+        return palette.warningColor;
+    }
+  }
+
+  Color _markerBadgeColor(String status) {
     switch (status.toLowerCase()) {
       case 'approved':
         return Colors.green.shade700;
@@ -287,6 +301,7 @@ class _AdminMapTabState extends State<AdminMapTab> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final visiblePlaces = _filteredPlaces;
     final selected = _selectedPlace;
     final isWide = MediaQuery.sizeOf(context).width >= 960;
@@ -309,8 +324,8 @@ class _AdminMapTabState extends State<AdminMapTab> {
             ),
             children: [
               TileLayer(
-                key: ValueKey(_isSatellite),
-                urlTemplate: _tileUrl,
+                key: ValueKey('${_isSatellite}_${palette.isDark}'),
+                urlTemplate: _tileUrl(palette.isDark),
                 userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
                 maxNativeZoom: 19,
               ),
@@ -321,7 +336,7 @@ class _AdminMapTabState extends State<AdminMapTab> {
                     final point = (isSelected && _draftMoveLocation != null)
                         ? _draftMoveLocation!
                         : LatLng(place.latitude, place.longitude);
-                    final color = _statusColor(place.status);
+                    final color = _markerBadgeColor(place.status);
                     return Marker(
                       point: point,
                       width: 150,
@@ -382,10 +397,12 @@ class _AdminMapTabState extends State<AdminMapTab> {
                               decoration: BoxDecoration(
                                 color: isSelected
                                     ? AppColors.navy
-                                    : Colors.white.withValues(alpha: 0.94),
+                                    : palette.cardSurface.withValues(alpha: 0.94),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                  color: isSelected ? AppColors.skyBlue : color,
+                                  color: isSelected
+                                      ? AppColors.skyBlue
+                                      : _statusColor(place.status, palette),
                                 ),
                               ),
                               child: Text(
@@ -395,7 +412,9 @@ class _AdminMapTabState extends State<AdminMapTab> {
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
-                                  color: isSelected ? Colors.white : AppColors.ink,
+                                  color: isSelected
+                                      ? Colors.white
+                                      : palette.heading,
                                 ),
                               ),
                             ),
@@ -566,8 +585,10 @@ class _AdminMapTabState extends State<AdminMapTab> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: _statusColor(selected.status)
-                                  .withValues(alpha: 0.12),
+                              color: _statusColor(selected.status, palette)
+                                  .withValues(
+                                    alpha: palette.isDark ? 0.20 : 0.12,
+                                  ),
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
@@ -575,7 +596,7 @@ class _AdminMapTabState extends State<AdminMapTab> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: _statusColor(selected.status),
+                                color: _statusColor(selected.status, palette),
                               ),
                             ),
                           ),
@@ -598,37 +619,39 @@ class _AdminMapTabState extends State<AdminMapTab> {
                       const SizedBox(height: 6),
                       Text(
                         selected.name,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                       if (selected.subtitle.isNotEmpty)
                         Text(
                           selected.subtitle,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: AppColors.mutedInk,
+                            color: palette.mutedInk,
                           ),
                         ),
                       const SizedBox(height: 10),
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: AppColors.iceSurface,
+                          color: palette.isDark
+                              ? palette.elevatedSurface
+                              : palette.pageBg,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(color: palette.border),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               'İl: ${selected.cityName} • ${selected.photos.length} fotoğraf',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.navy,
+                                color: palette.heading,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -640,8 +663,8 @@ class _AdminMapTabState extends State<AdminMapTab> {
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 color: _draftMoveLocation != null
-                                    ? Colors.orange.shade900
-                                    : AppColors.mutedInk,
+                                    ? palette.warningColor
+                                    : palette.mutedInk,
                               ),
                             ),
                           ],
@@ -709,8 +732,8 @@ class _AdminMapTabState extends State<AdminMapTab> {
                                       ? null
                                       : () => _approvePlace(selected),
                                   style: OutlinedButton.styleFrom(
-                                    foregroundColor: Colors.green.shade700,
-                                    side: BorderSide(color: Colors.green.shade700),
+                                    foregroundColor: palette.successColor,
+                                    side: BorderSide(color: palette.successColor),
                                   ),
                                   icon: const Icon(Icons.check_rounded, size: 17),
                                   label: const Text('Onayla'),
@@ -724,8 +747,8 @@ class _AdminMapTabState extends State<AdminMapTab> {
                                     ? null
                                     : () => _deletePlace(selected),
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.errorRed,
-                                  side: const BorderSide(color: AppColors.errorRed),
+                                  foregroundColor: palette.errorColor,
+                                  side: BorderSide(color: palette.errorColor),
                                 ),
                                 icon: const Icon(Icons.delete_outline_rounded, size: 17),
                                 label: const Text('Sil'),

@@ -17,7 +17,6 @@ import '../../utils/ar_math.dart';
 import '../../widgets/ar_direction_arrow.dart';
 import '../../widgets/ar_memory_preview_dialog.dart';
 import '../../widgets/ar_multi_target_layer.dart';
-import '../../widgets/ar_radar_strip.dart';
 import '../../widgets/ar_time_window_overlay.dart';
 
 /// Canlı kamera görüntüsü üzerinde konum ve pusula tabanlı AR tanıtım ekranı.
@@ -90,6 +89,7 @@ class _ArCameraScreenState extends State<ArCameraScreen>
   int _timeWindowPhotoIndex = 0;
   bool _isTimeWindowTransformed = false;
   bool _isCapturingMemory = false;
+  bool _showDebugCornerLines = true;
 
   late bool _showSimulationPanel;
 
@@ -594,6 +594,25 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                         onSelectTarget: _selectTargetInPlace,
                       ),
 
+                    // 3b. Hata ayıklama: ekran köşelerinden hedefin 3D izdüşüm konumuna çizgiler
+                    if (_showDebugCornerLines &&
+                        !_isCapturingMemory &&
+                        target != null)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            key: const ValueKey('ar_debug_corner_lines'),
+                            painter: _ArDebugCornerLinesPainter(
+                              target: target,
+                              headingDegrees: fastHeading,
+                              pitchDegrees: fastPitch,
+                              horizontalFovDegrees: _horizontalFovDegrees,
+                              verticalFovDegrees: _verticalFovDegrees,
+                            ),
+                          ),
+                        ),
+                      ),
+
                     // 4. Aktif Hedefin Konuma Sabitlenmiş AR Bilgi Kartı
                     if (target != null)
                       _ArAnchoredPlaceCard(
@@ -652,7 +671,7 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                 ),
               ),
 
-              // 6. Üst Bar + 360° Radar Şeridi
+              // 6. Üst Bar
               Positioned(
                 top: 0,
                 left: 0,
@@ -661,50 +680,46 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                   bottom: false,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            _HudCircleButton(
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: 'Geri Dön',
-                              onPressed: () => Navigator.of(context).pop(),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _CompassHeaderPill(
-                                targetName:
-                                    baseTarget?.place.name ?? 'Durak yok',
-                                onTapTarget: targets.length > 1
-                                    ? () =>
-                                        _openTargetPicker(targets, baseTarget)
-                                    : null,
-                              ),
-                            ),
-                            if (widget.simulationMode) ...[
-                              const SizedBox(width: 10),
-                              _HudCircleButton(
-                                key: const ValueKey('ar_sim_panel_toggle'),
-                                icon: Icons.tune_rounded,
-                                tooltip: 'Simülasyon Kontrolleri',
-                                active: _showSimulationPanel,
-                                onPressed: () => setState(
-                                  () => _showSimulationPanel =
-                                      !_showSimulationPanel,
-                                ),
-                              ),
-                            ],
-                          ],
+                        _HudCircleButton(
+                          icon: Icons.arrow_back_rounded,
+                          tooltip: 'Geri Dön',
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
-                        const SizedBox(height: 8),
-                        ArRadarStrip(
-                          headingDegrees: heading,
-                          targets: targets,
-                          activeTarget: target,
-                          radarRadiusMeters: widget.nearbyPinRadiusMeters,
-                          onSelectTarget: _selectTargetInPlace,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _CompassHeaderPill(
+                            targetName: baseTarget?.place.name ?? 'Durak yok',
+                            onTapTarget: targets.length > 1
+                                ? () => _openTargetPicker(targets, baseTarget)
+                                : null,
+                          ),
                         ),
+                        const SizedBox(width: 10),
+                        _HudCircleButton(
+                          key: const ValueKey('ar_debug_lines_toggle'),
+                          icon: Icons.bug_report_rounded,
+                          tooltip: 'Hata Ayıklama Çizgileri',
+                          active: _showDebugCornerLines,
+                          onPressed: () => setState(
+                            () => _showDebugCornerLines =
+                                !_showDebugCornerLines,
+                          ),
+                        ),
+                        if (widget.simulationMode) ...[
+                          const SizedBox(width: 10),
+                          _HudCircleButton(
+                            key: const ValueKey('ar_sim_panel_toggle'),
+                            icon: Icons.tune_rounded,
+                            tooltip: 'Simülasyon Kontrolleri',
+                            active: _showSimulationPanel,
+                            onPressed: () => setState(
+                              () =>
+                                  _showSimulationPanel = !_showSimulationPanel,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -720,7 +735,7 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                   child: SafeArea(
                     bottom: false,
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 108),
+                      padding: const EdgeInsets.only(top: 64),
                       child: _ArFocusCueBanner(
                         key: const ValueKey('ar_focus_cue_banner'),
                         cue: activeCue,
@@ -1192,6 +1207,178 @@ class _ArTetherLinePainter extends CustomPainter {
       oldDelegate.start != start ||
       oldDelegate.end != end ||
       oldDelegate.color != color;
+}
+
+/// Hata ayıklama amaçlı: ekranın 4 köşesinden hedefin 3D ortamdaki konumuna
+/// mesafeyi görsel olarak (perspektif çerçeve + derinlik geçitleri + renk geçişi)
+/// gösteren 3B derinlik koridoru çizer.
+class _ArDebugCornerLinesPainter extends CustomPainter {
+  const _ArDebugCornerLinesPainter({
+    required this.target,
+    required this.headingDegrees,
+    required this.pitchDegrees,
+    required this.horizontalFovDegrees,
+    required this.verticalFovDegrees,
+  });
+
+  final ArTarget target;
+  final double headingDegrees;
+  final double pitchDegrees;
+  final double horizontalFovDegrees;
+  final double verticalFovDegrees;
+
+  static Color _colorForDistance(double distanceMeters, bool isBehindCamera) {
+    if (isBehindCamera) {
+      return const Color(0xFFFF6B6B);
+    }
+    const nearColor = Color(0xFF00FF88); // <= 15 m: yakın (parlak yeşil)
+    const midColor = Color(0xFF00E5FF); // ~80 m: orta (camgöbeği)
+    const farColor = Color(0xFFFFB300); // >= 220 m: uzak (kehribar)
+
+    if (distanceMeters <= 15.0) return nearColor;
+    if (distanceMeters <= 80.0) {
+      final t = ((distanceMeters - 15.0) / 65.0).clamp(0.0, 1.0);
+      return Color.lerp(nearColor, midColor, t)!;
+    }
+    final t = ((distanceMeters - 80.0) / 140.0).clamp(0.0, 1.0);
+    return Color.lerp(midColor, farColor, t)!;
+  }
+
+  static Path _rectPathFromCorners(List<Offset> corners) {
+    return Path()
+      ..moveTo(corners[0].dx, corners[0].dy)
+      ..lineTo(corners[1].dx, corners[1].dy)
+      ..lineTo(corners[2].dx, corners[2].dy)
+      ..lineTo(corners[3].dx, corners[3].dy)
+      ..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final relativeAngle = target.relativeAngle(headingDegrees);
+    final relativePitch = target.relativePitch(pitchDegrees);
+    final normalizedX = ArMath.projectHorizontalNormalized(
+      relativeAngle,
+      horizontalFovDegrees: horizontalFovDegrees,
+    );
+    final normalizedY = ArMath.projectVerticalNormalized(
+      relativePitch,
+      verticalFovDegrees: verticalFovDegrees,
+    );
+
+    final targetOffset = Offset(
+      (size.width / 2.0) + normalizedX * (size.width * 0.50),
+      (size.height * 0.50) + normalizedY * (size.height * 0.50),
+    );
+    if (!targetOffset.dx.isFinite || !targetOffset.dy.isFinite) {
+      return;
+    }
+
+    final distanceMeters = target.distanceMeters;
+    final isBehindCamera = relativeAngle.abs() > 90.0;
+    final baseColor = _colorForDistance(distanceMeters, isBehindCamera);
+    final behindFactor = isBehindCamera ? 0.55 : 1.0;
+
+    // Saat yönünde ekran köşeleri: Sol-Üst, Sağ-Üst, Sağ-Alt, Sol-Alt
+    final screenCorners = <Offset>[
+      Offset.zero,
+      Offset(size.width, 0),
+      Offset(size.width, size.height),
+      Offset(0, size.height),
+    ];
+
+    final targetScale = ArMath.projectDepthScale(distanceMeters);
+    final targetFrameCorners = <Offset>[
+      for (final corner in screenCorners)
+        Offset.lerp(targetOffset, corner, targetScale)!,
+    ];
+
+    // 1. Ara derinlik geçitleri (ekrandan hedefe uzanan perspektif tünel halkaları)
+    final gateDistances = ArMath.generateDepthGateDistances(distanceMeters);
+    for (var i = 0; i < gateDistances.length; i++) {
+      final gateDistance = gateDistances[i];
+      final gateScale = ArMath.projectDepthScale(gateDistance);
+      if (gateScale <= targetScale + 0.008) continue;
+
+      final gateCorners = <Offset>[
+        for (final corner in screenCorners)
+          Offset.lerp(targetOffset, corner, gateScale)!,
+      ];
+      final depthProgress =
+          (gateDistance / math.max(distanceMeters, 1.0)).clamp(0.0, 1.0);
+      final gateAlpha =
+          (0.14 + (1.0 - depthProgress) * 0.34) * behindFactor;
+      final gateStroke = 0.9 + (1.0 - depthProgress) * 0.9;
+
+      final gatePaint = Paint()
+        ..color = baseColor.withValues(alpha: gateAlpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = gateStroke;
+
+      canvas.drawPath(_rectPathFromCorners(gateCorners), gatePaint);
+    }
+
+    // 2. Ekranın 4 köşesinden hedef çerçevesinin 4 köşesine uzanan perspektif raylar
+    final railShadowPaint = Paint()
+      ..color = Colors.black.withValues(alpha: 0.42 * behindFactor)
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round;
+
+    final railPaint = Paint()
+      ..color = baseColor.withValues(alpha: 0.85 * behindFactor)
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+
+    for (var i = 0; i < 4; i++) {
+      canvas.drawLine(screenCorners[i], targetFrameCorners[i], railShadowPaint);
+      canvas.drawLine(screenCorners[i], targetFrameCorners[i], railPaint);
+    }
+
+    // 3. Hedefin kendi 3D derinliğindeki perspektif çerçevesi
+    final targetFramePath = _rectPathFromCorners(targetFrameCorners);
+    final targetFrameShadowPaint = Paint()
+      ..color = Colors.black.withValues(alpha: 0.48 * behindFactor)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.0
+      ..strokeJoin = StrokeJoin.round;
+    final targetFramePaint = Paint()
+      ..color = baseColor.withValues(alpha: 0.95 * behindFactor)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(targetFramePath, targetFrameShadowPaint);
+    canvas.drawPath(targetFramePath, targetFramePaint);
+
+    // 4. Hedef merkezinde sade nişangâh
+    final crossRadius = (10.0 + targetScale * 10.0).clamp(9.0, 18.0);
+    final ringPaint = Paint()
+      ..color = baseColor.withValues(alpha: 0.88 * behindFactor)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+
+    canvas.drawCircle(targetOffset, crossRadius, ringPaint);
+    canvas.drawLine(
+      Offset(targetOffset.dx - crossRadius - 4, targetOffset.dy),
+      Offset(targetOffset.dx + crossRadius + 4, targetOffset.dy),
+      railPaint,
+    );
+    canvas.drawLine(
+      Offset(targetOffset.dx, targetOffset.dy - crossRadius - 4),
+      Offset(targetOffset.dx, targetOffset.dy + crossRadius + 4),
+      railPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ArDebugCornerLinesPainter oldDelegate) =>
+      oldDelegate.target.place.id != target.place.id ||
+      oldDelegate.target.bearingDegrees != target.bearingDegrees ||
+      oldDelegate.target.distanceMeters != target.distanceMeters ||
+      oldDelegate.headingDegrees != headingDegrees ||
+      oldDelegate.pitchDegrees != pitchDegrees ||
+      oldDelegate.horizontalFovDegrees != horizontalFovDegrees ||
+      oldDelegate.verticalFovDegrees != verticalFovDegrees;
 }
 
 class _SimulatedCameraBackdrop extends StatelessWidget {

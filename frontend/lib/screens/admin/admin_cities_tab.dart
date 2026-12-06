@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../config/map_config.dart';
 import '../../models/admin_models.dart';
 import '../../services/admin_api_service.dart';
 import '../../theme/app_theme.dart';
@@ -59,10 +60,11 @@ class _AdminCitiesTabState extends State<AdminCitiesTab> {
     if (saved == true) {
       await widget.onDataChanged();
       if (!mounted) return;
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('${city.name} il bilgileri güncellendi.'),
-          backgroundColor: AppColors.navy,
+          backgroundColor: palette.snackBarBg,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -71,6 +73,7 @@ class _AdminCitiesTabState extends State<AdminCitiesTab> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final filtered = _filteredCities;
     final isMobile = isMobileViewport(context);
 
@@ -89,7 +92,7 @@ class _AdminCitiesTabState extends State<AdminCitiesTab> {
                 style: TextStyle(
                   fontSize: isMobile ? 19 : 22,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.navy,
+                  color: palette.heading,
                 ),
               ),
               Chip(label: Text('${filtered.length} il')),
@@ -133,11 +136,13 @@ class _AdminCitiesTabState extends State<AdminCitiesTab> {
                     child: ListTile(
                       leading: CircleAvatar(
                         backgroundColor: city.approvedPlaceCount > 0
-                            ? AppColors.primaryBlue
-                            : AppColors.softSky,
+                            ? (palette.isDark
+                                ? const Color(0xFF05855C)
+                                : AppColors.deepBlue)
+                            : palette.elevatedSurface,
                         foregroundColor: city.approvedPlaceCount > 0
                             ? Colors.white
-                            : AppColors.navy,
+                            : palette.heading,
                         child: Text(
                           '${city.id}',
                           style: const TextStyle(
@@ -148,15 +153,18 @@ class _AdminCitiesTabState extends State<AdminCitiesTab> {
                       ),
                       title: Text(
                         city.name,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w800,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                       subtitle: Text(
                         'slug: ${city.slug}  •  '
                         '${city.latitude.toStringAsFixed(4)}, ${city.longitude.toStringAsFixed(4)}',
-                        style: const TextStyle(fontSize: 12.5),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: palette.mutedInk,
+                        ),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -284,11 +292,13 @@ class _EditCityDialogState extends State<_EditCityDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Dialog(
-      backgroundColor: AppColors.white,
+      backgroundColor: palette.cardSurface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: palette.border),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
@@ -302,18 +312,18 @@ class _EditCityDialogState extends State<_EditCityDialog> {
               children: [
                 Text(
                   'İl Düzenle (${widget.city.id} - ${widget.city.name})',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.navy,
+                    color: palette.heading,
                   ),
                 ),
                 const SizedBox(height: 16),
                 if (_errorMessage != null) ...[
                   Text(
                     _errorMessage!,
-                    style: const TextStyle(
-                      color: AppColors.errorRed,
+                    style: TextStyle(
+                      color: palette.errorColor,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -372,7 +382,10 @@ class _EditCityDialogState extends State<_EditCityDialog> {
                       ),
                       children: [
                         TileLayer(
-                          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          urlTemplate: resolveMapTileUrl(
+                            isSatellite: false,
+                            isDarkMode: palette.isDark,
+                          ),
                           userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
                         ),
                         MarkerLayer(
@@ -381,9 +394,9 @@ class _EditCityDialogState extends State<_EditCityDialog> {
                               point: _location,
                               width: 38,
                               height: 38,
-                              child: const Icon(
+                              child: Icon(
                                 Icons.location_pin,
-                                color: AppColors.errorRed,
+                                color: palette.errorColor,
                                 size: 38,
                               ),
                             ),

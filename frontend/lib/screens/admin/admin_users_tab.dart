@@ -50,10 +50,11 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
+    final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? AppColors.errorRed : AppColors.navy,
+        backgroundColor: isError ? AppColors.errorRed : palette.snackBarBg,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -122,6 +123,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final filtered = _filteredUsers;
     final isMobile = isMobileViewport(context);
 
@@ -140,7 +142,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                 style: TextStyle(
                   fontSize: isMobile ? 19 : 22,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.navy,
+                  color: palette.heading,
                 ),
               ),
               Chip(label: Text('${filtered.length} kullanıcı')),
@@ -184,11 +186,11 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
           if (widget.isLoading && widget.users.isEmpty)
             const Expanded(child: Center(child: CircularProgressIndicator()))
           else if (filtered.isEmpty)
-            const Expanded(
+            Expanded(
               child: Center(
                 child: Text(
                   'Kriterlere uyan kullanıcı bulunamadı.',
-                  style: TextStyle(color: AppColors.mutedInk),
+                  style: TextStyle(color: palette.mutedInk),
                 ),
               ),
             )
@@ -218,10 +220,10 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                                   children: [
                                     Text(
                                       user.displayName,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w800,
-                                        color: AppColors.navy,
+                                        color: palette.heading,
                                       ),
                                     ),
                                     if (isSelf) ...[
@@ -236,17 +238,17 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                                 const SizedBox(height: 2),
                                 Text(
                                   user.email,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
-                                    color: AppColors.mutedInk,
+                                    color: palette.mutedInk,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   'Gönderi: ${user.submissionCount} • Kayıt: ${user.createdAtUtc.toLocal().toString().substring(0, 16)}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: AppColors.mutedInk,
+                                    color: palette.mutedInk,
                                   ),
                                 ),
                               ],
@@ -280,11 +282,11 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                               ),
                               OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.errorRed,
+                                  foregroundColor: palette.errorColor,
                                   side: BorderSide(
                                     color: (_isMutating || isSelf)
-                                        ? AppColors.border
-                                        : AppColors.errorRed,
+                                        ? palette.border
+                                        : palette.errorColor,
                                   ),
                                 ),
                                 onPressed: (_isMutating || isSelf)

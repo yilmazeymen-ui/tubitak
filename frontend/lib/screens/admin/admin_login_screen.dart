@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../config/api_config.dart';
 import '../../models/admin_models.dart';
 import '../../services/auth_service.dart';
+import '../../services/theme_controller.dart';
 import '../../theme/app_theme.dart';
 
 class AdminLoginScreen extends StatefulWidget {
@@ -70,13 +71,21 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final themeController = ThemeScope.maybeOf(context);
+
     return Scaffold(
+      backgroundColor: palette.scaffoldBg,
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [AppColors.white, AppColors.iceSurface, AppColors.softSky],
+            colors: [
+              palette.menuBgTop,
+              palette.menuBgMid,
+              palette.menuBgBottom,
+            ],
           ),
         ),
         child: SafeArea(
@@ -116,7 +125,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                                 ),
                               ),
                               const SizedBox(width: 14),
-                              const Expanded(
+                              Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -125,7 +134,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                                       style: TextStyle(
                                         fontSize: 22,
                                         fontWeight: FontWeight.w800,
-                                        color: AppColors.navy,
+                                        color: palette.heading,
                                       ),
                                     ),
                                     Text(
@@ -133,12 +142,28 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
-                                        color: AppColors.mutedInk,
+                                        color: palette.mutedInk,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
+                              if (themeController != null)
+                                IconButton(
+                                  key: const ValueKey(
+                                    'admin_login_theme_toggle',
+                                  ),
+                                  tooltip: palette.isDark
+                                      ? 'Gündüz Moduna Geç'
+                                      : 'Karanlık Moduna Geç',
+                                  onPressed: themeController.toggleTheme,
+                                  icon: Icon(
+                                    palette.isDark
+                                        ? Icons.light_mode_rounded
+                                        : Icons.dark_mode_rounded,
+                                    color: palette.heading,
+                                  ),
+                                ),
                             ],
                           ),
                           const SizedBox(height: 24),
@@ -192,25 +217,29 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: AppColors.errorRed.withValues(alpha: 0.08),
+                                color: palette.errorColor.withValues(
+                                  alpha: palette.isDark ? 0.16 : 0.08,
+                                ),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: AppColors.errorRed.withValues(alpha: 0.3),
+                                  color: palette.errorColor.withValues(
+                                    alpha: 0.4,
+                                  ),
                                 ),
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.error_outline_rounded,
-                                    color: AppColors.errorRed,
+                                    color: palette.errorColor,
                                     size: 20,
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
                                       _errorMessage!,
-                                      style: const TextStyle(
-                                        color: AppColors.errorRed,
+                                      style: TextStyle(
+                                        color: palette.errorColor,
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -250,9 +279,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                           Text(
                             'Sunucu: ${ApiConfig.baseUrl}',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
-                              color: AppColors.mutedInk,
+                              color: palette.mutedInk,
                             ),
                           ),
                         ],

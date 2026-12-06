@@ -625,9 +625,10 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
                     const SizedBox(height: 10),
                     Text(
                       err!,
-                      style: const TextStyle(
-                        color: AppColors.errorRed,
+                      style: TextStyle(
+                        color: ctx.palette.errorColor,
                         fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -704,128 +705,131 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
   Future<void> _openAudioLibraryDialog() async {
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Row(
-            children: [
-              const Icon(Icons.library_music_rounded,
-                  color: AppColors.primaryBlue),
-              const SizedBox(width: 8),
-              const Expanded(child: Text('Ortak Ses Kütüphanesi')),
-              TextButton.icon(
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  await _pickAndUploadAudio();
-                },
-                icon: const Icon(Icons.upload_file_rounded, size: 18),
-                label: const Text('Yükle'),
+      builder: (ctx) {
+        final palette = ctx.palette;
+        return StatefulBuilder(
+          builder: (ctx, setLocal) => AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.library_music_rounded, color: palette.accentText),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('Ortak Ses Kütüphanesi')),
+                TextButton.icon(
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    await _pickAndUploadAudio();
+                  },
+                  icon: const Icon(Icons.upload_file_rounded, size: 18),
+                  label: const Text('Yükle'),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 520,
+              height: 360,
+              child: _audioTracks.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Henüz ses kaydı yok. Yeni bir .mp3/.wav dosyası yükleyin veya URL ekleyin.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: palette.mutedInk),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: _audioTracks.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final t = _audioTracks[i];
+                        final isSelected = t.id == _selectedAudioTrackId;
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: isSelected
+                                ? palette.primary
+                                : palette.elevatedSurface,
+                            child: Icon(
+                              Icons.graphic_eq_rounded,
+                              color: isSelected
+                                  ? Colors.white
+                                  : palette.accentText,
+                            ),
+                          ),
+                          title: Text(
+                            t.title,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${t.formattedDuration} • ${t.assignedPlaceCount} mekanda kullanılıyor',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextButton(
+                                onPressed: () {
+                                  setState(() {
+                                    _selectedAudioTrackId = t.id;
+                                    if (t.durationSeconds != null &&
+                                        t.durationSeconds! > 0) {
+                                      _durationSeconds = t.durationSeconds!;
+                                    }
+                                    _isDirty = true;
+                                  });
+                                  Navigator.of(ctx).pop();
+                                },
+                                child: Text(isSelected ? 'Seçili' : 'Seç'),
+                              ),
+                              IconButton(
+                                tooltip: 'Sil',
+                                onPressed: () async {
+                                  try {
+                                    await widget.apiService
+                                        .deleteAudioTrack(t.id);
+                                    if (!mounted) return;
+                                    setState(() {
+                                      _audioTracks.removeWhere(
+                                          (x) => x.id == t.id);
+                                      if (_selectedAudioTrackId == t.id) {
+                                        _selectedAudioTrackId = null;
+                                        _isDirty = true;
+                                      }
+                                    });
+                                    setLocal(() {});
+                                    _showSnack('"${t.title}" silindi.');
+                                  } on AdminApiException catch (e) {
+                                    _showSnack(e.message, isError: true);
+                                  }
+                                },
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: palette.errorColor,
+                                  size: 20,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Kapat'),
               ),
             ],
           ),
-          content: SizedBox(
-            width: 520,
-            height: 360,
-            child: _audioTracks.isEmpty
-                ? const Center(
-                    child: Text(
-                      'Henüz ses kaydı yok. Yeni bir .mp3/.wav dosyası yükleyin veya URL ekleyin.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.mutedInk),
-                    ),
-                  )
-                : ListView.separated(
-                    itemCount: _audioTracks.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (_, i) {
-                      final t = _audioTracks[i];
-                      final isSelected = t.id == _selectedAudioTrackId;
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: isSelected
-                              ? AppColors.primaryBlue
-                              : AppColors.iceSurface,
-                          child: Icon(
-                            Icons.graphic_eq_rounded,
-                            color: isSelected
-                                ? Colors.white
-                                : AppColors.primaryBlue,
-                          ),
-                        ),
-                        title: Text(
-                          t.title,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          '${t.formattedDuration} • ${t.assignedPlaceCount} mekanda kullanılıyor',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TextButton(
-                              onPressed: () {
-                                setState(() {
-                                  _selectedAudioTrackId = t.id;
-                                  if (t.durationSeconds != null &&
-                                      t.durationSeconds! > 0) {
-                                    _durationSeconds = t.durationSeconds!;
-                                  }
-                                  _isDirty = true;
-                                });
-                                Navigator.of(ctx).pop();
-                              },
-                              child: Text(isSelected ? 'Seçili' : 'Seç'),
-                            ),
-                            IconButton(
-                              tooltip: 'Sil',
-                              onPressed: () async {
-                                try {
-                                  await widget.apiService
-                                      .deleteAudioTrack(t.id);
-                                  if (!mounted) return;
-                                  setState(() {
-                                    _audioTracks.removeWhere(
-                                        (x) => x.id == t.id);
-                                    if (_selectedAudioTrackId == t.id) {
-                                      _selectedAudioTrackId = null;
-                                      _isDirty = true;
-                                    }
-                                  });
-                                  setLocal(() {});
-                                  _showSnack('"${t.title}" silindi.');
-                                } on AdminApiException catch (e) {
-                                  _showSnack(e.message, isError: true);
-                                }
-                              },
-                              icon: const Icon(
-                                Icons.delete_outline_rounded,
-                                color: AppColors.errorRed,
-                                size: 20,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Kapat'),
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     );
   }
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
+    final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? AppColors.errorRed : AppColors.navy,
+        backgroundColor: isError ? AppColors.errorRed : palette.snackBarBg,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -833,11 +837,13 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     if (widget.places.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'AR rehberi düzenlemek için önce en az bir mekan ekleyin.',
-          style: TextStyle(color: AppColors.mutedInk),
+          style: TextStyle(color: palette.mutedInk),
         ),
       );
     }
@@ -850,12 +856,14 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
         if (_errorMessage != null)
           Container(
             width: double.infinity,
-            color: AppColors.errorRed.withValues(alpha: 0.1),
+            color: palette.errorColor.withValues(
+              alpha: palette.isDark ? 0.16 : 0.1,
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Text(
               _errorMessage!,
-              style: const TextStyle(
-                color: AppColors.errorRed,
+              style: TextStyle(
+                color: palette.errorColor,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
               ),
@@ -868,7 +876,7 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
                   ? Row(
                       children: [
                         Expanded(flex: 6, child: _buildInteractiveMapCanvas()),
-                        const VerticalDivider(width: 1, color: AppColors.border),
+                        VerticalDivider(width: 1, color: palette.border),
                         Expanded(flex: 4, child: _buildRightInspector()),
                       ],
                     )
@@ -893,11 +901,13 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
   }
 
   Widget _buildTopBar() {
+    final palette = context.palette;
+
     return Container(
-      color: AppColors.white,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: palette.cardSurface,
+        border: Border(bottom: BorderSide(color: palette.border)),
       ),
       child: Wrap(
         spacing: 12,
@@ -930,12 +940,12 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
                             ),
                           ),
                           if (p.arAudioTrackId != null)
-                            const Padding(
-                              padding: EdgeInsets.only(left: 4),
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4),
                               child: Icon(
                                 Icons.graphic_eq_rounded,
                                 size: 15,
-                                color: AppColors.primaryBlue,
+                                color: palette.accentText,
                               ),
                             ),
                         ],
@@ -953,7 +963,13 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('AR', style: TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                'AR',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: palette.heading,
+                ),
+              ),
               Switch(
                 value: _arEnabled,
                 onChanged: (v) => setState(() {
@@ -966,9 +982,13 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+              Text(
                 'Yaklaşınca Otomatik Ses',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
+                ),
               ),
               Switch(
                 value: _arAudioAutoPlay,
@@ -984,10 +1004,10 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
             children: [
               Text(
                 'Yarıçap: ${_arTriggerRadiusMeters}m',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+                  color: palette.heading,
                 ),
               ),
               SizedBox(
@@ -1008,8 +1028,11 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
           FilledButton.icon(
             onPressed: _isSaving ? null : _saveGuide,
             style: FilledButton.styleFrom(
-              backgroundColor:
-                  _isDirty ? AppColors.primaryBlue : AppColors.navy,
+              backgroundColor: _isDirty
+                  ? (palette.isDark
+                      ? const Color(0xFF05855C)
+                      : AppColors.deepBlue)
+                  : (palette.isDark ? palette.elevatedSurface : AppColors.navy),
             ),
             icon: _isSaving
                 ? const SizedBox(
@@ -1078,9 +1101,10 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
           ),
           children: [
             TileLayer(
+              key: ValueKey('${_isSatellite}_${context.isDarkMode}'),
               urlTemplate: resolveMapTileUrl(
                 isSatellite: _isSatellite,
-                isDarkMode: false,
+                isDarkMode: context.isDarkMode,
               ),
               userAgentPackageName: 'com.tubitak.canakkale',
             ),
@@ -1341,6 +1365,7 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
   }
 
   Widget _buildRightInspector({bool scrollable = true}) {
+    final palette = context.palette;
     final selectedCue = _selectedCue;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1355,16 +1380,16 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.headphones_rounded,
-                        color: AppColors.primaryBlue, size: 20),
+                    Icon(Icons.headphones_rounded,
+                        color: palette.accentText, size: 20),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Otomatik Başlayacak Ses Kaydı',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 14,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                     ),
@@ -1454,19 +1479,19 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Odak Noktası Seçilmedi',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
+                      Text(
                         'Aşağıdaki ses zaman çizelgesinden "Bu Saniyede Odak Ekle" butonuna basın veya doğrudan haritada bir noktaya tıklayın.',
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: AppColors.mutedInk,
+                          color: palette.mutedInk,
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -1498,22 +1523,22 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               'Seçili Odak Noktası',
                               style: TextStyle(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 14,
-                                color: AppColors.navy,
+                                color: palette.heading,
                               ),
                             ),
                           ),
                           IconButton(
                             tooltip: 'Odağı Sil',
                             onPressed: _deleteSelectedCue,
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.delete_outline_rounded,
-                              color: AppColors.errorRed,
+                              color: palette.errorColor,
                               size: 20,
                             ),
                           ),
@@ -1707,12 +1732,12 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          const Text(
+                          Text(
                             'Vurgu Rengi:',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.mutedInk,
+                              color: palette.mutedInk,
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -1731,8 +1756,8 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
                                     shape: BoxShape.circle,
                                     border: Border.all(
                                       color: selectedCue.accentColorHex == hex
-                                          ? AppColors.navy
-                                          : Colors.white,
+                                          ? palette.heading
+                                          : palette.border,
                                       width: selectedCue.accentColorHex == hex
                                           ? 2.5
                                           : 1.5,
@@ -1752,17 +1777,17 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
         // 3. Odak Zaman Çizelgesi Listesi
         Text(
           'Odak Akışı (${_cues.length})',
-          style: const TextStyle(
+          style: TextStyle(
             fontWeight: FontWeight.w800,
             fontSize: 13.5,
-            color: AppColors.navy,
+            color: palette.heading,
           ),
         ),
         const SizedBox(height: 6),
         if (_cues.isEmpty)
-          const Text(
+          Text(
             'Henüz odak noktası eklenmedi.',
-            style: TextStyle(fontSize: 12.5, color: AppColors.mutedInk),
+            style: TextStyle(fontSize: 12.5, color: palette.mutedInk),
           )
         else
           ...List.generate(_cues.length, (i) {
@@ -1771,12 +1796,14 @@ class _AdminArStudioTabState extends State<AdminArStudioTab> {
             return Card(
               margin: const EdgeInsets.only(bottom: 6),
               color: isSelected
-                  ? c.accentColor.withValues(alpha: 0.12)
-                  : AppColors.white,
+                  ? c.accentColor.withValues(
+                      alpha: palette.isDark ? 0.22 : 0.12,
+                    )
+                  : palette.cardSurface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
                 side: BorderSide(
-                  color: isSelected ? c.accentColor : AppColors.border,
+                  color: isSelected ? c.accentColor : palette.border,
                   width: isSelected ? 1.5 : 1,
                 ),
               ),

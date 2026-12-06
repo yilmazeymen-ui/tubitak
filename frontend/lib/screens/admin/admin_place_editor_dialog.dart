@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../config/map_config.dart';
 import '../../models/admin_models.dart';
 import '../../models/historical_place.dart';
 import '../../services/admin_api_service.dart';
@@ -301,12 +302,12 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Görsel Dönemi',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+                  color: ctx.palette.heading,
                 ),
               ),
               const SizedBox(height: 8),
@@ -508,10 +509,11 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     final eraItems = HistoricalEra.values.map((e) => e.name).toList();
     if (!eraItems.contains(_era)) eraItems.add(_era);
 
+    final palette = context.palette;
     final isMobile = isMobileViewport(context);
 
     return Dialog(
-      backgroundColor: AppColors.white,
+      backgroundColor: palette.cardSurface,
       insetPadding: isMobile
           ? EdgeInsets.zero
           : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
@@ -519,7 +521,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
         borderRadius: BorderRadius.circular(isMobile ? 0 : 22),
         side: isMobile
             ? BorderSide.none
-            : const BorderSide(color: AppColors.border),
+            : BorderSide(color: palette.border),
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -536,17 +538,17 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                 children: [
                   Icon(
                     _isEditing ? Icons.edit_location_alt_rounded : Icons.add_location_alt_rounded,
-                    color: AppColors.primaryBlue,
+                    color: palette.accentText,
                     size: 26,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       _isEditing ? 'Mekanı Düzenle (${widget.existingPlace!.id})' : 'Yeni Mekan Ekle',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: palette.heading,
                       ),
                     ),
                   ),
@@ -557,7 +559,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                 ],
               ),
             ),
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: palette.border),
 
             // Form
             Expanded(
@@ -574,16 +576,18 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                           padding: const EdgeInsets.all(12),
                           margin: const EdgeInsets.only(bottom: 16),
                           decoration: BoxDecoration(
-                            color: AppColors.errorRed.withValues(alpha: 0.08),
+                            color: palette.errorColor.withValues(
+                              alpha: palette.isDark ? 0.16 : 0.08,
+                            ),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: AppColors.errorRed.withValues(alpha: 0.3),
+                              color: palette.errorColor.withValues(alpha: 0.4),
                             ),
                           ),
                           child: Text(
                             _errorMessage!,
-                            style: const TextStyle(
-                              color: AppColors.errorRed,
+                            style: TextStyle(
+                              color: palette.errorColor,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -733,12 +737,12 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                       const SizedBox(height: 14),
 
                       // Sembol seçimi & Anonimlik
-                      const Text(
+                      Text(
                         'Harita Sembolü',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -752,7 +756,11 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                             avatar: PlaceSymbol(
                               type: sym,
                               size: 16,
-                              color: selected ? Colors.white : AppColors.navy,
+                              color: selected
+                                  ? (palette.isDark
+                                      ? AppColors.deepSea
+                                      : Colors.white)
+                                  : palette.heading,
                             ),
                             label: Text(sym.label),
                             onSelected: (_) => setState(() => _symbolType = sym.name),
@@ -769,12 +777,12 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                       const SizedBox(height: 12),
 
                       // Haritadan Koordinat Seçici
-                      const Text(
+                      Text(
                         'Konum (Haritaya tıklayarak seçebilir veya koordinat girebilirsiniz)',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -842,7 +850,10 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                             ),
                             children: [
                               TileLayer(
-                                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                urlTemplate: resolveMapTileUrl(
+                                  isSatellite: false,
+                                  isDarkMode: palette.isDark,
+                                ),
                                 userAgentPackageName: 'tr.tubitak.adim_adim_canakkale',
                               ),
                               MarkerLayer(
@@ -911,7 +922,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
             ),
 
             // Alt butonlar
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: palette.border),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
               child: Row(
@@ -951,28 +962,30 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
   }
 
   Widget _buildPhotoSection() {
+    final palette = context.palette;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.iceSurface,
+        color: palette.isDark ? palette.elevatedSurface : palette.pageBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.photo_library_rounded, color: AppColors.primaryBlue, size: 20),
+              Icon(Icons.photo_library_rounded, color: palette.accentText, size: 20),
               const SizedBox(width: 8),
               Text(
                 _isEditing
                     ? 'Sunucu Fotoğrafları (${_serverPhotos.length})'
                     : 'Yüklenecek Fotoğraflar (${_queuedUploads.length + _queuedExternalPhotos.length})',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.navy,
+                  color: palette.heading,
                 ),
               ),
             ],
@@ -983,12 +996,12 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
+              Text(
                 'Görsel Dönemi:',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+                  color: palette.heading,
                 ),
               ),
               ChoiceChip(
@@ -997,8 +1010,8 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                   Icons.history_rounded,
                   size: 16,
                   color: _newPhotoPeriod == PhotoPeriod.old
-                      ? Colors.white
-                      : const Color(0xFF7C4D1E),
+                      ? (palette.isDark ? AppColors.deepSea : Colors.white)
+                      : palette.warningColor,
                 ),
                 label: const Text('Eski (Arşiv)'),
                 onSelected: (_) =>
@@ -1010,8 +1023,8 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                   Icons.photo_camera_rounded,
                   size: 16,
                   color: _newPhotoPeriod == PhotoPeriod.current
-                      ? Colors.white
-                      : AppColors.primaryBlue,
+                      ? (palette.isDark ? AppColors.deepSea : Colors.white)
+                      : palette.accentText,
                 ),
                 label: const Text('Yeni (Günümüz)'),
                 onSelected: (_) =>
@@ -1084,9 +1097,9 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                   width: 165,
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppColors.white,
+                    color: palette.cardSurface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: palette.border),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1148,14 +1161,18 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                         cleanCaption.isEmpty ? '(Açıklama yok)' : cleanCaption,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: palette.heading,
+                        ),
                       ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
                             'Sıra: ${photo.sortOrder}',
-                            style: const TextStyle(fontSize: 11, color: AppColors.mutedInk),
+                            style: TextStyle(fontSize: 11, color: palette.mutedInk),
                           ),
                           Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1165,14 +1182,14 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                                 iconSize: 16,
                                 visualDensity: VisualDensity.compact,
                                 onPressed: _isPhotoBusy ? null : () => _editServerPhoto(photo),
-                                icon: const Icon(Icons.edit_outlined, color: AppColors.primaryBlue),
+                                icon: Icon(Icons.edit_outlined, color: palette.accentText),
                               ),
                               IconButton(
                                 tooltip: 'Sil',
                                 iconSize: 16,
                                 visualDensity: VisualDensity.compact,
                                 onPressed: _isPhotoBusy ? null : () => _deleteServerPhoto(photo),
-                                icon: const Icon(Icons.delete_outline, color: AppColors.errorRed),
+                                icon: Icon(Icons.delete_outline, color: palette.errorColor),
                               ),
                             ],
                           ),

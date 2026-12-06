@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/admin_models.dart';
 import '../../services/admin_api_service.dart';
+import '../../services/theme_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/responsive_layout.dart';
 import 'admin_ar_studio_tab.dart';
@@ -107,6 +108,8 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final themeController = ThemeScope.maybeOf(context);
     final isWide = MediaQuery.sizeOf(context).width >= 900;
 
     final body = switch (_selectedIndex) {
@@ -158,14 +161,15 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
     };
 
     return Scaffold(
-      backgroundColor: AppColors.iceSurface,
+      backgroundColor: palette.pageBg,
       appBar: AppBar(
-        backgroundColor: AppColors.white,
+        backgroundColor: palette.cardSurface,
+        foregroundColor: palette.heading,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.border),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: palette.border),
         ),
         title: Row(
           children: [
@@ -185,7 +189,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            const Flexible(
+            Flexible(
               child: Text(
                 'Yönetim Paneli',
                 maxLines: 1,
@@ -193,7 +197,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.navy,
+                  color: palette.heading,
                 ),
               ),
             ),
@@ -204,10 +208,10 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Chip(
-                avatar: const Icon(
+                avatar: Icon(
                   Icons.verified_user_rounded,
                   size: 16,
-                  color: AppColors.primaryBlue,
+                  color: palette.accentText,
                 ),
                 label: Text(
                   '${widget.session.user.displayName} (${widget.session.user.email})',
@@ -215,21 +219,35 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 ),
               ),
             ),
+          if (themeController != null)
+            IconButton(
+              key: const ValueKey('admin_theme_toggle'),
+              tooltip: palette.isDark
+                  ? 'Gündüz Moduna Geç'
+                  : 'Karanlık Moduna Geç',
+              onPressed: themeController.toggleTheme,
+              icon: Icon(
+                palette.isDark
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_rounded,
+                color: palette.heading,
+              ),
+            ),
           IconButton(
             tooltip: 'Tüm Verileri Yenile',
             onPressed: _isLoadingSummary ? null : _loadAllData,
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.navy),
+            icon: Icon(Icons.refresh_rounded, color: palette.heading),
           ),
           if (isMobileViewport(context)) ...[
             IconButton(
               tooltip: 'Haritaya Dön',
               onPressed: widget.onBackToMenu,
-              icon: const Icon(Icons.map_outlined, color: AppColors.navy),
+              icon: Icon(Icons.map_outlined, color: palette.heading),
             ),
             IconButton(
               tooltip: 'Çıkış',
               onPressed: widget.onLogout,
-              icon: const Icon(Icons.logout_rounded, color: AppColors.errorRed),
+              icon: Icon(Icons.logout_rounded, color: palette.errorColor),
             ),
             const SizedBox(width: 4),
           ] else ...[
@@ -241,7 +259,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
             const SizedBox(width: 4),
             TextButton.icon(
               onPressed: widget.onLogout,
-              style: TextButton.styleFrom(foregroundColor: AppColors.errorRed),
+              style: TextButton.styleFrom(foregroundColor: palette.errorColor),
               icon: const Icon(Icons.logout_rounded, size: 18),
               label: const Text('Çıkış'),
             ),
@@ -253,7 +271,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
           ? Row(
               children: [
                 NavigationRail(
-                  backgroundColor: AppColors.white,
+                  backgroundColor: palette.cardSurface,
                   selectedIndex: _selectedIndex,
                   extended: MediaQuery.sizeOf(context).width >= 1180,
                   onDestinationSelected: (idx) => setState(() {
@@ -298,7 +316,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                     ),
                   ],
                 ),
-                const VerticalDivider(width: 1, color: AppColors.border),
+                VerticalDivider(width: 1, color: palette.border),
                 Expanded(child: body),
               ],
             )
@@ -307,7 +325,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
           ? null
           : NavigationBar(
               selectedIndex: _selectedIndex,
-              backgroundColor: AppColors.white,
+              backgroundColor: palette.cardSurface,
               onDestinationSelected: (idx) => setState(() {
                 _initialPlaceStatusFilter = null;
                 _selectedIndex = idx;
@@ -354,6 +372,8 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
   }
 
   Widget _buildDashboard() {
+    final palette = context.palette;
+
     if (_isLoadingSummary && _places.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -366,13 +386,17 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.cloud_off_rounded,
                   size: 40,
-                  color: AppColors.errorRed,
+                  color: palette.errorColor,
                 ),
                 const SizedBox(height: 12),
-                Text(_summaryError!, textAlign: TextAlign.center),
+                Text(
+                  _summaryError!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: palette.ink),
+                ),
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: _loadAllData,
@@ -409,13 +433,13 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
             style: TextStyle(
               fontSize: isMobile ? 20 : 24,
               fontWeight: FontWeight.w800,
-              color: AppColors.navy,
+              color: palette.heading,
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Sunucudaki tüm mekanlar, bekleyen öneriler, kullanıcılar ve şehir kayıtlarını tek yerden yönetin.',
-            style: TextStyle(color: AppColors.mutedInk, fontSize: 13.5),
+            style: TextStyle(color: palette.mutedInk, fontSize: 13.5),
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -427,7 +451,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 title: 'Onaylı Mekanlar',
                 value: '$approvedCount',
                 icon: Icons.check_circle_rounded,
-                color: Colors.green.shade700,
+                color: palette.successColor,
                 onTap: () => _openPlacesWithStatus('Approved'),
               ),
               _StatCard(
@@ -435,7 +459,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 title: 'Onay Bekleyenler',
                 value: '$pendingCount',
                 icon: Icons.hourglass_top_rounded,
-                color: Colors.orange.shade800,
+                color: palette.warningColor,
                 onTap: () => _openPlacesWithStatus('Pending'),
               ),
               _StatCard(
@@ -443,7 +467,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 title: 'Reddedilenler',
                 value: '$rejectedCount',
                 icon: Icons.cancel_rounded,
-                color: AppColors.errorRed,
+                color: palette.errorColor,
                 onTap: () => _openPlacesWithStatus('Rejected'),
               ),
               _StatCard(
@@ -451,7 +475,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 title: 'Kayıtlı Kullanıcılar',
                 value: '${_users.length}',
                 icon: Icons.people_rounded,
-                color: AppColors.primaryBlue,
+                color: palette.accentText,
                 onTap: () => setState(() => _selectedIndex = 4),
               ),
               _StatCard(
@@ -459,7 +483,7 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 title: 'Mekanlı İller / Toplam',
                 value: '$activeCitiesCount / ${_cities.length}',
                 icon: Icons.location_city_rounded,
-                color: AppColors.oceanTeal,
+                color: palette.infoColor,
                 onTap: () => setState(() => _selectedIndex = 5),
               ),
             ],
@@ -473,17 +497,17 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.bolt_rounded,
-                        color: AppColors.primaryBlue,
+                        color: palette.accentText,
                       ),
                       const SizedBox(width: 8),
-                      const Text(
+                      Text(
                         'Hızlı İşlemler',
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.navy,
+                          color: palette.heading,
                         ),
                       ),
                     ],
@@ -555,6 +579,8 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return SizedBox(
       width: width,
       child: Card(
@@ -570,7 +596,7 @@ class _StatCard extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
+                    color: color.withValues(alpha: palette.isDark ? 0.18 : 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(icon, color: color, size: 22),
@@ -587,10 +613,10 @@ class _StatCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.mutedInk,
+                    color: palette.mutedInk,
                   ),
                 ),
               ],

@@ -108,20 +108,22 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     if (_isChecking) {
-      return const Scaffold(
-        backgroundColor: AppColors.iceSurface,
+      return Scaffold(
+        backgroundColor: palette.pageBg,
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(color: AppColors.primaryBlue),
-              SizedBox(height: 14),
+              CircularProgressIndicator(color: palette.primary),
+              const SizedBox(height: 14),
               Text(
                 'Yönetici oturumu kontrol ediliyor...',
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
-                  color: AppColors.navy,
+                  color: palette.heading,
                 ),
               ),
             ],

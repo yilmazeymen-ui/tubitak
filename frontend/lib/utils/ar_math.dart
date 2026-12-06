@@ -190,6 +190,54 @@ class ArMath {
     return maxScale - (maxScale - minScale) * t;
   }
 
+  /// Hedefin [distanceMeters] uzaklığına göre iğne deliği (pinhole) perspektif
+  /// ölçek katsayısını `[minScale, maxScale]` aralığında döndürür.
+  /// Yakın hedeflerde değer büyür (çerçeve genişler), uzak hedeflerde küçülür.
+  static double projectDepthScale(
+    double distanceMeters, {
+    double referenceDistanceMeters = 2.5,
+    double minScale = 0.035,
+    double maxScale = 0.88,
+  }) {
+    if (distanceMeters <= 0 || !distanceMeters.isFinite) return maxScale;
+    if (referenceDistanceMeters <= 0) return minScale;
+    final raw = referenceDistanceMeters / distanceMeters;
+    return raw.clamp(minScale, maxScale).toDouble();
+  }
+
+  /// Kamera referans düzlemi ([referenceDistanceMeters]) ile [targetDistanceMeters]
+  /// arasına yerleştirilecek fiziksel derinlik geçidi mesafelerini (metre) üretir.
+  /// - `0..50 m` arası: her `5 m`
+  /// - `50..200 m` arası: her `25 m`
+  /// - `200 m` üzeri: her `50 m` (en fazla [maxGates] geçit)
+  static List<double> generateDepthGateDistances(
+    double targetDistanceMeters, {
+    double referenceDistanceMeters = 2.5,
+    int maxGates = 16,
+  }) {
+    if (!targetDistanceMeters.isFinite ||
+        targetDistanceMeters <= referenceDistanceMeters ||
+        maxGates <= 0) {
+      return const [];
+    }
+
+    final gates = <double>[];
+    var current = 5.0;
+    while (current < targetDistanceMeters - 0.5 && gates.length < maxGates) {
+      if (current > referenceDistanceMeters) {
+        gates.add(current);
+      }
+      if (current < 50.0) {
+        current += 5.0;
+      } else if (current < 200.0) {
+        current += 25.0;
+      } else {
+        current += 50.0;
+      }
+    }
+    return gates;
+  }
+
   static double _degToRad(double degrees) => degrees * (math.pi / 180.0);
   static double _radToDeg(double radians) => radians * (180.0 / math.pi);
 }
