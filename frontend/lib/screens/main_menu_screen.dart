@@ -216,6 +216,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
       builder: (_) => CustomRouteBuilderDialog(
         places: _homePlaces,
         initialSelectedIds: _savedCustomRouteIds,
+        allowNetworkPhotos: widget.enableNetworkTiles,
       ),
     );
 

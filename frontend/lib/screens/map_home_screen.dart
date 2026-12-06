@@ -411,6 +411,7 @@ class _MapHomeScreenState extends State<MapHomeScreen>
       builder: (_) => CustomRouteBuilderDialog(
         places: _places,
         initialSelectedIds: _activeCustomRouteIds,
+        allowNetworkPhotos: widget.enableNetworkTiles,
       ),
     );
     if (!mounted || updatedIds == null || updatedIds.isEmpty) return;
