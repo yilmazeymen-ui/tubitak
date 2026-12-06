@@ -324,6 +324,7 @@ class MobileMapTabState extends State<MobileMapTab>
           initialPlace: place,
           simulationMode: false,
           enableHardwareCamera: widget.enableHardwareArCamera,
+          initialGpsAccuracyMeters: _userAccuracyMeters,
         ),
       ),
     );

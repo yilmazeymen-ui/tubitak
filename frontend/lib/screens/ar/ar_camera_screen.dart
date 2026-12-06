@@ -16,6 +16,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/ar_math.dart';
 import '../../widgets/ar_calibration_sheet.dart';
 import '../../widgets/ar_direction_arrow.dart';
+import '../../widgets/ar_figure_eight_calibration_overlay.dart';
 import '../../widgets/ar_memory_preview_dialog.dart';
 import '../../widgets/ar_multi_target_layer.dart';
 import '../../widgets/ar_time_window_overlay.dart';
@@ -36,6 +37,8 @@ class ArCameraScreen extends StatefulWidget {
     this.initialSimulatedDistanceMeters = 45.0,
     this.nearbyPinRadiusMeters = 300.0,
     this.enableHardwareCamera = true,
+    this.showPreLaunchCalibration,
+    this.initialGpsAccuracyMeters,
     this.showDebugTools,
     this.audioPlaybackAdapter,
     this.sensorController,
@@ -52,6 +55,14 @@ class ArCameraScreen extends StatefulWidget {
 
   /// Widget testlerinde donanım kamerasını başlatmamak için `false` verilebilir.
   final bool enableHardwareCamera;
+
+  /// AR başlamadan önce animasyonlu "8 çizme" pusula kalibrasyonu menüsünün gösterilip
+  /// gösterilmeyeceği. Varsayılan (`null`): canlı modda GPS doğruluğu yetersizse gösterilir,
+  /// GPS zaten iyiyse (<= 12 m) doğrudan AR başlar.
+  final bool? showPreLaunchCalibration;
+
+  /// Harita sekmesinden bilinen son GPS doğruluk yarıçapı (metre).
+  final double? initialGpsAccuracyMeters;
 
   /// Hata ayıklama çizgisi/butonlarının görünüp görünmeyeceği (varsayılan: simulationMode).
   final bool? showDebugTools;
@@ -83,6 +94,9 @@ class _ArCameraScreenState extends State<ArCameraScreen>
   CameraController? _cameraController;
   bool _cameraReady = false;
   bool _isCameraInitializing = false;
+  late ArCameraInitStatus _cameraInitStatus;
+  late bool _showPreLaunchCalibration;
+  bool _allowNarrationWithoutCamera = false;
   int _cameraEpoch = 0;
   String? _cameraStatusNote;
 
@@ -130,6 +144,9 @@ class _ArCameraScreenState extends State<ArCameraScreen>
     WidgetsBinding.instance.addObserver(this);
     _showSimulationPanel = false;
     _showDebugCornerLines = _debugToolsEnabled;
+    _cameraInitStatus = widget.enableHardwareCamera
+        ? ArCameraInitStatus.checking
+        : ArCameraInitStatus.ready;
     _audioGuideController = ArAudioGuideController(
       adapter: widget.audioPlaybackAdapter,
     );
@@ -138,8 +155,13 @@ class _ArCameraScreenState extends State<ArCameraScreen>
         ArSensorController(
           places: widget.places,
           initialSimulationMode: widget.simulationMode,
+          initialGpsAccuracyMeters: widget.initialGpsAccuracyMeters,
           initialTargetPlaceId: widget.initialPlace?.id,
         );
+    _showPreLaunchCalibration = widget.showPreLaunchCalibration ??
+        (!widget.simulationMode &&
+            widget.enableHardwareCamera &&
+            !_sensorController.isAccuracySufficientForDirectStart);
     _sensorController.addListener(_onSensorUpdated);
 
     if (_ownsSensorController) {
@@ -155,17 +177,59 @@ class _ArCameraScreenState extends State<ArCameraScreen>
       }
     }
 
-    _onSensorUpdated();
-
     if (widget.enableHardwareCamera) {
-      unawaited(_initCamera());
+      unawaited(_initCamera(fromInitState: true));
     } else {
       _cameraStatusNote = 'Simülasyon kamera arka planı aktif';
+    }
+
+    _onSensorUpdated();
+  }
+
+  /// Sesli anlatım yalnızca kamera doğrulandığında (veya kullanıcı kamerasız devamı
+  /// seçtiğinde) ve 8 çizme ön kalibrasyon menüsü tamamlandığında başlatılır.
+  bool get _isCameraVerifiedForNarration =>
+      !widget.enableHardwareCamera ||
+      _cameraReady ||
+      _allowNarrationWithoutCamera;
+
+  bool get _isArExperienceReady =>
+      !_showPreLaunchCalibration && _isCameraVerifiedForNarration;
+
+  void _maybeAutoDismissCalibration() {
+    if (widget.showPreLaunchCalibration != null) return;
+    if (!_showPreLaunchCalibration) return;
+    if (!_isCameraVerifiedForNarration) return;
+    if (!_sensorController.isAccuracySufficientForDirectStart) return;
+    if (mounted) {
+      setState(() {
+        _showPreLaunchCalibration = false;
+      });
+    } else {
+      _showPreLaunchCalibration = false;
     }
   }
 
   void _onSensorUpdated() {
+    _maybeAutoDismissCalibration();
+    if (!_isArExperienceReady) return;
     _audioGuideController.onProximityUpdated(_sensorController.activeTarget);
+  }
+
+  void _completePreLaunchCalibration() {
+    if (!_showPreLaunchCalibration) return;
+    setState(() {
+      _showPreLaunchCalibration = false;
+    });
+    _onSensorUpdated();
+  }
+
+  void _continueWithoutCamera() {
+    setState(() {
+      _allowNarrationWithoutCamera = true;
+      _showPreLaunchCalibration = false;
+    });
+    _onSensorUpdated();
   }
 
   @override
@@ -208,23 +272,41 @@ class _ArCameraScreenState extends State<ArCameraScreen>
     }
   }
 
-  Future<void> _initCamera() async {
+  Future<void> _initCamera({bool fromInitState = false}) async {
     // Masaüstü Linux/Windows/macOS ortamlarında genellikle camera eklentisi desteklenmez.
     final isMobileOrWeb = kIsWeb ||
         defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS;
     if (!isMobileOrWeb) {
-      if (!mounted) return;
-      setState(() {
+      if (fromInitState) {
         _cameraReady = false;
+        _cameraInitStatus = ArCameraInitStatus.failed;
+        _showPreLaunchCalibration = true;
         _cameraStatusNote =
             'Masaüstü önizleme modu — canlı kamera Android/iOS cihazlarda açılır.';
-      });
+      } else if (mounted) {
+        setState(() {
+          _cameraReady = false;
+          _cameraInitStatus = ArCameraInitStatus.failed;
+          _showPreLaunchCalibration = true;
+          _cameraStatusNote =
+              'Masaüstü önizleme modu — canlı kamera Android/iOS cihazlarda açılır.';
+        });
+      }
       return;
     }
 
     final epoch = ++_cameraEpoch;
     _isCameraInitializing = true;
+    if (!fromInitState && mounted) {
+      setState(() {
+        _cameraInitStatus = ArCameraInitStatus.checking;
+        _cameraStatusNote = null;
+      });
+    } else {
+      _cameraInitStatus = ArCameraInitStatus.checking;
+      _cameraStatusNote = null;
+    }
 
     try {
       final cameras = await availableCameras();
@@ -236,6 +318,8 @@ class _ArCameraScreenState extends State<ArCameraScreen>
         _isCameraInitializing = false;
         setState(() {
           _cameraReady = false;
+          _cameraInitStatus = ArCameraInitStatus.failed;
+          _showPreLaunchCalibration = true;
           _cameraStatusNote =
               'Kamera bulunamadı — simülasyon arka planı kullanılıyor.';
         });
@@ -262,15 +346,19 @@ class _ArCameraScreenState extends State<ArCameraScreen>
       setState(() {
         _cameraController = controller;
         _cameraReady = true;
+        _cameraInitStatus = ArCameraInitStatus.ready;
         _cameraStatusNote = null;
       });
+      _onSensorUpdated();
     } catch (_) {
       _isCameraInitializing = false;
       if (!mounted || epoch != _cameraEpoch) return;
       setState(() {
         _cameraReady = false;
+        _cameraInitStatus = ArCameraInitStatus.failed;
+        _showPreLaunchCalibration = true;
         _cameraStatusNote =
-            'Kamera izni verilmedi veya açılamadı — simülasyon arka planı aktif.';
+            'Kamera izni verilmedi veya açılamadı.';
       });
     }
   }
@@ -946,6 +1034,19 @@ class _ArCameraScreenState extends State<ArCameraScreen>
                       verticalFovDegrees: verticalFovDegrees,
                     ),
                   ),
+                ),
+
+              // 8. AR Başlatma Öncesi "8 Çizme" Pusula Kalibrasyonu ve Kamera Doğrulama Menüsü
+              if (_showPreLaunchCalibration)
+                ArFigureEightCalibrationOverlay(
+                  sensorController: _sensorController,
+                  cameraStatus: _cameraInitStatus,
+                  cameraErrorMessage: _cameraStatusNote,
+                  targetName: target?.displayName,
+                  onStartAr: _completePreLaunchCalibration,
+                  onRetryCamera: () => unawaited(_initCamera()),
+                  onContinueWithoutCamera: _continueWithoutCamera,
+                  onClose: () => Navigator.of(context).maybePop(),
                 ),
             ],
           );

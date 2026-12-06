@@ -22,6 +22,7 @@ class ArSensorController extends ChangeNotifier {
     required List<HistoricalPlace> places,
     bool initialSimulationMode = false,
     LatLng? initialSimulatedLocation,
+    double? initialGpsAccuracyMeters,
     double initialHeadingDegrees = 0.0,
     double initialPitchDegrees = 0.0,
     String? initialTargetPlaceId,
@@ -33,6 +34,7 @@ class ArSensorController extends ChangeNotifier {
         _pitchStage1 = initialPitchDegrees,
         _rollStage1 = 0.0,
         _userLocation = initialSimulatedLocation,
+        _gpsAccuracyMeters = initialGpsAccuracyMeters,
         _activeTargetId = initialTargetPlaceId,
         _orientationFilter = ComplementaryOrientationFilter(
           initialHeadingDegrees: initialHeadingDegrees,
@@ -41,6 +43,10 @@ class ArSensorController extends ChangeNotifier {
     _updateDeclination();
     _recomputeTargets();
   }
+
+  /// Bu değerin altındaki GPS doğruluğunda (ve temiz sensör kalitesinde)
+  /// AR başlatmadan önce 8 çizme kalibrasyonu istenmez.
+  static const double directStartMaxGpsAccuracyMeters = 12.0;
 
   // 2. kademe (ağır yumuşatma — metin kutusu için)
   static const double _pitchCardAlpha = 0.10;
@@ -141,6 +147,16 @@ class ArSensorController extends ChangeNotifier {
   bool get hasPitchData => _hasPitchData || _simulationMode;
   String? get statusMessage => _statusMessage;
   List<ArTarget> get targets => _targets;
+
+  /// GPS doğruluğu yeterince iyiyse (<= 12 m) ve manyetik parazit / düşük pusula
+  /// uyarısı yoksa 8 çizme kalibrasyonu istemeden AR doğrudan başlatılabilir.
+  bool get isAccuracySufficientForDirectStart {
+    if (_simulationMode) return true;
+    final gpsAcc = _gpsAccuracyMeters;
+    if (gpsAcc == null || !gpsAcc.isFinite) return false;
+    return gpsAcc <= directStartMaxGpsAccuracyMeters &&
+        sensorQuality == ArSensorQuality.good;
+  }
 
   /// GPS + Pusula + Manyetik alan kalitesinin birleşik özeti.
   ArSensorQuality get sensorQuality {

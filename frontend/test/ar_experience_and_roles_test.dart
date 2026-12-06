@@ -484,5 +484,157 @@ void main() {
         expect(sensorController.fovScale, 1.0);
       },
     );
+
+    testWidgets(
+      'Pre-launch Figure-8 calibration menu blocks audio narration until AR is started',
+      (tester) async {
+        final place = _placeWithOptionalAudio(withAudio: true);
+        final userLocation = ArMath.offsetPoint(
+          place.coordinates,
+          distanceMeters: 25,
+          bearingDegrees: 180,
+        );
+        final sensorController = ArSensorController(
+          places: [place],
+          initialSimulationMode: false,
+          initialSimulatedLocation: userLocation,
+          initialHeadingDegrees: 0.0,
+          initialPitchDegrees: 0.0,
+          initialTargetPlaceId: place.id,
+        );
+        addTearDown(sensorController.dispose);
+
+        final audioAdapter = _FakeAudioAdapter();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: ArCameraScreen(
+              places: [place],
+              initialPlace: place,
+              simulationMode: false,
+              enableHardwareCamera: false,
+              showPreLaunchCalibration: true,
+              audioPlaybackAdapter: audioAdapter,
+              sensorController: sensorController,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // 8 çizme ön kalibrasyon menüsü ve animasyonu görünür olmalı; anlatım başlamamış olmalı
+        expect(
+          find.byKey(const ValueKey('ar_figure_eight_calibration_overlay')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('ar_figure_eight_animation')),
+          findsOneWidget,
+        );
+        expect(audioAdapter.playedUrls, isEmpty);
+
+        // "AR'ı Başlat" butonuna dokunulunca menü kapanmalı ve sesli anlatım başlamalı
+        await tester.tap(find.byKey(const ValueKey('ar_prelaunch_start_button')));
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(
+          find.byKey(const ValueKey('ar_figure_eight_calibration_overlay')),
+          findsNothing,
+        );
+        expect(audioAdapter.playedUrls.length, 1);
+      },
+    );
+
+    testWidgets(
+      'Audio narration does NOT auto-start when hardware camera cannot open',
+      (tester) async {
+        final place = _placeWithOptionalAudio(withAudio: true);
+        final userLocation = ArMath.offsetPoint(
+          place.coordinates,
+          distanceMeters: 25,
+          bearingDegrees: 180,
+        );
+        final sensorController = ArSensorController(
+          places: [place],
+          initialSimulationMode: false,
+          initialSimulatedLocation: userLocation,
+          initialHeadingDegrees: 0.0,
+          initialPitchDegrees: 0.0,
+          initialTargetPlaceId: place.id,
+        );
+        addTearDown(sensorController.dispose);
+
+        final audioAdapter = _FakeAudioAdapter();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: ArCameraScreen(
+              places: [place],
+              initialPlace: place,
+              simulationMode: false,
+              enableHardwareCamera: true,
+              audioPlaybackAdapter: audioAdapter,
+              sensorController: sensorController,
+            ),
+          ),
+        );
+        // Platform kanalından kamera hatası (MissingPluginException) dönmesini bekle
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+
+        // Kamera açılamadığı için sesli anlatım başlamamış ve tekrar dene butonu görünmüş olmalı
+        expect(audioAdapter.playedUrls, isEmpty);
+        expect(
+          find.byKey(const ValueKey('ar_prelaunch_retry_camera_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('ar_prelaunch_continue_without_camera')),
+          findsOneWidget,
+        );
+
+        // Kullanıcı açıkça "Kamerasız Devam Et" seçerse anlatım başlamalı
+        await tester.tap(
+          find.byKey(const ValueKey('ar_prelaunch_continue_without_camera')),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(audioAdapter.playedUrls.length, 1);
+      },
+    );
+
+    test(
+      'ArSensorController.isAccuracySufficientForDirectStart gates Figure-8 prompt by GPS accuracy',
+      () {
+        final place = _placeWithOptionalAudio(withAudio: false);
+
+        final unknownGps = ArSensorController(
+          places: [place],
+          initialSimulationMode: false,
+          initialGpsAccuracyMeters: null,
+        );
+        addTearDown(unknownGps.dispose);
+        expect(unknownGps.isAccuracySufficientForDirectStart, isFalse);
+
+        final poorGps = ArSensorController(
+          places: [place],
+          initialSimulationMode: false,
+          initialGpsAccuracyMeters: 24.0,
+        );
+        addTearDown(poorGps.dispose);
+        expect(poorGps.isAccuracySufficientForDirectStart, isFalse);
+
+        final accurateGps = ArSensorController(
+          places: [place],
+          initialSimulationMode: false,
+          initialGpsAccuracyMeters: 7.0,
+        );
+        addTearDown(accurateGps.dispose);
+        expect(accurateGps.isAccuracySufficientForDirectStart, isTrue);
+      },
+    );
   });
 }
