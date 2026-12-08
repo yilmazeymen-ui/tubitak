@@ -480,7 +480,11 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                         // Geniş yatay yelpaze (arkaplan değiştirici tarzı) tarihî yerler vitrini
                         ScrollRevealSection(
                           scrollController: _scrollController,
-                          child: Padding(
+                          child: Container(
+                            width: double.infinity,
+                            color: palette.isDark
+                                ? palette.pageBg.withValues(alpha: 0.85)
+                                : AppColors.iceSurface,
                             padding: EdgeInsets.symmetric(
                               vertical: isWide ? 56 : 36,
                             ),
@@ -2362,34 +2366,37 @@ class _EditorialCustomRouteBand extends StatelessWidget {
         ),
       ),
       child: isWide
-          ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: 84),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 480),
-                          child: leftColumn,
+          ? Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1180),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 28,
+                    vertical: 84,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 480),
+                            child: leftColumn,
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 540),
-                          child: rightCard,
+                      const SizedBox(width: 24),
+                      Expanded(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: rightCard,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             )
           : Padding(
@@ -2413,7 +2420,9 @@ class _CustomRouteMapGraphic extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final lineColor = palette.heading;
+    final graphicColor =
+        palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
+    final numberColor = palette.isDark ? palette.scaffoldBg : AppColors.white;
 
     return SizedBox(
       height: 520,
@@ -2422,6 +2431,7 @@ class _CustomRouteMapGraphic extends StatelessWidget {
         builder: (context, constraints) {
           final w = constraints.maxWidth;
           const h = 520.0;
+          const dotRadius = 23.0;
 
           final p1 = Offset(w * 0.80, h * 0.11);
           final p2 = Offset(w * 0.54, h * 0.46);
@@ -2431,8 +2441,32 @@ class _CustomRouteMapGraphic extends StatelessWidget {
             fontSize: 26,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.3,
-            color: lineColor,
+            color: graphicColor,
           );
+
+          Widget buildDot(Offset center, String number) {
+            return Positioned(
+              left: center.dx - dotRadius,
+              top: center.dy - dotRadius,
+              width: dotRadius * 2,
+              height: dotRadius * 2,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: graphicColor,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  number,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: numberColor,
+                  ),
+                ),
+              ),
+            );
+          }
 
           return Stack(
             clipBehavior: Clip.none,
@@ -2440,16 +2474,19 @@ class _CustomRouteMapGraphic extends StatelessWidget {
               Positioned.fill(
                 child: CustomPaint(
                   painter: _CustomRouteMapPainter(
-                    color: lineColor,
+                    color: graphicColor,
                     p1: p1,
                     p2: p2,
                     p3: p3,
                   ),
                 ),
               ),
+              buildDot(p1, '1'),
+              buildDot(p2, '2'),
+              buildDot(p3, '3'),
               // 1. Durak: Seç (sağ üst noktanın solunda)
               Positioned(
-                right: (w - p1.dx) + 30,
+                right: (w - p1.dx) + dotRadius + 14,
                 top: p1.dy - 19,
                 child: Text('Seç', style: labelStyle),
               ),
@@ -2457,7 +2494,7 @@ class _CustomRouteMapGraphic extends StatelessWidget {
               Positioned(
                 left: p2.dx - 70,
                 width: 140,
-                top: p2.dy - 56,
+                top: p2.dy - dotRadius - 42,
                 child: Text(
                   'Sırala',
                   textAlign: TextAlign.center,
@@ -2466,7 +2503,7 @@ class _CustomRouteMapGraphic extends StatelessWidget {
               ),
               // 3. Durak: Gez! (sol alt noktanın sağında)
               Positioned(
-                left: p3.dx + 30,
+                left: p3.dx + dotRadius + 14,
                 top: p3.dy - 19,
                 child: Text('Gez!', style: labelStyle),
               ),
@@ -2543,22 +2580,14 @@ class _CustomRouteMapPainter extends CustomPainter {
     const dashLength = 17.0;
     const dashGap = 13.5;
     for (final metric in routePath.computeMetrics()) {
-      var distance = 22.0;
-      final endLimit = math.max(22.0, metric.length - 22.0);
+      var distance = 30.0;
+      final endLimit = math.max(30.0, metric.length - 30.0);
       while (distance < endLimit) {
         final next = math.min(distance + dashLength, endLimit);
         canvas.drawPath(metric.extractPath(distance, next), dashPaint);
         distance += dashLength + dashGap;
       }
     }
-
-    final dotPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    canvas.drawCircle(p1, 15.0, dotPaint);
-    canvas.drawCircle(p2, 12.5, dotPaint);
-    canvas.drawCircle(p3, 15.0, dotPaint);
   }
 
   @override
@@ -2820,9 +2849,7 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: palette.isDark
-            ? palette.pageBg.withValues(alpha: 0.85)
-            : AppColors.iceSurface,
+        color: palette.scaffoldBg,
         border: Border(
           top: BorderSide(color: palette.border, width: 1),
         ),

@@ -393,7 +393,7 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
     final key = photo.assetPath.trim();
     if (key.isEmpty) return 1.25;
     final cached = _photoAspectRatios[key];
-    if (cached != null) return cached.clamp(0.45, 3.6);
+    if (cached != null) return cached.clamp(0.35, 4.5);
     return 1.35;
   }
 
@@ -645,8 +645,11 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
               final safeActiveIndex = _activeIndex.clamp(0, count - 1);
               final activeItem = photoItems[safeActiveIndex];
 
-              final arrowSlotWidth = totalW >= 620 ? 52.0 : 38.0;
-              final trackW = math.max(200.0, totalW - arrowSlotWidth * 2);
+              final arrowSlotWidth = totalW >= 620 ? 48.0 : 36.0;
+              final trackW = math.max(
+                200.0,
+                math.min(totalW - arrowSlotWidth * 2, 1040.0),
+              );
 
               final maxCenterHeight = trackW >= 900
                   ? 330.0
@@ -790,6 +793,7 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
               return Column(
                 children: [
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       SizedBox(
@@ -804,106 +808,104 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
                           ),
                         ),
                       ),
-                      Expanded(
+                      SizedBox(
+                        width: trackW,
+                        height: trackHeight,
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onHorizontalDragUpdate: (d) =>
                               _handleDragUpdate(d, sideBaseWidth + gap),
                           onHorizontalDragEnd: _handleDragEnd,
-                          child: SizedBox(
-                            width: trackW,
-                            height: trackHeight,
-                            child: ClipRect(
-                              child: Stack(
-                                clipBehavior: Clip.hardEdge,
-                                children: [
-                                  for (final slot in slots)
-                                    Builder(
-                                      builder: (context) {
-                                        final absD = slot.distance.abs();
-                                        final naturalSize =
-                                            naturalCenterSizeFor(slot.item);
-                                        final double itemW;
-                                        final double itemH;
-                                        if (absD < 1.0) {
-                                          final t = Curves.easeOutCubic
-                                              .transform(absD);
-                                          itemW = naturalSize.width +
-                                              (sideBaseWidth -
-                                                      naturalSize.width) *
-                                                  t;
-                                          final sideH1 =
-                                              sideHeightForDistance(1.0);
-                                          itemH = naturalSize.height +
-                                              (sideH1 - naturalSize.height) * t;
-                                        } else {
-                                          itemW = sideWidthForDistance(absD);
-                                          itemH = sideHeightForDistance(absD);
-                                        }
+                          child: ClipRect(
+                            child: Stack(
+                              clipBehavior: Clip.hardEdge,
+                              children: [
+                                for (final slot in slots)
+                                  Builder(
+                                    builder: (context) {
+                                      final absD = slot.distance.abs();
+                                      final naturalSize =
+                                          naturalCenterSizeFor(slot.item);
+                                      final double itemW;
+                                      final double itemH;
+                                      if (absD < 1.0) {
+                                        final t = Curves.easeOutCubic
+                                            .transform(absD);
+                                        itemW = naturalSize.width +
+                                            (sideBaseWidth -
+                                                    naturalSize.width) *
+                                                t;
+                                        final sideH1 =
+                                            sideHeightForDistance(1.0);
+                                        itemH = naturalSize.height +
+                                            (sideH1 - naturalSize.height) * t;
+                                      } else {
+                                        itemW = sideWidthForDistance(absD);
+                                        itemH = sideHeightForDistance(absD);
+                                      }
 
-                                        final centerX = trackW / 2 +
-                                            (slot.distance >= 0 ? 1 : -1) *
-                                                xOffsetForDistance(absD);
-                                        final left = centerX - itemW / 2;
-                                        final top = (trackHeight - itemH) / 2;
+                                      final centerX = trackW / 2 +
+                                          (slot.distance >= 0 ? 1 : -1) *
+                                              xOffsetForDistance(absD);
+                                      final left = centerX - itemW / 2;
+                                      final top = (trackHeight - itemH) / 2;
 
-                                        if (left + itemW < -40 ||
-                                            left > trackW + 40) {
-                                          return const SizedBox.shrink();
-                                        }
+                                      if (left + itemW < -40 ||
+                                          left > trackW + 40) {
+                                        return const SizedBox.shrink();
+                                      }
 
-                                        final isCenter = absD < 0.35;
-                                        final isHovered =
-                                            _hoveredSlotKey == slot.slotId;
-                                        final baseOpacity = isCenter
-                                            ? 1.0
-                                            : (0.90 - 0.075 * absD)
-                                                .clamp(0.40, 0.88);
-                                        final effectiveOpacity = isHovered
-                                            ? math.min(1.0, baseOpacity + 0.14)
-                                            : baseOpacity;
+                                      final isCenter = absD < 0.35;
+                                      final isHovered =
+                                          _hoveredSlotKey == slot.slotId;
+                                      final baseOpacity = isCenter
+                                          ? 1.0
+                                          : (0.90 - 0.075 * absD)
+                                              .clamp(0.40, 0.88);
+                                      final effectiveOpacity = isHovered
+                                          ? math.min(1.0, baseOpacity + 0.14)
+                                          : baseOpacity;
 
-                                        return Positioned(
-                                          key: ValueKey(
-                                            'fan_slot_${slot.slotId}',
-                                          ),
-                                          left: left,
-                                          top: top,
-                                          width: itemW,
-                                          height: itemH,
-                                          child: _ShowcaseFanStrip(
-                                            item: slot.item,
-                                            isCenter: isCenter,
-                                            isHovered: isHovered,
-                                            opacity: effectiveOpacity,
-                                            onHoverChanged: (hovering) {
-                                              setState(() {
-                                                if (hovering) {
-                                                  _hoveredSlotKey = slot.slotId;
-                                                } else if (_hoveredSlotKey ==
-                                                    slot.slotId) {
-                                                  _hoveredSlotKey = null;
-                                                }
-                                              });
-                                            },
-                                            onTap: () {
-                                              if (isCenter) {
-                                                widget.onSelectPlace(
-                                                  slot.item.place,
-                                                );
-                                              } else {
-                                                _animateToPosition(
-                                                  slot.slotId.toDouble(),
-                                                  slot.itemIndex,
-                                                );
+                                      return Positioned(
+                                        key: ValueKey(
+                                          'fan_slot_${slot.slotId}',
+                                        ),
+                                        left: left,
+                                        top: top,
+                                        width: itemW,
+                                        height: itemH,
+                                        child: _ShowcaseFanStrip(
+                                          item: slot.item,
+                                          isCenter: isCenter,
+                                          isHovered: isHovered,
+                                          opacity: effectiveOpacity,
+                                          onHoverChanged: (hovering) {
+                                            setState(() {
+                                              if (hovering) {
+                                                _hoveredSlotKey = slot.slotId;
+                                              } else if (_hoveredSlotKey ==
+                                                  slot.slotId) {
+                                                _hoveredSlotKey = null;
                                               }
-                                            },
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                ],
-                              ),
+                                            });
+                                          },
+                                          onTap: () {
+                                            if (isCenter) {
+                                              widget.onSelectPlace(
+                                                slot.item.place,
+                                              );
+                                            } else {
+                                              _animateToPosition(
+                                                slot.slotId.toDouble(),
+                                                slot.itemIndex,
+                                              );
+                                            }
+                                          },
+                                        ),
+                                      );
+                                    },
+                                  ),
+                              ],
                             ),
                           ),
                         ),
@@ -1057,7 +1059,6 @@ class _ShowcaseFanStrip extends StatelessWidget {
                   place: item.place,
                   photo: item.photo,
                   accent: accent,
-                  fit: isCenter ? BoxFit.contain : BoxFit.cover,
                 ),
               ),
             ),
@@ -1120,11 +1121,17 @@ class _ShowcaseNavArrowButtonState extends State<_ShowcaseNavArrowButton> {
                 child: Icon(
                   widget.icon,
                   size: widget.compact ? 28 : 34,
+                  shadows: [
+                    Shadow(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      blurRadius: 8,
+                    ),
+                  ],
                   color: !widget.enabled
                       ? palette.mutedInk.withValues(alpha: 0.25)
                       : activeHover
                           ? accentColor
-                          : palette.heading.withValues(alpha: 0.78),
+                          : palette.heading.withValues(alpha: 0.85),
                 ),
               ),
             ),
@@ -1140,13 +1147,11 @@ class _ShowcasePhoto extends StatelessWidget {
     required this.place,
     required this.photo,
     required this.accent,
-    this.fit = BoxFit.cover,
   });
 
   final HistoricalPlace place;
   final PlacePhoto? photo;
   final Color accent;
-  final BoxFit fit;
 
   Widget _fallback() {
     return Container(
@@ -1194,7 +1199,9 @@ class _ShowcasePhoto extends StatelessWidget {
       if (bytes != null) {
         return Image.memory(
           bytes,
-          fit: fit,
+          width: double.infinity,
+          height: double.infinity,
+          fit: BoxFit.cover,
           errorBuilder: (_, _, _) => _fallback(),
         );
       }
@@ -1204,14 +1211,18 @@ class _ShowcasePhoto extends StatelessWidget {
       final resolvedUrl = ApiConfig.resolveMediaUrl(current.assetPath);
       return Image.network(
         resolvedUrl,
-        fit: fit,
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.cover,
         errorBuilder: (_, _, _) => _fallback(),
       );
     }
 
     return Image.asset(
       current.assetPath,
-      fit: fit,
+      width: double.infinity,
+      height: double.infinity,
+      fit: BoxFit.cover,
       errorBuilder: (_, _, _) => _fallback(),
     );
   }
