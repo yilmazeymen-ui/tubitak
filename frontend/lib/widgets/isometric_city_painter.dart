@@ -201,7 +201,7 @@ class IsometricCityLayer {
 
     // 6. İzometrik yol ağı (geniş ve net ana caddeler)
     final roadColor =
-        isDark ? const Color(0xFF071E17) : const Color(0xFF567368);
+        isDark ? const Color(0xFF071E17) : const Color(0xFF6B8A7E);
     final roadPaint = Paint()..color = roadColor;
 
     // v boyunca uzanan 2 cadde (u: 0.30..0.40 ve 0.64..0.74)
@@ -271,18 +271,18 @@ class IsometricCityLayer {
     final hScale = iso.halfH;
 
     final woodTop =
-        isDark ? const Color(0xFF309675) : const Color(0xFF14B8A6);
+        isDark ? const Color(0xFF309675) : const Color(0xFFEAF7F1);
     final woodFront =
-        isDark ? const Color(0xFF24765B) : const Color(0xFF0F766E);
+        isDark ? const Color(0xFF24765B) : const Color(0xFFC3E6D6);
     final woodSide =
-        isDark ? const Color(0xFF17523F) : const Color(0xFF0A5A52);
+        isDark ? const Color(0xFF17523F) : const Color(0xFF98CCB6);
     final woodDark =
-        isDark ? const Color(0xFF0C3126) : const Color(0xFF063A35);
+        isDark ? const Color(0xFF0C3126) : const Color(0xFF72AC94);
     final ropeColor =
-        isDark ? const Color(0xFF5EEAD4) : const Color(0xFF6EE7B7);
+        isDark ? const Color(0xFF5EEAD4) : const Color(0xFF059669);
     final edgeColor = isDark
         ? accent.withValues(alpha: 0.32)
-        : AppColors.navy.withValues(alpha: 0.20);
+        : AppColors.navy.withValues(alpha: 0.18);
 
     Offset pt(double du, double dv, double dz) =>
         iso.project(cu + du, cv + dv, dz * hScale);
@@ -499,7 +499,7 @@ class IsometricCityLayer {
     final ribPaint = Paint()
       ..color = isDark
           ? const Color(0xFF071E17).withValues(alpha: 0.62)
-          : const Color(0xFF042622).withValues(alpha: 0.44)
+          : const Color(0xFF1E5644).withValues(alpha: 0.38)
       ..strokeWidth = 0.9;
 
     // Gövde dikey kalas çizgileri
@@ -522,7 +522,7 @@ class IsometricCityLayer {
     canvas.drawCircle(
       pt(headHalfT, 0.068, 0.356),
       (iso.halfW * 0.0055).clamp(1.1, 1.8),
-      Paint()..color = isDark ? const Color(0xFF061B15) : const Color(0xFF042622),
+      Paint()..color = isDark ? const Color(0xFF061B15) : const Color(0xFF1E5644),
     );
     canvas.restore();
 
@@ -530,7 +530,7 @@ class IsometricCityLayer {
     final backRibPaint = Paint()
       ..color = isDark
           ? const Color(0xFF0A2E23).withValues(alpha: 0.68)
-          : const Color(0xFF064E3B).withValues(alpha: 0.42)
+          : const Color(0xFF1E5644).withValues(alpha: 0.32)
       ..strokeWidth = 0.9;
     for (final rv in [-0.042, -0.024, -0.006, 0.012]) {
       final rz = rv < -0.02 ? 0.232 : (rv < 0.005 ? 0.235 : 0.241);
@@ -602,7 +602,7 @@ class IsometricCityLayer {
     final facePlankPaint = Paint()
       ..color = isDark
           ? const Color(0xFF071E17).withValues(alpha: 0.62)
-          : const Color(0xFF042622).withValues(alpha: 0.42)
+          : const Color(0xFF1E5644).withValues(alpha: 0.34)
       ..strokeWidth = 0.8;
     for (final ratio in [-0.45, 0.0, 0.45]) {
       canvas.drawLine(
@@ -861,7 +861,7 @@ class IsometricCityLayer {
     drawThickWall(u1 - wallThick, v0, u1, v1);
 
     // Ön-sağ surda kemerli kale kapısı
-    final gateBase = iso.project(u1, (v0 + v1) * 0.72);
+    final gateBase = iso.project(u1, v0 + (v1 - v0) * 0.72);
     canvas.drawRRect(
       RRect.fromRectAndCorners(
         Rect.fromCenter(
@@ -908,7 +908,7 @@ class IsometricCityLayer {
     );
     _drawRoundBastion(
       canvas,
-      iso.project(u1, (v0 + v1) * 0.42),
+      iso.project(u1, v0 + (v1 - v0) * 0.42),
       towerR * 0.88,
       towerH * 0.92,
       topTone,
@@ -1698,13 +1698,13 @@ class IsometricCityLayer {
     );
 
     final roofColor = b.isAccentRoof
-        ? (isDark ? const Color(0xFF1F6E55) : const Color(0xFF34D399))
+        ? (isDark ? const Color(0xFF1F6E55) : const Color(0xFFD6F3E7))
         : (isDark ? const Color(0xFF1A5A46) : const Color(0xFFF6FCF9));
     final leftWallColor = b.isAccentRoof
-        ? (isDark ? const Color(0xFF15513E) : const Color(0xFF10B981))
+        ? (isDark ? const Color(0xFF15513E) : const Color(0xFFB3E3CF))
         : (isDark ? const Color(0xFF124234) : const Color(0xFFD5EBE0));
     final rightWallColor = b.isAccentRoof
-        ? (isDark ? const Color(0xFF0E3A2C) : const Color(0xFF059669))
+        ? (isDark ? const Color(0xFF0E3A2C) : const Color(0xFF8ECBB4))
         : (isDark ? const Color(0xFF0B2D23) : const Color(0xFFB3D7C7));
 
     final leftFace = Path()

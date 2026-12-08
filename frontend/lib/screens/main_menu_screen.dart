@@ -456,7 +456,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                               'main_menu_map_placeholder_button',
                             ),
                             isWide: isWide,
-                            tintedBackground: true,
+                            tintedBackground: false,
                             visualOnLeft: true,
                             fullBleedVisual: true,
                             eyebrow: 'ETKİLEŞİMLİ HARİTA',
@@ -494,7 +494,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                               'main_menu_nearby_placeholder_button',
                             ),
                             isWide: isWide,
-                            tintedBackground: false,
+                            tintedBackground: true,
                             visualOnLeft: false,
                             eyebrow: 'KONUM TABANLI KEŞİF',
                             title: 'Çevrenizi Keşfedin',
@@ -524,7 +524,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                               'main_menu_guided_route_placeholder_button',
                             ),
                             isWide: isWide,
-                            tintedBackground: true,
+                            tintedBackground: false,
                             visualOnLeft: true,
                             eyebrow: 'REHBERLİ YÜRÜYÜŞ ROTASI',
                             title: 'Favori Rotanızı Seçin',
@@ -588,8 +588,8 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                           child: Container(
                             width: double.infinity,
                             color: palette.isDark
-                                ? palette.pageBg.withValues(alpha: 0.85)
-                                : AppColors.iceSurface,
+                                ? palette.pageBg
+                                : AppColors.softSky.withValues(alpha: 0.55),
                             padding: EdgeInsets.symmetric(
                               vertical: isWide ? 56 : 36,
                             ),
@@ -2001,9 +2001,7 @@ class _EditorialHeritageSplitBandState
     final palette = context.palette;
     final isWide = widget.isWide;
     final accent = palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
-    final bandBg = palette.isDark
-        ? palette.pageBg
-        : AppColors.softSky.withValues(alpha: 0.55);
+    final bandBg = palette.scaffoldBg;
 
     final photoPane = _buildHoneycombPane(palette, accent);
 
@@ -2461,11 +2459,15 @@ class _EditorialCustomRouteBand extends StatelessWidget {
 
     const rightCard = _CustomRouteMapGraphic();
 
+    final bandBg = palette.isDark
+        ? palette.pageBg
+        : AppColors.softSky.withValues(alpha: 0.55);
+
     return Container(
       key: const ValueKey('main_menu_custom_route_band'),
       width: double.infinity,
       decoration: BoxDecoration(
-        color: palette.scaffoldBg,
+        color: bandBg,
         border: Border(
           bottom: BorderSide(color: palette.border, width: 1),
         ),
