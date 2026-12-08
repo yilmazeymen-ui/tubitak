@@ -641,12 +641,12 @@ void main() {
       expect(centerSize.height, greaterThan(sideSize.height));
 
       // Sağ ok ile 1. yerin 2. görseline geç (isim hâlâ Tarihî Durak 1)
-      await tester.tap(find.byTooltip('Sonraki görsel'));
+      await tester.tap(find.byKey(const ValueKey('showcase_next_button')));
       await tester.pumpAndSettle();
       expect(find.text('Tarihî Durak 1'), findsOneWidget);
 
       // Sağ ok ile 3. görsele geç -> görselsiz yer atlanıp Tarihî Durak 3 gelmeli
-      await tester.tap(find.byTooltip('Sonraki görsel'));
+      await tester.tap(find.byKey(const ValueKey('showcase_next_button')));
       await tester.pumpAndSettle();
       expect(find.text('Tarihî Durak 3'), findsOneWidget);
       expect(find.text('Görselsiz Durak'), findsNothing);
@@ -657,7 +657,7 @@ void main() {
       expect(selectedPlace?.id, 'place_3');
 
       // Sol ok ile önceki görsele dön
-      await tester.tap(find.byTooltip('Önceki görsel'));
+      await tester.tap(find.byKey(const ValueKey('showcase_prev_button')));
       await tester.pumpAndSettle();
       expect(find.text('Tarihî Durak 1'), findsOneWidget);
     },

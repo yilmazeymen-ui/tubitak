@@ -800,8 +800,9 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
                         width: arrowSlotWidth,
                         child: Center(
                           child: _ShowcaseNavArrowButton(
+                            key: const ValueKey('showcase_prev_button'),
                             icon: Icons.chevron_left_rounded,
-                            tooltip: 'Önceki görsel',
+                            semanticLabel: 'Önceki görsel',
                             enabled: canGoPrev,
                             compact: totalW < 620,
                             onTap: () => _stepBy(-1),
@@ -914,8 +915,9 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
                         width: arrowSlotWidth,
                         child: Center(
                           child: _ShowcaseNavArrowButton(
+                            key: const ValueKey('showcase_next_button'),
                             icon: Icons.chevron_right_rounded,
-                            tooltip: 'Sonraki görsel',
+                            semanticLabel: 'Sonraki görsel',
                             enabled: canGoNext,
                             compact: totalW < 620,
                             onTap: () => _stepBy(1),
@@ -1071,15 +1073,16 @@ class _ShowcaseFanStrip extends StatelessWidget {
 
 class _ShowcaseNavArrowButton extends StatefulWidget {
   const _ShowcaseNavArrowButton({
+    super.key,
     required this.icon,
-    required this.tooltip,
+    required this.semanticLabel,
     required this.enabled,
     required this.compact,
     required this.onTap,
   });
 
   final IconData icon;
-  final String tooltip;
+  final String semanticLabel;
   final bool enabled;
   final bool compact;
   final VoidCallback onTap;
@@ -1099,8 +1102,10 @@ class _ShowcaseNavArrowButtonState extends State<_ShowcaseNavArrowButton> {
     final activeHover = widget.enabled && _isHovered;
     final accentColor = palette.isDark ? palette.skyAccent : palette.primary;
 
-    return Tooltip(
-      message: widget.tooltip,
+    return Semantics(
+      label: widget.semanticLabel,
+      button: true,
+      enabled: widget.enabled,
       child: MouseRegion(
         cursor: widget.enabled
             ? SystemMouseCursors.click

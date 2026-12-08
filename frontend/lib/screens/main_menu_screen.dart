@@ -2635,84 +2635,87 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final isWide = widget.isWide;
-    final accent = palette.isDark ? palette.skyAccent : palette.primary;
+    const accent = AppColors.skyBlue;
+    const cardBg = Color(0xFF041A14);
 
-    final photoWidget = Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: palette.border.withValues(alpha: palette.isDark ? 0.75 : 0.9),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: palette.shadowColor.withValues(
-              alpha: palette.isDark ? 0.42 : 0.10,
-            ),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: AspectRatio(
-        aspectRatio: 16 / 10,
-        child: Image.asset(
-          'assets/images/canakkale_aihl.jpg',
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          filterQuality: FilterQuality.medium,
-          errorBuilder: (_, _, _) => Container(
-            color: palette.elevatedSurface,
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.school_outlined,
-              size: 48,
-              color: accent,
-            ),
+    Widget buildSchoolPhoto() {
+      return Image.asset(
+        'assets/images/canakkale_aihl.jpg',
+        fit: BoxFit.cover,
+        alignment: Alignment.center,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => Container(
+          color: AppColors.navy,
+          alignment: Alignment.center,
+          child: const Icon(
+            Icons.school_outlined,
+            size: 52,
+            color: accent,
           ),
         ),
-      ),
-    );
+      );
+    }
 
     final infoWidget = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          'KURUMUMUZ',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 2.2,
-            color: accent,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 24,
+              height: 2,
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Text(
+              'KURUMUMUZ',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 2.6,
+                color: accent,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 18),
         Text(
           'Çanakkale Anadolu\nİmam Hatip Lisesi',
+          textAlign: TextAlign.left,
           style: TextStyle(
             fontFamily: 'PlayfairDisplay',
-            fontSize: isWide ? 42 : 30,
-            fontWeight: FontWeight.w500,
-            color: palette.heading,
+            fontSize: isWide ? 44 : 28,
+            fontWeight: FontWeight.w600,
+            color: AppColors.white,
             height: 1.15,
             letterSpacing: -0.3,
           ),
         ),
-        const SizedBox(height: 18),
-        Text(
-          'Köklerinden aldığı güçle geleceği inşa eden, araştıran, sorgulayan '
-          've üreten nesillerin merkezi. Okulumuz, akademik ve kültürel '
-          'başarılarının yanı sıra TÜBİTAK projeleriyle bölgesinde öne çıkmaktadır.',
-          style: TextStyle(
-            fontSize: isWide ? 15 : 14,
-            height: 1.7,
-            color: palette.mutedInk,
+        const SizedBox(height: 20),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Text(
+            'Köklerinden aldığı güçle geleceği inşa eden, araştıran, sorgulayan '
+            've üreten nesillerin merkezi. Okulumuz, akademik ve kültürel '
+            'başarılarının yanı sıra TÜBİTAK projeleriyle bölgesinde öne çıkmaktadır.',
+            textAlign: TextAlign.left,
+            style: TextStyle(
+              fontSize: isWide ? 15.5 : 14,
+              height: 1.75,
+              color: const Color(0xFFCDE6DC),
+            ),
           ),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 34),
         Wrap(
+          alignment: WrapAlignment.start,
           spacing: 12,
           runSpacing: 12,
           children: [
@@ -2724,22 +2727,18 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                 duration: const Duration(milliseconds: 180),
                 decoration: BoxDecoration(
                   color: _isButtonHovered
-                      ? accent.withValues(alpha: palette.isDark ? 0.16 : 0.08)
-                      : Colors.transparent,
+                      ? const Color(0xFF10B981)
+                      : AppColors.primaryBlue,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: _isButtonHovered ? accent : palette.border,
-                    width: 1.2,
-                  ),
-                  boxShadow: _isButtonHovered
-                      ? [
-                          BoxShadow(
-                            color: accent.withValues(alpha: 0.22),
-                            blurRadius: 18,
-                            offset: const Offset(0, 4),
-                          ),
-                        ]
-                      : const [],
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primaryBlue.withValues(
+                        alpha: _isButtonHovered ? 0.42 : 0.22,
+                      ),
+                      blurRadius: _isButtonHovered ? 22 : 12,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
                 ),
                 child: Material(
                   color: Colors.transparent,
@@ -2748,8 +2747,8 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                     key: const ValueKey('school_official_site_button'),
                     borderRadius: BorderRadius.circular(999),
                     onTap: _visitSchoolSite,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
                         horizontal: 24,
                         vertical: 14,
                       ),
@@ -2762,15 +2761,14 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.2,
-                              color:
-                                  _isButtonHovered ? accent : palette.heading,
+                              color: AppColors.white,
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          SizedBox(width: 8),
                           Icon(
                             Icons.arrow_forward_rounded,
                             size: 16,
-                            color: _isButtonHovered ? accent : palette.heading,
+                            color: AppColors.white,
                           ),
                         ],
                       ),
@@ -2787,22 +2785,15 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                 duration: const Duration(milliseconds: 180),
                 decoration: BoxDecoration(
                   color: _isAboutHovered
-                      ? accent.withValues(alpha: palette.isDark ? 0.16 : 0.08)
-                      : Colors.transparent,
+                      ? accent.withValues(alpha: 0.14)
+                      : Colors.white.withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: _isAboutHovered ? accent : palette.border,
+                    color: _isAboutHovered
+                        ? accent
+                        : Colors.white.withValues(alpha: 0.24),
                     width: 1.2,
                   ),
-                  boxShadow: _isAboutHovered
-                      ? [
-                          BoxShadow(
-                            color: accent.withValues(alpha: 0.22),
-                            blurRadius: 18,
-                            offset: const Offset(0, 4),
-                          ),
-                        ]
-                      : const [],
                 ),
                 child: Material(
                   color: Colors.transparent,
@@ -2822,7 +2813,7 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                           Icon(
                             Icons.info_outline_rounded,
                             size: 16,
-                            color: _isAboutHovered ? accent : palette.heading,
+                            color: _isAboutHovered ? accent : AppColors.white,
                           ),
                           const SizedBox(width: 8),
                           Text(
@@ -2831,7 +2822,7 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.2,
-                              color: _isAboutHovered ? accent : palette.heading,
+                              color: _isAboutHovered ? accent : AppColors.white,
                             ),
                           ),
                         ],
@@ -2846,40 +2837,149 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
       ],
     );
 
+    final cardContent = isWide
+        ? Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1480),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 36),
+                child: Stack(
+                  children: [
+                    // Sol tarafta 16:9 okul görselinin tamamı kırpılmadan görünür
+                    Positioned.fill(
+                      child: FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: 0.56,
+                        heightFactor: 1.0,
+                        child: buildSchoolPhoto(),
+                      ),
+                    ),
+                    // Hem soldan hem sağdan koyu zemine yumuşak geçiş
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [
+                              cardBg,
+                              cardBg.withValues(alpha: 0.50),
+                              cardBg.withValues(alpha: 0.0),
+                              cardBg.withValues(alpha: 0.0),
+                              cardBg.withValues(alpha: 0.55),
+                              cardBg,
+                              cardBg,
+                            ],
+                            stops: const [
+                              0.0,
+                              0.04,
+                              0.10,
+                              0.45,
+                              0.51,
+                              0.56,
+                              1.0,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Sağ tarafta dikey ayırıcı çizgi + sola hizalı içerik sütunu
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 460),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          const Expanded(flex: 15, child: SizedBox()),
+                          Expanded(
+                            flex: 10,
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(28, 52, 36, 52),
+                              child: Stack(
+                                children: [
+                                  Positioned(
+                                    left: 0,
+                                    top: 4,
+                                    bottom: 4,
+                                    width: 2,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(2),
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Colors.white
+                                                .withValues(alpha: 0.25),
+                                            Colors.white
+                                                .withValues(alpha: 0.85),
+                                            Colors.white
+                                                .withValues(alpha: 0.25),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 34),
+                                    child: infoWidget,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: 250,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    buildSchoolPhoto(),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            cardBg.withValues(alpha: 0.0),
+                            cardBg.withValues(alpha: 0.0),
+                            cardBg,
+                          ],
+                          stops: const [0.0, 0.65, 1.0],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 40),
+                child: infoWidget,
+              ),
+            ],
+          );
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: palette.scaffoldBg,
+        color: cardBg,
         border: Border(
           top: BorderSide(color: palette.border, width: 1),
         ),
       ),
-      padding: EdgeInsets.symmetric(
-        horizontal: isWide ? 36 : 20,
-        vertical: isWide ? 68 : 42,
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1080),
-          child: isWide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(flex: 11, child: photoWidget),
-                    const SizedBox(width: 52),
-                    Expanded(flex: 12, child: infoWidget),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    photoWidget,
-                    const SizedBox(height: 28),
-                    infoWidget,
-                  ],
-                ),
-        ),
-      ),
+      clipBehavior: Clip.antiAlias,
+      child: cardContent,
     );
   }
 }
