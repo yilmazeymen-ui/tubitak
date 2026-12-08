@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../config/api_config.dart';
@@ -17,7 +18,9 @@ import '../theme/app_theme.dart';
 import '../utils/external_link.dart';
 import '../widgets/account_action_button.dart';
 import '../widgets/custom_route_builder_dialog.dart';
+import '../widgets/guided_route_map_preview.dart';
 import '../widgets/home_stats_and_showcase.dart';
+import '../widgets/nearby_discovery_map_graphic.dart';
 import '../widgets/nearby_places_dialog.dart';
 import '../widgets/place_symbol.dart';
 import '../widgets/smooth_scroll_view.dart';
@@ -442,24 +445,109 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                           ),
                         ),
 
-                        // 50/50 görsel + sade metin editöryal bant (artehukuk esinli)
+                        // 1. Harita + güncel fotoğraf kolajı bölümü
                         ScrollRevealSection(
                           scrollController: _scrollController,
-                          child: _EditorialHeritageSplitBand(
+                          child: _EditorialFeaturePlaceholderBand(
+                            bandKey: const ValueKey(
+                              'main_menu_map_placeholder_band',
+                            ),
+                            buttonKey: const ValueKey(
+                              'main_menu_map_placeholder_button',
+                            ),
                             isWide: isWide,
-                            places: _homePlaces,
-                            allowNetworkPhotos: widget.enableNetworkTiles,
-                            onOpenDirectory: () =>
-                                _openPlacesDirectory(context),
-                            onSelectPlace: (place) => _openMap(
+                            tintedBackground: true,
+                            visualOnLeft: true,
+                            fullBleedVisual: true,
+                            eyebrow: 'ETKİLEŞİMLİ HARİTA',
+                            title: 'Çanakkale\'yi Keşfedin',
+                            description:
+                                'Uydu ve sokak görünümü arasında geçiş yapın, her tarihî yapının özgün sembolüne tıklayarak fotoğraf galerisi ve tarihçe bilgilerine harita üzerinden anında ulaşın.',
+                            buttonLabel: 'Haritayı Aç',
+                            icon: Icons.map_outlined,
+                            placeholderBadge: 'HARİTA ÖNİZLEME ALANI',
+                            placeholderCaption:
+                                'Etkileşimli harita tanıtım görseli bu alana eklenecektir.',
+                            customVisual: _CurrentPhotosStaggeredGrid(
+                              isWide: isWide,
+                              places: _homePlaces,
+                              allowNetworkPhotos: widget.enableNetworkTiles,
+                              onSelectPlace: (place) => _openMap(
+                                context,
+                                initialShowRoute: true,
+                                initialPlaceId: place.id,
+                              ),
+                            ),
+                            useFilledButton: false,
+                            onAction: () => _openMap(context),
+                          ),
+                        ),
+
+                        // 2. Çevreyi Keşfet placeholder bölümü
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          child: _EditorialFeaturePlaceholderBand(
+                            bandKey: const ValueKey(
+                              'main_menu_nearby_placeholder_band',
+                            ),
+                            buttonKey: const ValueKey(
+                              'main_menu_nearby_placeholder_button',
+                            ),
+                            isWide: isWide,
+                            tintedBackground: false,
+                            visualOnLeft: false,
+                            eyebrow: 'KONUM TABANLI KEŞİF',
+                            title: 'Çevrenizi Keşfedin',
+                            description:
+                                'Bulunduğunuz konuma en yakın tarihî yapıları mesafesine göre sıralayın, seçtiğiniz noktaya yürüyüş rotası oluşturarak çevrenizdeki mirası zahmetsizce gezin.',
+                            buttonLabel: 'Yakınındakileri Keşfet',
+                            icon: Icons.my_location_rounded,
+                            placeholderBadge: 'ÇEVRE KEŞFİ ÖNİZLEME ALANI',
+                            placeholderCaption:
+                                'Konum tabanlı keşif tanıtım görseli bu alana eklenecektir.',
+                            customVisual: NearbyDiscoveryMapGraphic(
+                              isWide: isWide,
+                            ),
+                            useFilledButton: true,
+                            onAction: () => _openNearbyPlaces(context),
+                          ),
+                        ),
+
+                        // 3. Adım Adım Rota placeholder bölümü
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          child: _EditorialFeaturePlaceholderBand(
+                            bandKey: const ValueKey(
+                              'main_menu_guided_route_placeholder_band',
+                            ),
+                            buttonKey: const ValueKey(
+                              'main_menu_guided_route_placeholder_button',
+                            ),
+                            isWide: isWide,
+                            tintedBackground: true,
+                            visualOnLeft: true,
+                            eyebrow: 'REHBERLİ YÜRÜYÜŞ ROTASI',
+                            title: 'Favori Rotanızı Seçin',
+                            description:
+                                'Özenle sıralanmış tarihî durakları önceki ve sonraki durak yönlendirmeleriyle sırasıyla takip edin, Çanakkale\'nin merkezindeki kültürel mirası eksiksiz deneyimleyin.',
+                            buttonLabel: 'Rotaya Başla',
+                            icon: Icons.directions_walk_rounded,
+                            placeholderBadge: 'REHBERLİ ROTA ÖNİZLEME ALANI',
+                            placeholderCaption:
+                                'Adım adım yürüyüş rotası tanıtım görseli bu alana eklenecektir.',
+                            customVisual: GuidedRouteMapPreview(
+                              isWide: isWide,
+                            ),
+                            useFilledButton: false,
+                            onAction: () => _openMap(
                               context,
                               initialShowRoute: true,
-                              initialPlaceId: place.id,
+                              autoSelectFirstStop: true,
                             ),
                           ),
                         ),
 
-                        // Kişisel Rota Oluşturucu bandı ("Nereleri Görmek İstiyorsun? Rota Oluştur!")
+                        // 4. Kişisel Rota Oluşturucu bandı ("Nereleri Görmek İstiyorsun? Rota Oluştur!")
                         ScrollRevealSection(
                           scrollController: _scrollController,
                           child: _EditorialCustomRouteBand(
@@ -473,6 +561,23 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                               initialShowRoute: true,
                               autoSelectFirstStop: true,
                               customRoutePlaceIds: ids,
+                            ),
+                          ),
+                        ),
+
+                        // 5. Duraklar — 50/50 görsel + sade metin editöryal bant (artehukuk esinli)
+                        ScrollRevealSection(
+                          scrollController: _scrollController,
+                          child: _EditorialHeritageSplitBand(
+                            isWide: isWide,
+                            places: _homePlaces,
+                            allowNetworkPhotos: widget.enableNetworkTiles,
+                            onOpenDirectory: () =>
+                                _openPlacesDirectory(context),
+                            onSelectPlace: (place) => _openMap(
+                              context,
+                              initialShowRoute: true,
+                              initialPlaceId: place.id,
                             ),
                           ),
                         ),
@@ -2282,7 +2387,7 @@ class _EditorialCustomRouteBand extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         Text(
-          'İlgini çeken tarihî durakları kendin seç, gezi sıranı belirle ya da en kısa yürüyüş düzenine göre otomatik sırala; sana özel Çanakkale rotasını haritada adım adım takip et.',
+          'İlgini çeken tarihî durakları kendin seç, gezi sıranı belirle ve sana özel Çanakkale turunun tadına bak!',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 14,
@@ -2596,6 +2701,1003 @@ class _CustomRouteMapPainter extends CustomPainter {
         oldDelegate.p1 != p1 ||
         oldDelegate.p2 != p2 ||
         oldDelegate.p3 != p3;
+  }
+}
+
+/// Üst menüdeki seçenekler için diğer editöryal bantlarla aynı görsel dilde
+/// hazırlanmış, 50/50 metin + görsel yer tutucu (placeholder) bölümü.
+class _EditorialFeaturePlaceholderBand extends StatelessWidget {
+  const _EditorialFeaturePlaceholderBand({
+    required this.bandKey,
+    required this.buttonKey,
+    required this.isWide,
+    required this.tintedBackground,
+    required this.visualOnLeft,
+    required this.eyebrow,
+    required this.title,
+    required this.description,
+    required this.buttonLabel,
+    required this.icon,
+    required this.placeholderBadge,
+    required this.placeholderCaption,
+    required this.useFilledButton,
+    required this.onAction,
+    this.customVisual,
+    this.fullBleedVisual = false,
+  });
+
+  final Key bandKey;
+  final Key buttonKey;
+  final bool isWide;
+  final bool tintedBackground;
+  final bool visualOnLeft;
+  final String eyebrow;
+  final String title;
+  final String description;
+  final String buttonLabel;
+  final IconData icon;
+  final String placeholderBadge;
+  final String placeholderCaption;
+  final bool useFilledButton;
+  final VoidCallback onAction;
+  final Widget? customVisual;
+  final bool fullBleedVisual;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final accent = palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
+    final bandBg = tintedBackground
+        ? (palette.isDark
+            ? palette.pageBg
+            : AppColors.softSky.withValues(alpha: 0.55))
+        : palette.scaffoldBg;
+
+    final actionButton = useFilledButton
+        ? FilledButton.icon(
+            key: buttonKey,
+            onPressed: onAction,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primaryBlue,
+              foregroundColor: AppColors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(3),
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 16,
+              ),
+              textStyle: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.5,
+              ),
+            ),
+            icon: Icon(icon, size: 18),
+            label: Text(buttonLabel),
+          )
+        : OutlinedButton.icon(
+            key: buttonKey,
+            onPressed: onAction,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.heading,
+              side: BorderSide(
+                color: accent.withValues(alpha: 0.72),
+                width: 1,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(3),
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 22,
+                vertical: 15,
+              ),
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+              ),
+            ),
+            icon: Icon(icon, size: 17, color: accent),
+            label: Text(buttonLabel),
+          );
+
+    final textAlign = visualOnLeft ? TextAlign.left : TextAlign.center;
+    final crossAlign =
+        visualOnLeft ? CrossAxisAlignment.start : CrossAxisAlignment.center;
+
+    final textColumn = Column(
+      crossAxisAlignment: crossAlign,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < 3; i++) ...[
+              Container(
+                width: 1.5,
+                height: 20,
+                color: accent.withValues(alpha: i == 1 ? 0.95 : 0.45),
+              ),
+              if (i < 2) const SizedBox(width: 4),
+            ],
+            const SizedBox(width: 14),
+            Flexible(
+              child: Text(
+                eyebrow,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2.0,
+                  color: accent,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Text(
+          title,
+          textAlign: textAlign,
+          style: TextStyle(
+            fontFamily: 'PlayfairDisplay',
+            fontSize: isWide ? 34 : 25,
+            fontWeight: FontWeight.w500,
+            color: palette.heading,
+            height: 1.18,
+            letterSpacing: -0.2,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          description,
+          textAlign: textAlign,
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.68,
+            color: palette.mutedInk,
+          ),
+        ),
+        const SizedBox(height: 24),
+        actionButton,
+      ],
+    );
+
+    final visualPane = customVisual ??
+        _EditorialPlaceholderVisual(
+          isWide: isWide,
+          icon: icon,
+          badge: placeholderBadge,
+          caption: placeholderCaption,
+          accent: accent,
+        );
+
+    final verticalDivider = Container(
+      width: 1.2,
+      height: 280,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            accent.withValues(alpha: 0.0),
+            accent.withValues(alpha: palette.isDark ? 0.48 : 0.36),
+            accent.withValues(alpha: palette.isDark ? 0.48 : 0.36),
+            accent.withValues(alpha: 0.0),
+          ],
+          stops: const [0.0, 0.18, 0.82, 1.0],
+        ),
+      ),
+    );
+
+    return Container(
+      key: bandKey,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: bandBg,
+        border: Border(
+          bottom: BorderSide(color: palette.border, width: 1),
+        ),
+      ),
+      child: isWide
+          ? (fullBleedVisual
+              ? Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1260),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: visualOnLeft
+                            ? [
+                                Expanded(
+                                  flex: 6,
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 640),
+                                      child: visualPane,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 24),
+                                verticalDivider,
+                                const SizedBox(width: 32),
+                                Expanded(
+                                  flex: 5,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 48,
+                                      ),
+                                      child: ConstrainedBox(
+                                        constraints:
+                                            const BoxConstraints(maxWidth: 500),
+                                        child: textColumn,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ]
+                            : [
+                                Expanded(
+                                  flex: 5,
+                                  child: Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 48,
+                                      ),
+                                      child: ConstrainedBox(
+                                        constraints:
+                                            const BoxConstraints(maxWidth: 480),
+                                        child: textColumn,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 32),
+                                verticalDivider,
+                                const SizedBox(width: 24),
+                                Expanded(
+                                  flex: 6,
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 640),
+                                      child: visualPane,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                      ),
+                    ),
+                  ),
+                )
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1260),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 48,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: visualOnLeft
+                            ? [
+                                Expanded(
+                                  flex: 6,
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 640),
+                                      child: visualPane,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 24),
+                                verticalDivider,
+                                const SizedBox(width: 32),
+                                Expanded(
+                                  flex: 5,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 500),
+                                      child: textColumn,
+                                    ),
+                                  ),
+                                ),
+                              ]
+                            : [
+                                Expanded(
+                                  flex: 5,
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 480),
+                                      child: textColumn,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 32),
+                                verticalDivider,
+                                const SizedBox(width: 24),
+                                Expanded(
+                                  flex: 6,
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 640),
+                                      child: visualPane,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                      ),
+                    ),
+                  ),
+                ))
+          : (fullBleedVisual
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    visualPane,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 26, 20, 34),
+                      child: textColumn,
+                    ),
+                  ],
+                )
+              : Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 34,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      visualPane,
+                      const SizedBox(height: 26),
+                      textColumn,
+                    ],
+                  ),
+                )),
+    );
+  }
+}
+
+class _CurrentPhotoEntry {
+  const _CurrentPhotoEntry({
+    required this.place,
+    required this.photo,
+  });
+
+  final HistoricalPlace place;
+  final PlacePhoto photo;
+}
+
+/// Veritabanındaki güncel / yeni (`PhotoPeriod.current`) işaretli fotoğrafları
+/// iki sütunlu, kaydırılmış (staggered) tam yükseklik kolaj düzeninde gösterir.
+class _CurrentPhotosStaggeredGrid extends StatefulWidget {
+  const _CurrentPhotosStaggeredGrid({
+    required this.isWide,
+    required this.places,
+    required this.allowNetworkPhotos,
+    required this.onSelectPlace,
+  });
+
+  final bool isWide;
+  final List<HistoricalPlace> places;
+  final bool allowNetworkPhotos;
+  final ValueChanged<HistoricalPlace> onSelectPlace;
+
+  @override
+  State<_CurrentPhotosStaggeredGrid> createState() =>
+      _CurrentPhotosStaggeredGridState();
+}
+
+class _CurrentPhotosStaggeredGridState
+    extends State<_CurrentPhotosStaggeredGrid>
+    with SingleTickerProviderStateMixin {
+  static const List<String> _fallbackAssets = [
+    'assets/images/cimenlik_kalesi/2.jpg',
+    'assets/images/truva_ati/1.jpg',
+    'assets/images/truva_ati/2.jpg',
+    'assets/images/saat_kulesi/1.jpg',
+    'assets/images/yali_camii/1.jpg',
+  ];
+
+  static const double _desktopScrollSpeedPxPerSec = 26.0;
+  static const double _mobileScrollSpeedPxPerSec = 20.0;
+
+  final ValueNotifier<double> _scrollPx = ValueNotifier<double>(0.0);
+  Ticker? _ticker;
+  Duration? _lastTickElapsed;
+  bool _isPausedByHover = false;
+
+  List<_CurrentPhotoEntry?> _col1Entries = const [];
+  List<_CurrentPhotoEntry?> _col2Entries = const [];
+  String _lastPlacesSignature = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveCurrentPhotoColumns();
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CurrentPhotosStaggeredGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final signature = _computePlacesSignature(widget.places);
+    if (signature != _lastPlacesSignature ||
+        oldWidget.allowNetworkPhotos != widget.allowNetworkPhotos) {
+      _resolveCurrentPhotoColumns();
+    }
+    if (oldWidget.allowNetworkPhotos != widget.allowNetworkPhotos) {
+      _syncTicker();
+    }
+  }
+
+  void _syncTicker() {
+    if (!widget.allowNetworkPhotos) {
+      _ticker?.stop();
+      _lastTickElapsed = null;
+      return;
+    }
+    _ticker ??= createTicker(_handleTick);
+    if (!_ticker!.isActive) {
+      _lastTickElapsed = null;
+      _ticker!.start();
+    }
+  }
+
+  void _handleTick(Duration elapsed) {
+    final prev = _lastTickElapsed;
+    _lastTickElapsed = elapsed;
+    if (prev == null || _isPausedByHover) return;
+
+    final dtSeconds = (elapsed - prev).inMicroseconds / 1000000.0;
+    if (dtSeconds <= 0 || dtSeconds > 0.25) return;
+
+    final speed = widget.isWide
+        ? _desktopScrollSpeedPxPerSec
+        : _mobileScrollSpeedPxPerSec;
+    _scrollPx.value += dtSeconds * speed;
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    _scrollPx.dispose();
+    super.dispose();
+  }
+
+  String _computePlacesSignature(List<HistoricalPlace> places) {
+    if (places.isEmpty) return '';
+    return places
+        .map(
+          (p) =>
+              '${p.id}:${p.photos.map((photo) => '${photo.assetPath}|${photo.caption}').join(',')}',
+        )
+        .join('||');
+  }
+
+  bool _isUsablePhoto(PlacePhoto photo) {
+    return photo.assetPath.isNotEmpty &&
+        (widget.allowNetworkPhotos || !photo.isNetworkImage);
+  }
+
+  void _resolveCurrentPhotoColumns() {
+    _lastPlacesSignature = _computePlacesSignature(widget.places);
+
+    // Her mekanın güncel/yeni (PhotoPeriod.current) işaretli tüm fotoğraflarını topla.
+    final perPlaceQueues = <List<_CurrentPhotoEntry>>[];
+    for (final place in widget.places) {
+      final currentPhotos = place.photos
+          .where((photo) =>
+              _isUsablePhoto(photo) && photo.period == PhotoPeriod.current)
+          .map((photo) => _CurrentPhotoEntry(place: place, photo: photo))
+          .toList();
+      if (currentPhotos.isNotEmpty) {
+        perPlaceQueues.add(currentPhotos);
+      }
+    }
+
+    // Mekanlar arasında sırayla (round-robin) dizerek veritabanındaki tüm güncel
+    // fotoğrafları dengeli çeşitlilikle sıraya al.
+    final ordered = <_CurrentPhotoEntry>[];
+    var depth = 0;
+    while (true) {
+      var addedAny = false;
+      for (final queue in perPlaceQueues) {
+        if (depth < queue.length) {
+          ordered.add(queue[depth]);
+          addedAny = true;
+        }
+      }
+      if (!addedAny) break;
+      depth++;
+    }
+
+    if (ordered.isEmpty) {
+      _col1Entries = const [null, null, null];
+      _col2Entries = const [null, null, null];
+      return;
+    }
+
+    if (ordered.length == 1) {
+      _col1Entries = [ordered.first];
+      _col2Entries = [ordered.first];
+      return;
+    }
+
+    final col1 = <_CurrentPhotoEntry?>[];
+    final col2 = <_CurrentPhotoEntry?>[];
+    for (var i = 0; i < ordered.length; i++) {
+      if (i.isEven) {
+        col1.add(ordered[i]);
+      } else {
+        col2.add(ordered[i]);
+      }
+    }
+    _col1Entries = col1;
+    _col2Entries = col2;
+  }
+
+  Widget _buildPhotoImage(_CurrentPhotoEntry? entry, int fallbackIndex) {
+    final fallbackAsset =
+        _fallbackAssets[fallbackIndex % _fallbackAssets.length];
+
+    Widget fallback() {
+      return Image.asset(
+        fallbackAsset,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [AppColors.deepSea, AppColors.navy],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final photo = entry?.photo;
+    if (photo != null && photo.assetPath.isNotEmpty) {
+      if (photo.isDataUri) {
+        final bytes = photo.decodeDataUri();
+        if (bytes != null) {
+          return Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, _, _) => fallback(),
+          );
+        }
+      }
+      if (photo.isNetworkImage && widget.allowNetworkPhotos) {
+        return Image.network(
+          ApiConfig.resolveMediaUrl(photo.assetPath),
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, _, _) => fallback(),
+        );
+      }
+      if (!photo.isNetworkImage) {
+        return Image.asset(
+          photo.assetPath,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, _, _) => fallback(),
+        );
+      }
+    }
+
+    return fallback();
+  }
+
+  List<Widget> _buildVisibleColumnTiles({
+    required int columnIndex,
+    required List<_CurrentPhotoEntry?> entries,
+    required double left,
+    required double initialOffset,
+    required double scrollPx,
+    required double colWidth,
+    required double tileHeight,
+    required double gap,
+    required double paneHeight,
+    required Color borderColor,
+  }) {
+    if (entries.isEmpty) return const [];
+
+    final step = tileHeight + gap;
+    final firstK = ((scrollPx - initialOffset - tileHeight) / step).floor() + 1;
+    final lastK = ((paneHeight + scrollPx - initialOffset) / step).ceil() - 1;
+    final count = entries.length;
+
+    final tiles = <Widget>[];
+    for (var k = firstK; k <= lastK; k++) {
+      final entryIndex = ((k % count) + count) % count;
+      final entry = entries[entryIndex];
+      final top = initialOffset + k * step - scrollPx;
+      final fallbackIndex = (entryIndex * 2) + columnIndex;
+      final labelAlignment = (top + tileHeight <= paneHeight - 16)
+          ? Alignment.bottomLeft
+          : Alignment.topLeft;
+
+      tiles.add(
+        Positioned(
+          key: ValueKey('map_current_photo_col_${columnIndex}_k_$k'),
+          left: left,
+          top: top,
+          width: colWidth,
+          height: tileHeight,
+          child: _StaggeredPhotoTile(
+            entry: entry,
+            image: _buildPhotoImage(entry, fallbackIndex),
+            borderColor: borderColor,
+            labelAlignment: labelAlignment,
+            onTap: entry != null
+                ? () => widget.onSelectPlace(entry.place)
+                : null,
+          ),
+        ),
+      );
+    }
+    return tiles;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isWide = widget.isWide;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 580.0;
+        final gap = isWide ? 14.0 : 10.0;
+        final leftInset = isWide ? 0.0 : 10.0;
+        final rightInset = isWide ? 0.0 : 10.0;
+        final colWidth =
+            ((maxW - leftInset - rightInset - gap) / 2).clamp(110.0, 360.0);
+
+        final paneHeight = isWide
+            ? (colWidth * 2.18).clamp(430.0, 520.0)
+            : (colWidth * 1.92).clamp(280.0, 340.0);
+        final tileHeight = paneHeight * 0.48;
+
+        final col1Left = leftInset;
+        final col2Left = leftInset + colWidth + gap;
+
+        // Sol sütun üstte küçük boşlukla, sağ sütun üstten kırpılmış kaydırılmış düzende başlar.
+        final col1InitialOffset = gap;
+        final col2InitialOffset = -tileHeight * 0.44;
+
+        final borderColor = palette.isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : palette.border.withValues(alpha: 0.55);
+
+        return MouseRegion(
+          onEnter: (_) => _isPausedByHover = true,
+          onExit: (_) => _isPausedByHover = false,
+          child: RepaintBoundary(
+            child: SizedBox(
+              width: double.infinity,
+              height: paneHeight,
+              child: ClipRect(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _scrollPx,
+                  builder: (context, scrollPx, _) {
+                    return Stack(
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        ..._buildVisibleColumnTiles(
+                          columnIndex: 0,
+                          entries: _col1Entries,
+                          left: col1Left,
+                          initialOffset: col1InitialOffset,
+                          scrollPx: scrollPx,
+                          colWidth: colWidth,
+                          tileHeight: tileHeight,
+                          gap: gap,
+                          paneHeight: paneHeight,
+                          borderColor: borderColor,
+                        ),
+                        ..._buildVisibleColumnTiles(
+                          columnIndex: 1,
+                          entries: _col2Entries,
+                          left: col2Left,
+                          initialOffset: col2InitialOffset,
+                          scrollPx: scrollPx,
+                          colWidth: colWidth,
+                          tileHeight: tileHeight,
+                          gap: gap,
+                          paneHeight: paneHeight,
+                          borderColor: borderColor,
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _StaggeredPhotoTile extends StatefulWidget {
+  const _StaggeredPhotoTile({
+    required this.entry,
+    required this.image,
+    required this.borderColor,
+    required this.labelAlignment,
+    required this.onTap,
+  });
+
+  final _CurrentPhotoEntry? entry;
+  final Widget image;
+  final Color borderColor;
+  final Alignment labelAlignment;
+  final VoidCallback? onTap;
+
+  @override
+  State<_StaggeredPhotoTile> createState() => _StaggeredPhotoTileState();
+}
+
+class _StaggeredPhotoTileState extends State<_StaggeredPhotoTile> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeName = widget.entry?.place.name;
+    final isTopLabel = widget.labelAlignment == Alignment.topLeft;
+
+    return MouseRegion(
+      cursor: widget.onTap != null
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: AnimatedScale(
+                  scale: _isHovered ? 1.04 : 1.0,
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  child: widget.image,
+                ),
+              ),
+              Positioned(
+                left: -1,
+                right: -1,
+                top: -1,
+                bottom: -1,
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: _isHovered ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: isTopLabel
+                              ? Alignment.topCenter
+                              : Alignment.bottomCenter,
+                          end: isTopLabel
+                              ? Alignment.bottomCenter
+                              : Alignment.topCenter,
+                          colors: [
+                            AppColors.deepSea.withValues(alpha: 0.74),
+                            AppColors.deepSea.withValues(alpha: 0.54),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(2),
+                      border: Border.all(color: widget.borderColor, width: 1),
+                    ),
+                  ),
+                ),
+              ),
+              if (placeName != null && placeName.isNotEmpty)
+                Align(
+                  alignment: widget.labelAlignment,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: _isHovered ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                        child: Text(
+                          placeName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.25,
+                            shadows: [
+                              Shadow(
+                                color: Color(0xAA000000),
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EditorialPlaceholderVisual extends StatelessWidget {
+  const _EditorialPlaceholderVisual({
+    required this.isWide,
+    required this.icon,
+    required this.badge,
+    required this.caption,
+    required this.accent,
+  });
+
+  final bool isWide;
+  final IconData icon;
+  final String badge;
+  final String caption;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final surfaceColor = palette.isDark
+        ? palette.elevatedSurface.withValues(alpha: 0.45)
+        : AppColors.white.withValues(alpha: 0.72);
+    final dashColor = accent.withValues(alpha: palette.isDark ? 0.40 : 0.34);
+
+    return SizedBox(
+      height: isWide ? 320 : 230,
+      width: double.infinity,
+      child: CustomPaint(
+        painter: _DashedFramePainter(
+          color: dashColor,
+          radius: 8,
+        ),
+        child: Container(
+          margin: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: isWide ? 68 : 56,
+                height: isWide ? 68 : 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: accent.withValues(alpha: palette.isDark ? 0.16 : 0.10),
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.35),
+                    width: 1.2,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  icon,
+                  size: isWide ? 30 : 26,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                badge,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.8,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: Text(
+                  caption,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.55,
+                    color: palette.mutedInk,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedFramePainter extends CustomPainter {
+  const _DashedFramePainter({
+    required this.color,
+    required this.radius,
+  });
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(
+      rect.deflate(1),
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+
+    const dashLength = 8.0;
+    const dashGap = 6.0;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = math.min(distance + dashLength, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dashLength + dashGap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedFramePainter oldDelegate) {
+    return oldDelegate.color != color || oldDelegate.radius != radius;
   }
 }
 
