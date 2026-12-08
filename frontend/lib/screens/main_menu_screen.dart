@@ -2372,7 +2372,7 @@ class _EditorialCustomRouteBand extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 28,
-                    vertical: 84,
+                    vertical: 52,
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -2400,7 +2400,7 @@ class _EditorialCustomRouteBand extends StatelessWidget {
               ),
             )
           : Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 52),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -2425,12 +2425,12 @@ class _CustomRouteMapGraphic extends StatelessWidget {
     final numberColor = palette.isDark ? palette.scaffoldBg : AppColors.white;
 
     return SizedBox(
-      height: 520,
+      height: 430,
       width: double.infinity,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final w = constraints.maxWidth;
-          const h = 520.0;
+          const h = 430.0;
           const dotRadius = 23.0;
 
           final p1 = Offset(w * 0.80, h * 0.11);
@@ -2635,8 +2635,13 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final isWide = widget.isWide;
-    const accent = AppColors.skyBlue;
-    const cardBg = Color(0xFF041A14);
+    final accent = palette.isDark ? AppColors.skyBlue : palette.primary;
+    final cardBg = palette.scaffoldBg;
+    final titleColor = palette.isDark ? AppColors.white : palette.heading;
+    final bodyColor =
+        palette.isDark ? const Color(0xFFCDE6DC) : palette.mutedInk;
+    final dividerBaseColor =
+        palette.isDark ? Colors.white : palette.heading;
 
     Widget buildSchoolPhoto() {
       return Image.asset(
@@ -2646,9 +2651,9 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
         gaplessPlayback: true,
         filterQuality: FilterQuality.medium,
         errorBuilder: (_, _, _) => Container(
-          color: AppColors.navy,
+          color: palette.elevatedSurface,
           alignment: Alignment.center,
-          child: const Icon(
+          child: Icon(
             Icons.school_outlined,
             size: 52,
             color: accent,
@@ -2674,7 +2679,7 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
               ),
             ),
             const SizedBox(width: 10),
-            const Text(
+            Text(
               'KURUMUMUZ',
               style: TextStyle(
                 fontSize: 12,
@@ -2693,7 +2698,7 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
             fontFamily: 'PlayfairDisplay',
             fontSize: isWide ? 44 : 28,
             fontWeight: FontWeight.w600,
-            color: AppColors.white,
+            color: titleColor,
             height: 1.15,
             letterSpacing: -0.3,
           ),
@@ -2709,7 +2714,7 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
             style: TextStyle(
               fontSize: isWide ? 15.5 : 14,
               height: 1.75,
-              color: const Color(0xFFCDE6DC),
+              color: bodyColor,
             ),
           ),
         ),
@@ -2785,13 +2790,17 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                 duration: const Duration(milliseconds: 180),
                 decoration: BoxDecoration(
                   color: _isAboutHovered
-                      ? accent.withValues(alpha: 0.14)
-                      : Colors.white.withValues(alpha: 0.05),
+                      ? accent.withValues(alpha: palette.isDark ? 0.14 : 0.10)
+                      : (palette.isDark
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : Colors.transparent),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
                     color: _isAboutHovered
                         ? accent
-                        : Colors.white.withValues(alpha: 0.24),
+                        : (palette.isDark
+                            ? Colors.white.withValues(alpha: 0.24)
+                            : palette.border),
                     width: 1.2,
                   ),
                 ),
@@ -2813,7 +2822,7 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                           Icon(
                             Icons.info_outline_rounded,
                             size: 16,
-                            color: _isAboutHovered ? accent : AppColors.white,
+                            color: _isAboutHovered ? accent : titleColor,
                           ),
                           const SizedBox(width: 8),
                           Text(
@@ -2822,7 +2831,7 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.2,
-                              color: _isAboutHovered ? accent : AppColors.white,
+                              color: _isAboutHovered ? accent : titleColor,
                             ),
                           ),
                         ],
@@ -2909,12 +2918,21 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                                           begin: Alignment.topCenter,
                                           end: Alignment.bottomCenter,
                                           colors: [
-                                            Colors.white
-                                                .withValues(alpha: 0.25),
-                                            Colors.white
-                                                .withValues(alpha: 0.85),
-                                            Colors.white
-                                                .withValues(alpha: 0.25),
+                                            dividerBaseColor.withValues(
+                                              alpha: palette.isDark
+                                                  ? 0.25
+                                                  : 0.14,
+                                            ),
+                                            dividerBaseColor.withValues(
+                                              alpha: palette.isDark
+                                                  ? 0.85
+                                                  : 0.45,
+                                            ),
+                                            dividerBaseColor.withValues(
+                                              alpha: palette.isDark
+                                                  ? 0.25
+                                                  : 0.14,
+                                            ),
                                           ],
                                         ),
                                       ),
