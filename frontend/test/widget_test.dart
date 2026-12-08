@@ -114,9 +114,20 @@ void main() {
       // Açılışta doğrudan Ana Menü ve tarihî yerler vitrini görünmeli;
       // masaüstünde AR Deneme Menüsü kartı ve 4 sütunlu istatistik şeridi yer almamalı.
       expect(find.textContaining('Adım Adım Çanakkale'), findsOneWidget);
-      expect(find.text('Haritayı Keşfet'), findsOneWidget);
-      expect(find.text('Adım Adım Rota Başlat'), findsOneWidget);
-      expect(find.text('Tarihî Duraklar'), findsOneWidget);
+      expect(find.byKey(const ValueKey('navbar_link_map')), findsOneWidget);
+      expect(find.byKey(const ValueKey('navbar_link_nearby')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('navbar_link_guided_route')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('navbar_link_route')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('navbar_link_directory')),
+        findsOneWidget,
+      );
+      expect(find.text('Haritayı Keşfet'), findsNothing);
+      expect(find.text('Adım Adım Rota Başlat'), findsNothing);
+      expect(find.text('Tarihî Duraklar'), findsNothing);
       expect(find.text('Proje Hakkında'), findsOneWidget);
       expect(find.text('AR Canlı Tanıtım & Deneme Menüsü'), findsNothing);
       expect(find.text('Tarihî yapı'), findsNothing);
@@ -124,10 +135,8 @@ void main() {
       expect(find.text('Farklı konum bölgesi'), findsNothing);
       expect(find.text('Çanakkale\'nin Tarihî Yerleri'), findsOneWidget);
 
-      // Haritayı Keşfet kartına tıklayınca harita açılmalı, Konum Ekle varsayılan olarak gizli olmalı
-      await tester.ensureVisible(find.text('Haritayı Keşfet'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Haritayı Keşfet'));
+      // Üst çubuktaki Harita linkine tıklayınca harita açılmalı, Konum Ekle varsayılan olarak gizli olmalı
+      await tester.tap(find.byKey(const ValueKey('navbar_link_map')));
       await tester.pumpAndSettle();
 
       expect(find.text('Konum Ekle'), findsNothing);
@@ -200,7 +209,7 @@ void main() {
       // Ana Menüye Dön butonu ile tekrar menüye dönülebilmeli
       await tester.tap(find.byTooltip('Ana Menüye Dön'));
       await tester.pumpAndSettle();
-      expect(find.text('Haritayı Keşfet'), findsOneWidget);
+      expect(find.byKey(const ValueKey('navbar_link_map')), findsOneWidget);
     },
   );
 
@@ -517,34 +526,82 @@ void main() {
   );
 
   testWidgets(
-    'Ana sayfa tarihî yerler vitrini 3 kart gösterir ve sağ/sol oklarla sayfa değiştirir',
+    'Ana sayfa tarihî yerler vitrini yalnızca görselli kayıtları fotoğraf bazlı listeler, ortadaki görseli büyütür ve ok/tıklama ile geçer',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final places = List.generate(
-        5,
-        (i) => HistoricalPlace(
-          id: 'place_${i + 1}',
-          stopNumber: i + 1,
-          name: 'Tarihî Durak ${i + 1}',
+      // 1x1 şeffaf PNG veri URI'si
+      const samplePngDataUri =
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+      HistoricalPlace? selectedPlace;
+      final places = [
+        // 2 görselli yer -> şeritte 2 ayrı öğe olmalı (slot 0 ve 1)
+        const HistoricalPlace(
+          id: 'place_1',
+          stopNumber: 1,
+          name: 'Tarihî Durak 1',
           subtitle: 'Alt başlık',
           category: PlaceCategory.mosque,
           era: HistoricalEra.ottoman,
-          yearLabel: '${1850 + i}',
-          coordinates: LatLng(40.15 + i * 0.001, 26.40),
+          yearLabel: '1850',
+          coordinates: LatLng(40.15, 26.40),
           symbolType: PlaceSymbolType.mosque,
           imageFolder: '',
-          photos: const [],
-          summary: 'Kısa özet ${i + 1}',
+          photos: [
+            PlacePhoto(assetPath: samplePngDataUri, caption: 'Görsel 1'),
+            PlacePhoto(assetPath: samplePngDataUri, caption: 'Görsel 2'),
+          ],
+          summary: 'Kısa özet 1',
           history: '',
           culturalNote: '',
           address: 'Merkez / Çanakkale',
-          sources: const [],
+          sources: [],
         ),
-      );
+        // Görselsiz yer -> vitrinde hiç yer almamalı
+        const HistoricalPlace(
+          id: 'place_empty',
+          stopNumber: 2,
+          name: 'Görselsiz Durak',
+          subtitle: 'Alt başlık',
+          category: PlaceCategory.mosque,
+          era: HistoricalEra.ottoman,
+          yearLabel: '1860',
+          coordinates: LatLng(40.151, 26.40),
+          symbolType: PlaceSymbolType.mosque,
+          imageFolder: '',
+          photos: [],
+          summary: 'Kısa özet boş',
+          history: '',
+          culturalNote: '',
+          address: 'Merkez / Çanakkale',
+          sources: [],
+        ),
+        // 1 görselli yer -> slot 2
+        const HistoricalPlace(
+          id: 'place_3',
+          stopNumber: 3,
+          name: 'Tarihî Durak 3',
+          subtitle: 'Alt başlık',
+          category: PlaceCategory.mosque,
+          era: HistoricalEra.ottoman,
+          yearLabel: '1870',
+          coordinates: LatLng(40.152, 26.40),
+          symbolType: PlaceSymbolType.mosque,
+          imageFolder: '',
+          photos: [
+            PlacePhoto(assetPath: samplePngDataUri, caption: 'Görsel 3'),
+          ],
+          summary: 'Kısa özet 3',
+          history: '',
+          culturalNote: '',
+          address: 'Merkez / Çanakkale',
+          sources: [],
+        ),
+      ];
 
       await tester.pumpWidget(
         MaterialApp(
@@ -557,7 +614,7 @@ void main() {
                 isLoading: false,
                 errorMessage: null,
                 onRetry: () {},
-                onSelectPlace: (_) {},
+                onSelectPlace: (place) => selectedPlace = place,
                 onOpenAllOnMap: () {},
               ),
             ),
@@ -566,27 +623,43 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // İlk sayfada yalnızca ilk 3 kart görünmeli
+      // Görsellerin altında yalnızca aktif yerin ismi görünmeli, özet/meta yazıları olmamalı
       expect(find.text('Tarihî Durak 1'), findsOneWidget);
-      expect(find.text('Tarihî Durak 2'), findsOneWidget);
-      expect(find.text('Tarihî Durak 3'), findsOneWidget);
-      expect(find.text('Tarihî Durak 4'), findsNothing);
-      expect(find.text('1–3 / 5'), findsOneWidget);
+      expect(find.text('Kısa özet 1'), findsNothing);
+      expect(find.textContaining('DURAK 1'), findsNothing);
 
-      // Sağ ok ile sonraki sayfaya geç -> 4 ve 5 görünmeli
-      await tester.tap(find.byTooltip('Sonraki 3 durak'));
-      await tester.pumpAndSettle();
-      expect(find.text('Tarihî Durak 4'), findsOneWidget);
-      expect(find.text('Tarihî Durak 5'), findsOneWidget);
-      expect(find.text('Tarihî Durak 1'), findsNothing);
-      expect(find.text('4–5 / 5'), findsOneWidget);
+      // Toplam 3 görsel slotu (0, 1, 2) olmalı; görselsiz yer eklenmemeli
+      expect(find.byKey(const ValueKey('fan_slot_0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('fan_slot_1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('fan_slot_2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('fan_slot_3')), findsNothing);
 
-      // Sol ok ile önceki 3 karta dön
-      await tester.tap(find.byTooltip('Önceki 3 durak'));
+      // Ortadaki görsel yanındaki görselden daha büyük olmalı
+      final centerSize = tester.getSize(find.byKey(const ValueKey('fan_slot_0')));
+      final sideSize = tester.getSize(find.byKey(const ValueKey('fan_slot_1')));
+      expect(centerSize.width, greaterThan(sideSize.width));
+      expect(centerSize.height, greaterThan(sideSize.height));
+
+      // Sağ ok ile 1. yerin 2. görseline geç (isim hâlâ Tarihî Durak 1)
+      await tester.tap(find.byTooltip('Sonraki görsel'));
       await tester.pumpAndSettle();
       expect(find.text('Tarihî Durak 1'), findsOneWidget);
+
+      // Sağ ok ile 3. görsele geç -> görselsiz yer atlanıp Tarihî Durak 3 gelmeli
+      await tester.tap(find.byTooltip('Sonraki görsel'));
+      await tester.pumpAndSettle();
       expect(find.text('Tarihî Durak 3'), findsOneWidget);
-      expect(find.text('Tarihî Durak 4'), findsNothing);
+      expect(find.text('Görselsiz Durak'), findsNothing);
+
+      // Ortadaki seçili görsele tıklayınca onSelectPlace tetiklenmeli
+      await tester.tap(find.byKey(const ValueKey('fan_slot_2')));
+      await tester.pumpAndSettle();
+      expect(selectedPlace?.id, 'place_3');
+
+      // Sol ok ile önceki görsele dön
+      await tester.tap(find.byTooltip('Önceki görsel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tarihî Durak 1'), findsOneWidget);
     },
   );
 
@@ -985,7 +1058,24 @@ void main() {
       final exploreNearbyBtn =
           find.byKey(const ValueKey('menu_explore_nearby_button'));
       expect(exploreNearbyBtn, findsOneWidget);
-      expect(find.text('Çevreyi Keşfet'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: exploreNearbyBtn,
+          matching: find.text('Çevreyi Keşfet'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('navbar_link_map')), findsOneWidget);
+      expect(find.byKey(const ValueKey('navbar_link_nearby')), findsOneWidget);
+      expect(find.byKey(const ValueKey('navbar_link_route')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('navbar_link_directory')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('school_about_project_button')),
+        findsOneWidget,
+      );
 
       await tester.tap(exploreNearbyBtn);
       await tester.pumpAndSettle();
