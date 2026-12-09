@@ -150,6 +150,7 @@ class HomeEditorialContent extends StatelessWidget {
     required this.onSelectPlace,
     required this.onAboutTap,
     this.heroViewportHeight,
+    this.snapSectionsToViewport = false,
   });
 
   final bool isWide;
@@ -170,34 +171,66 @@ class HomeEditorialContent extends StatelessWidget {
   final ValueChanged<HistoricalPlace> onSelectPlace;
   final VoidCallback onAboutTap;
   final double? heroViewportHeight;
+  final bool snapSectionsToViewport;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final double? sectionHeight = snapSectionsToViewport &&
+            heroViewportHeight != null &&
+            heroViewportHeight!.isFinite &&
+            heroViewportHeight! > 0
+        ? heroViewportHeight
+        : null;
+    final fillViewport = sectionHeight != null;
+
+    Widget wrapSection(
+      Widget child, {
+      bool reveal = true,
+      double offsetY = 26.0,
+    }) {
+      final wrapped = reveal
+          ? ScrollRevealSection(
+              scrollController: scrollController,
+              offsetY: offsetY,
+              child: child,
+            )
+          : RepaintBoundary(child: child);
+      if (sectionHeight != null) {
+        return SizedBox(
+          height: sectionHeight,
+          width: double.infinity,
+          child: ClipRect(child: wrapped),
+        );
+      }
+      return wrapped;
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Tam genişlik, ortasında otomatik değişen konum görselli Hero
-        RepaintBoundary(
-          child: _EditorialRotatingHero(
+        wrapSection(
+          _EditorialRotatingHero(
             isWide: isWide,
             viewportHeight: heroViewportHeight,
+            exactViewportHeight: fillViewport,
             places: places,
             allowNetworkPhotos: allowNetworkPhotos,
             entranceController: entranceController,
             onStartExploring: onOpenMap,
             onExploreNearby: onExploreNearby,
           ),
+          reveal: false,
         ),
 
         // 1. Harita + güncel fotoğraf kolajı bölümü
-        ScrollRevealSection(
-          scrollController: scrollController,
-          child: _EditorialFeaturePlaceholderBand(
+        wrapSection(
+          _EditorialFeaturePlaceholderBand(
             bandKey: const ValueKey('main_menu_map_placeholder_band'),
             buttonKey: const ValueKey('main_menu_map_placeholder_button'),
             isWide: isWide,
+            fillViewportHeight: fillViewport,
             tintedBackground: false,
             visualOnLeft: true,
             fullBleedVisual: true,
@@ -222,12 +255,12 @@ class HomeEditorialContent extends StatelessWidget {
         ),
 
         // 2. Çevreyi Keşfet bölümü
-        ScrollRevealSection(
-          scrollController: scrollController,
-          child: _EditorialFeaturePlaceholderBand(
+        wrapSection(
+          _EditorialFeaturePlaceholderBand(
             bandKey: const ValueKey('main_menu_nearby_placeholder_band'),
             buttonKey: const ValueKey('main_menu_nearby_placeholder_button'),
             isWide: isWide,
+            fillViewportHeight: fillViewport,
             tintedBackground: true,
             visualOnLeft: false,
             eyebrow: 'KONUM TABANLI KEŞİF',
@@ -246,14 +279,14 @@ class HomeEditorialContent extends StatelessWidget {
         ),
 
         // 3. Adım Adım Rota bölümü
-        ScrollRevealSection(
-          scrollController: scrollController,
-          child: _EditorialFeaturePlaceholderBand(
+        wrapSection(
+          _EditorialFeaturePlaceholderBand(
             bandKey: const ValueKey('main_menu_guided_route_placeholder_band'),
             buttonKey: const ValueKey(
               'main_menu_guided_route_placeholder_button',
             ),
             isWide: isWide,
+            fillViewportHeight: fillViewport,
             tintedBackground: false,
             visualOnLeft: true,
             eyebrow: 'REHBERLİ YÜRÜYÜŞ ROTASI',
@@ -272,10 +305,10 @@ class HomeEditorialContent extends StatelessWidget {
         ),
 
         // 4. Kişisel Rota Oluşturucu bandı ("Nereleri Görmek İstiyorsun? Rota Oluştur!")
-        ScrollRevealSection(
-          scrollController: scrollController,
-          child: _EditorialCustomRouteBand(
+        wrapSection(
+          _EditorialCustomRouteBand(
             isWide: isWide,
+            fillViewportHeight: fillViewport,
             places: places,
             savedRouteIds: savedCustomRouteIds,
             onCreateRoute: onCreateRoute,
@@ -284,10 +317,10 @@ class HomeEditorialContent extends StatelessWidget {
         ),
 
         // 5. Duraklar — 50/50 görsel + sade metin editöryal bant
-        ScrollRevealSection(
-          scrollController: scrollController,
-          child: _EditorialHeritageSplitBand(
+        wrapSection(
+          _EditorialHeritageSplitBand(
             isWide: isWide,
+            fillViewportHeight: fillViewport,
             places: places,
             allowNetworkPhotos: allowNetworkPhotos,
             onOpenDirectory: onOpenDirectory,
@@ -296,45 +329,79 @@ class HomeEditorialContent extends StatelessWidget {
         ),
 
         // Geniş yatay yelpaze tarihî yerler vitrini
-        ScrollRevealSection(
-          scrollController: scrollController,
-          child: Container(
+        wrapSection(
+          Container(
             width: double.infinity,
             color: palette.isDark
                 ? palette.pageBg
                 : AppColors.softSky.withValues(alpha: 0.55),
-            padding: EdgeInsets.symmetric(vertical: isWide ? 56 : 36),
-            child: HomePlacesShowcase(
-              places: places,
-              isLoading: isLoadingPlaces,
-              errorMessage: placesError,
-              onRetry: onRetryLoadPlaces,
-              onSelectPlace: onSelectPlace,
-              onOpenAllOnMap: onOpenMap,
+            alignment: fillViewport ? Alignment.center : null,
+            padding: EdgeInsets.symmetric(
+              vertical: fillViewport ? 12 : (isWide ? 56 : 36),
+            ),
+            child: fillViewport
+                ? LayoutBuilder(
+                    builder: (context, constraints) {
+                      return FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.center,
+                        child: SizedBox(
+                          width: constraints.maxWidth,
+                          child: HomePlacesShowcase(
+                            places: places,
+                            isLoading: isLoadingPlaces,
+                            errorMessage: placesError,
+                            onRetry: onRetryLoadPlaces,
+                            onSelectPlace: onSelectPlace,
+                            onOpenAllOnMap: onOpenMap,
+                          ),
+                        ),
+                      );
+                    },
+                  )
+                : HomePlacesShowcase(
+                    places: places,
+                    isLoading: isLoadingPlaces,
+                    errorMessage: placesError,
+                    onRetry: onRetryLoadPlaces,
+                    onSelectPlace: onSelectPlace,
+                    onOpenAllOnMap: onOpenMap,
+                  ),
+          ),
+        ),
+
+        // Kurumumuz (mobilde tam-ekran son bölüm; alt bilgi şeridi yalnızca masaüstünde)
+        if (fillViewport)
+          wrapSection(
+            _EditorialSchoolSection(
+              isWide: isWide,
+              fillAvailableHeight: true,
+              onAboutTap: onAboutTap,
+            ),
+            offsetY: 18,
+          )
+        else ...[
+          // Kurumumuz — Çanakkale Anadolu İmam Hatip Lisesi bölümü
+          ScrollRevealSection(
+            scrollController: scrollController,
+            child: _EditorialSchoolSection(
+              isWide: isWide,
+              onAboutTap: onAboutTap,
             ),
           ),
-        ),
 
-        // Kurumumuz — Çanakkale Anadolu İmam Hatip Lisesi bölümü
-        ScrollRevealSection(
-          scrollController: scrollController,
-          child: _EditorialSchoolSection(
-            isWide: isWide,
-            onAboutTap: onAboutTap,
+          // Minimalist alt bilgi şeridi
+          ScrollRevealSection(
+            scrollController: scrollController,
+            offsetY: 18,
+            child: _EditorialFooter(
+              isWide: isWide,
+              onOpenMap: onOpenMap,
+              onOpenDirectory: onOpenDirectory,
+              onAboutTap: onAboutTap,
+            ),
           ),
-        ),
-
-        // Minimalist alt bilgi şeridi
-        ScrollRevealSection(
-          scrollController: scrollController,
-          offsetY: 18,
-          child: _EditorialFooter(
-            isWide: isWide,
-            onOpenMap: onOpenMap,
-            onOpenDirectory: onOpenDirectory,
-            onAboutTap: onAboutTap,
-          ),
-        ),
+        ],
       ],
     );
   }
@@ -411,10 +478,12 @@ class _EditorialRotatingHero extends StatefulWidget {
     required this.onStartExploring,
     required this.onExploreNearby,
     this.viewportHeight,
+    this.exactViewportHeight = false,
   });
 
   final bool isWide;
   final double? viewportHeight;
+  final bool exactViewportHeight;
   final List<HistoricalPlace> places;
   final bool allowNetworkPhotos;
   final AnimationController entranceController;
@@ -624,6 +693,10 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
     final activeSlide = slides[safeIndex];
     final fallbackMinHeight = isWide ? 540.0 : 450.0;
     final viewportHeight = widget.viewportHeight;
+    final useExactHeight = widget.exactViewportHeight &&
+        viewportHeight != null &&
+        viewportHeight.isFinite &&
+        viewportHeight > 0;
     final minHeight = viewportHeight != null && viewportHeight.isFinite
         ? math.max(fallbackMinHeight, viewportHeight.ceilToDouble() + 2)
         : fallbackMinHeight;
@@ -632,12 +705,15 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
 
     return Container(
       width: double.infinity,
-      constraints: BoxConstraints(minHeight: minHeight),
+      height: useExactHeight ? viewportHeight : null,
+      constraints: useExactHeight ? null : BoxConstraints(minHeight: minHeight),
       decoration: BoxDecoration(
         color: AppColors.deepSea,
-        border: Border(
-          bottom: BorderSide(color: palette.border, width: 1),
-        ),
+        border: useExactHeight
+            ? null
+            : Border(
+                bottom: BorderSide(color: palette.border, width: 1),
+              ),
       ),
       clipBehavior: Clip.hardEdge,
       child: Stack(
@@ -690,118 +766,262 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   isWide ? 36 : 20,
-                  isWide ? 56 : 40,
+                  isWide ? 56 : (useExactHeight ? 24 : 40),
                   isWide ? 36 : 20,
-                  isWide ? 104 : 92,
+                  isWide ? 104 : (useExactHeight ? 74 : 92),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Playfair Display serif başlık
-                    Text.rich(
-                      TextSpan(
-                        style: TextStyle(
-                          fontFamily: 'PlayfairDisplay',
-                          color: AppColors.white,
-                          fontSize: isWide ? 52 : 33,
-                          fontWeight: FontWeight.w500,
-                          height: 1.15,
-                          letterSpacing: -0.4,
-                        ),
-                        children: [
-                          const TextSpan(text: 'Adım Adım Çanakkale,\n'),
-                          const TextSpan(text: 'Tarihimizi '),
-                          TextSpan(
-                            text: 'Adım Adım',
-                            style: TextStyle(
-                              fontFamily: 'PlayfairDisplay',
-                              fontStyle: FontStyle.italic,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.skyBlue,
-                              fontSize: isWide ? 53 : 34,
-                            ),
+                child: useExactHeight
+                    ? FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.center,
+                        child: SizedBox(
+                          width: MediaQuery.sizeOf(context).width -
+                              (isWide ? 72 : 40),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              // Playfair Display serif başlık
+                              if (!isWide)
+                                const Text(
+                                  'Adım Adım Çanakkale',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'PlayfairDisplay',
+                                    color: AppColors.white,
+                                    fontSize: 33,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.15,
+                                    letterSpacing: -0.4,
+                                  ),
+                                )
+                              else
+                                Text.rich(
+                                  TextSpan(
+                                    style: const TextStyle(
+                                      fontFamily: 'PlayfairDisplay',
+                                      color: AppColors.white,
+                                      fontSize: 52,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.15,
+                                      letterSpacing: -0.4,
+                                    ),
+                                    children: [
+                                      const TextSpan(
+                                        text: 'Adım Adım Çanakkale,\n',
+                                      ),
+                                      const TextSpan(text: 'Tarihimizi '),
+                                      TextSpan(
+                                        text: 'Adım Adım',
+                                        style: TextStyle(
+                                          fontFamily: 'PlayfairDisplay',
+                                          fontStyle: FontStyle.italic,
+                                          fontWeight: FontWeight.w500,
+                                          color: AppColors.skyBlue,
+                                          fontSize: 53,
+                                        ),
+                                      ),
+                                      const TextSpan(text: ' öğrenmeye'),
+                                    ],
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              const SizedBox(height: 28),
+                              Wrap(
+                                spacing: 14,
+                                runSpacing: 12,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  _SlideUpReveal(
+                                    controller: widget.entranceController,
+                                    beginInterval: 0.10,
+                                    endInterval: 0.52,
+                                    distancePx: 32,
+                                    child: FilledButton.icon(
+                                      onPressed: widget.onStartExploring,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.primaryBlue,
+                                        foregroundColor: AppColors.white,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(3),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 28,
+                                          vertical: 18,
+                                        ),
+                                        textStyle: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.8,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.map_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Haritayı aç'),
+                                    ),
+                                  ),
+                                  _SlideUpReveal(
+                                    controller: widget.entranceController,
+                                    beginInterval: 0.16,
+                                    endInterval: 0.58,
+                                    distancePx: 32,
+                                    child: OutlinedButton.icon(
+                                      key: const ValueKey(
+                                        'menu_explore_nearby_button',
+                                      ),
+                                      onPressed: widget.onExploreNearby,
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.white,
+                                        backgroundColor: AppColors.deepSea
+                                            .withValues(alpha: 0.32),
+                                        side: BorderSide(
+                                          color: AppColors.skyBlue
+                                              .withValues(alpha: 0.65),
+                                          width: 1,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(3),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 26,
+                                          vertical: 18,
+                                        ),
+                                        textStyle: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.8,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.my_location_rounded,
+                                        size: 17,
+                                        color: AppColors.skyBlue,
+                                      ),
+                                      label: const Text('Çevreni keşfet'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          const TextSpan(text: ' öğrenmeye'),
+                        ),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Playfair Display serif başlık
+                          Text.rich(
+                            TextSpan(
+                              style: TextStyle(
+                                fontFamily: 'PlayfairDisplay',
+                                color: AppColors.white,
+                                fontSize: isWide ? 52 : 33,
+                                fontWeight: FontWeight.w500,
+                                height: 1.15,
+                                letterSpacing: -0.4,
+                              ),
+                              children: [
+                                const TextSpan(text: 'Adım Adım Çanakkale,\n'),
+                                const TextSpan(text: 'Tarihimizi '),
+                                TextSpan(
+                                  text: 'Adım Adım',
+                                  style: TextStyle(
+                                    fontFamily: 'PlayfairDisplay',
+                                    fontStyle: FontStyle.italic,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.skyBlue,
+                                    fontSize: isWide ? 53 : 34,
+                                  ),
+                                ),
+                                const TextSpan(text: ' öğrenmeye'),
+                              ],
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 32),
+
+                          // Sade, keskin köşeli iki ana aksiyon butonu
+                          Wrap(
+                            spacing: 14,
+                            runSpacing: 12,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              _SlideUpReveal(
+                                controller: widget.entranceController,
+                                beginInterval: 0.10,
+                                endInterval: 0.52,
+                                distancePx: 32,
+                                child: FilledButton.icon(
+                                  onPressed: widget.onStartExploring,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.primaryBlue,
+                                    foregroundColor: AppColors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(3),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 28,
+                                      vertical: 18,
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.8,
+                                    ),
+                                  ),
+                                  icon:
+                                      const Icon(Icons.map_outlined, size: 18),
+                                  label: const Text('Haritayı aç'),
+                                ),
+                              ),
+                              _SlideUpReveal(
+                                controller: widget.entranceController,
+                                beginInterval: 0.16,
+                                endInterval: 0.58,
+                                distancePx: 32,
+                                child: OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'menu_explore_nearby_button',
+                                  ),
+                                  onPressed: widget.onExploreNearby,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.white,
+                                    backgroundColor: AppColors.deepSea
+                                        .withValues(alpha: 0.32),
+                                    side: BorderSide(
+                                      color: AppColors.skyBlue
+                                          .withValues(alpha: 0.65),
+                                      width: 1,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(3),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 26,
+                                      vertical: 18,
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.8,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.my_location_rounded,
+                                    size: 17,
+                                    color: AppColors.skyBlue,
+                                  ),
+                                  label: const Text('Çevreni keşfet'),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 32),
-
-                    // Sade, keskin köşeli iki ana aksiyon butonu
-                    Wrap(
-                      spacing: 14,
-                      runSpacing: 12,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        _SlideUpReveal(
-                          controller: widget.entranceController,
-                          beginInterval: 0.10,
-                          endInterval: 0.52,
-                          distancePx: 32,
-                          child: FilledButton.icon(
-                            onPressed: widget.onStartExploring,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.primaryBlue,
-                              foregroundColor: AppColors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 28,
-                                vertical: 18,
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                            icon: const Icon(Icons.map_outlined, size: 18),
-                            label: const Text('Haritayı aç'),
-                          ),
-                        ),
-                        _SlideUpReveal(
-                          controller: widget.entranceController,
-                          beginInterval: 0.16,
-                          endInterval: 0.58,
-                          distancePx: 32,
-                          child: OutlinedButton.icon(
-                            key: const ValueKey('menu_explore_nearby_button'),
-                            onPressed: widget.onExploreNearby,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.white,
-                              backgroundColor:
-                                  AppColors.deepSea.withValues(alpha: 0.32),
-                              side: BorderSide(
-                                color: AppColors.skyBlue.withValues(alpha: 0.65),
-                                width: 1,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 26,
-                                vertical: 18,
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                            icon: const Icon(
-                              Icons.my_location_rounded,
-                              size: 17,
-                              color: AppColors.skyBlue,
-                            ),
-                            label: const Text('Çevreni keşfet'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
               ),
             ),
           ),
@@ -836,12 +1056,14 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        _buildSlideArrowButton(
-                          icon: Icons.chevron_left_rounded,
-                          onPressed:
-                              slides.length > 1 ? () => _stepSlide(-1) : null,
-                        ),
-                        SizedBox(width: isWide ? 18 : 12),
+                        if (isWide || !useExactHeight) ...[
+                          _buildSlideArrowButton(
+                            icon: Icons.chevron_left_rounded,
+                            onPressed:
+                                slides.length > 1 ? () => _stepSlide(-1) : null,
+                          ),
+                          SizedBox(width: isWide ? 18 : 12),
+                        ],
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: List.generate(slides.length, (index) {
@@ -871,12 +1093,14 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
                             );
                           }),
                         ),
-                        SizedBox(width: isWide ? 18 : 12),
-                        _buildSlideArrowButton(
-                          icon: Icons.chevron_right_rounded,
-                          onPressed:
-                              slides.length > 1 ? () => _stepSlide(1) : null,
-                        ),
+                        if (isWide || !useExactHeight) ...[
+                          SizedBox(width: isWide ? 18 : 12),
+                          _buildSlideArrowButton(
+                            icon: Icons.chevron_right_rounded,
+                            onPressed:
+                                slides.length > 1 ? () => _stepSlide(1) : null,
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -898,6 +1122,7 @@ class _EditorialHeritageSplitBand extends StatefulWidget {
     required this.allowNetworkPhotos,
     required this.onOpenDirectory,
     required this.onSelectPlace,
+    this.fillViewportHeight = false,
   });
 
   final bool isWide;
@@ -905,6 +1130,7 @@ class _EditorialHeritageSplitBand extends StatefulWidget {
   final bool allowNetworkPhotos;
   final VoidCallback onOpenDirectory;
   final ValueChanged<HistoricalPlace> onSelectPlace;
+  final bool fillViewportHeight;
 
   @override
   State<_EditorialHeritageSplitBand> createState() =>
@@ -1112,12 +1338,14 @@ class _EditorialHeritageSplitBandState
         // kesilecek (paneHeight == 2.5 * dy) şekilde ölçekle.
         final sidePad = isWide ? 22.0 : 14.0;
         final availableW = math.max(180.0, maxW - sidePad * 2);
-        final maxPaneH = isWide ? 680.0 : 420.0;
+        final boundedH =
+            constraints.hasBoundedHeight ? constraints.maxHeight : null;
+        final maxPaneH = boundedH ?? (isWide ? 680.0 : 420.0);
 
         final rByWidth = (availableW - gap) / 3.5;
         final rByHeight = (maxPaneH / 2.5 - gap) / sqrt3;
         final radius = math.min(rByWidth, rByHeight).clamp(
-          isWide ? 90.0 : 54.0,
+          isWide ? 90.0 : 28.0,
           isWide ? 152.0 : 104.0,
         );
         final hexW = 2.0 * radius;
@@ -1126,7 +1354,7 @@ class _EditorialHeritageSplitBandState
         final dy = hexH + gap;
 
         final totalW = hexW + dx;
-        final paneHeight = 2.5 * dy;
+        final paneHeight = boundedH ?? (2.5 * dy);
 
         // Altıgen grubunu sol bölümün tam ortasına hizala
         final originX = (maxW - totalW) / 2;
@@ -1224,10 +1452,12 @@ class _EditorialHeritageSplitBandState
       ),
     );
 
+    final compactMobile = !isWide && widget.fillViewportHeight;
+
     final textPane = Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: isWide ? 44 : 22,
-        vertical: isWide ? 42 : 28,
+        horizontal: isWide ? 44 : 20,
+        vertical: isWide ? 42 : (compactMobile ? 18 : 28),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1246,38 +1476,40 @@ class _EditorialHeritageSplitBandState
                 if (i < 2) const SizedBox(width: 4),
               ],
               const SizedBox(width: 14),
-              Text(
-                'ARŞİV VE YÜRÜYÜŞ REHBERİ',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 2.0,
-                  color: accent,
+              Flexible(
+                child: Text(
+                  'ARŞİV VE YÜRÜYÜŞ REHBERİ',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2.0,
+                    color: accent,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: compactMobile ? 12 : 20),
           Text(
             'Geçmişin İzlerini Bugünün Haritasında Buluşturuyoruz',
             style: TextStyle(
               fontFamily: 'PlayfairDisplay',
-              fontSize: isWide ? 32 : 24,
+              fontSize: isWide ? 32 : (compactMobile ? 22 : 24),
               fontWeight: FontWeight.w500,
               color: palette.heading,
               height: 1.22,
             ),
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: compactMobile ? 10 : 16),
           Text(
             'Eski ve yeni arşiv fotoğrafları, özgün tarihçe notları ve sokak bazlı yürüyüş rotalarıyla Çanakkale\'nin tarihî belleğini sade bir deneyimde keşfedin.',
             style: TextStyle(
-              fontSize: 14,
-              height: 1.7,
+              fontSize: compactMobile ? 13.5 : 14,
+              height: compactMobile ? 1.55 : 1.7,
               color: palette.mutedInk,
             ),
           ),
-          const SizedBox(height: 26),
+          SizedBox(height: compactMobile ? 16 : 26),
           OutlinedButton.icon(
             onPressed: widget.onOpenDirectory,
             style: OutlinedButton.styleFrom(
@@ -1314,10 +1546,12 @@ class _EditorialHeritageSplitBandState
       width: double.infinity,
       decoration: BoxDecoration(
         color: bandBg,
-        border: Border(
-          top: BorderSide(color: palette.border, width: 1),
-          bottom: BorderSide(color: palette.border, width: 1),
-        ),
+        border: widget.fillViewportHeight
+            ? null
+            : Border(
+                top: BorderSide(color: palette.border, width: 1),
+                bottom: BorderSide(color: palette.border, width: 1),
+              ),
       ),
       child: isWide
           ? Row(
@@ -1340,7 +1574,10 @@ class _EditorialHeritageSplitBandState
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                photoPane,
+                if (widget.fillViewportHeight)
+                  Expanded(child: photoPane)
+                else
+                  photoPane,
                 textPane,
               ],
             ),
@@ -1521,6 +1758,7 @@ class _EditorialCustomRouteBand extends StatelessWidget {
     required this.savedRouteIds,
     required this.onCreateRoute,
     required this.onOpenSavedRoute,
+    this.fillViewportHeight = false,
   });
 
   final bool isWide;
@@ -1528,6 +1766,7 @@ class _EditorialCustomRouteBand extends StatelessWidget {
   final List<String> savedRouteIds;
   final VoidCallback onCreateRoute;
   final ValueChanged<List<String>> onOpenSavedRoute;
+  final bool fillViewportHeight;
 
   List<HistoricalPlace> _resolveSavedStops() {
     if (savedRouteIds.isEmpty || places.isEmpty) return const [];
@@ -1544,8 +1783,11 @@ class _EditorialCustomRouteBand extends StatelessWidget {
     final accent = palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
     final savedStops = _resolveSavedStops();
 
+    final alignLeft = !isWide && fillViewportHeight;
+
     final leftColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment:
+          alignLeft ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Row(
@@ -1560,13 +1802,15 @@ class _EditorialCustomRouteBand extends StatelessWidget {
               if (i < 2) const SizedBox(width: 4),
             ],
             const SizedBox(width: 14),
-            Text(
-              'KİŞİSEL GEZİ PLANLAYICI',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 2.0,
-                color: accent,
+            Flexible(
+              child: Text(
+                'KİŞİSEL GEZİ PLANLAYICI',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2.0,
+                  color: accent,
+                ),
               ),
             ),
           ],
@@ -1574,7 +1818,7 @@ class _EditorialCustomRouteBand extends StatelessWidget {
         const SizedBox(height: 18),
         Text(
           'Nereleri Görmek İstiyorsun?',
-          textAlign: TextAlign.center,
+          textAlign: alignLeft ? TextAlign.left : TextAlign.center,
           style: TextStyle(
             fontFamily: 'PlayfairDisplay',
             fontSize: isWide ? 36 : 26,
@@ -1587,7 +1831,7 @@ class _EditorialCustomRouteBand extends StatelessWidget {
         const SizedBox(height: 14),
         Text(
           'İlgini çeken tarihî durakları kendin seç, gezi sıranı belirle ve sana özel Çanakkale turunun tadına bak!',
-          textAlign: TextAlign.center,
+          textAlign: alignLeft ? TextAlign.left : TextAlign.center,
           style: TextStyle(
             fontSize: 14,
             height: 1.68,
@@ -1596,7 +1840,7 @@ class _EditorialCustomRouteBand extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         Wrap(
-          alignment: WrapAlignment.center,
+          alignment: alignLeft ? WrapAlignment.start : WrapAlignment.center,
           spacing: 12,
           runSpacing: 10,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -1669,9 +1913,11 @@ class _EditorialCustomRouteBand extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: bandBg,
-        border: Border(
-          bottom: BorderSide(color: palette.border, width: 1),
-        ),
+        border: fillViewportHeight
+            ? null
+            : Border(
+                bottom: BorderSide(color: palette.border, width: 1),
+              ),
       ),
       child: isWide
           ? Center(
@@ -1708,13 +1954,19 @@ class _EditorialCustomRouteBand extends StatelessWidget {
               ),
             )
           : Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+              padding: EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: fillViewportHeight ? 20 : 34,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   leftColumn,
-                  const SizedBox(height: 28),
-                  rightCard,
+                  SizedBox(height: fillViewportHeight ? 14 : 28),
+                  if (fillViewportHeight)
+                    const Expanded(child: rightCard)
+                  else
+                    rightCard,
                 ],
               ),
             ),
@@ -1732,51 +1984,52 @@ class _CustomRouteMapGraphic extends StatelessWidget {
         palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
     final numberColor = palette.isDark ? palette.scaffoldBg : AppColors.white;
 
-    return SizedBox(
-      height: 430,
-      width: double.infinity,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final w = constraints.maxWidth;
-          const h = 430.0;
-          const dotRadius = 23.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final h = constraints.hasBoundedHeight ? constraints.maxHeight : 430.0;
+        final scale = (h / 430.0).clamp(0.58, 1.0);
+        final dotRadius = 23.0 * scale;
 
-          final p1 = Offset(w * 0.80, h * 0.11);
-          final p2 = Offset(w * 0.54, h * 0.46);
-          final p3 = Offset(w * 0.20, h * 0.89);
+        final p1 = Offset(w * 0.80, h * 0.14);
+        final p2 = Offset(w * 0.54, h * 0.48);
+        final p3 = Offset(w * 0.20, h * 0.86);
 
-          final labelStyle = TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
-            color: graphicColor,
-          );
+        final labelStyle = TextStyle(
+          fontSize: 26.0 * scale,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.3,
+          color: graphicColor,
+        );
 
-          Widget buildDot(Offset center, String number) {
-            return Positioned(
-              left: center.dx - dotRadius,
-              top: center.dy - dotRadius,
-              width: dotRadius * 2,
-              height: dotRadius * 2,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: graphicColor,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  number,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: numberColor,
-                  ),
+        Widget buildDot(Offset center, String number) {
+          return Positioned(
+            left: center.dx - dotRadius,
+            top: center.dy - dotRadius,
+            width: dotRadius * 2,
+            height: dotRadius * 2,
+            child: Container(
+              decoration: BoxDecoration(
+                color: graphicColor,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                number,
+                style: TextStyle(
+                  fontSize: 20.0 * scale,
+                  fontWeight: FontWeight.w800,
+                  color: numberColor,
                 ),
               ),
-            );
-          }
+            ),
+          );
+        }
 
-          return Stack(
+        return SizedBox(
+          height: h,
+          width: double.infinity,
+          child: Stack(
             clipBehavior: Clip.none,
             children: [
               Positioned.fill(
@@ -1794,15 +2047,15 @@ class _CustomRouteMapGraphic extends StatelessWidget {
               buildDot(p3, '3'),
               // 1. Durak: Seç (sağ üst noktanın solunda)
               Positioned(
-                right: (w - p1.dx) + dotRadius + 14,
-                top: p1.dy - 19,
+                right: (w - p1.dx) + dotRadius + (14.0 * scale),
+                top: p1.dy - (19.0 * scale),
                 child: Text('Seç', style: labelStyle),
               ),
               // 2. Durak: Sırala (orta noktanın üzerinde)
               Positioned(
                 left: p2.dx - 70,
                 width: 140,
-                top: p2.dy - dotRadius - 42,
+                top: p2.dy - dotRadius - (42.0 * scale),
                 child: Text(
                   'Sırala',
                   textAlign: TextAlign.center,
@@ -1811,14 +2064,14 @@ class _CustomRouteMapGraphic extends StatelessWidget {
               ),
               // 3. Durak: Gez! (sol alt noktanın sağında)
               Positioned(
-                left: p3.dx + dotRadius + 14,
-                top: p3.dy - 19,
+                left: p3.dx + dotRadius + (14.0 * scale),
+                top: p3.dy - (19.0 * scale),
                 child: Text('Gez!', style: labelStyle),
               ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1927,6 +2180,7 @@ class _EditorialFeaturePlaceholderBand extends StatelessWidget {
     required this.onAction,
     this.customVisual,
     this.fullBleedVisual = false,
+    this.fillViewportHeight = false,
   });
 
   final Key bandKey;
@@ -1945,6 +2199,7 @@ class _EditorialFeaturePlaceholderBand extends StatelessWidget {
   final VoidCallback onAction;
   final Widget? customVisual;
   final bool fullBleedVisual;
+  final bool fillViewportHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -2005,9 +2260,11 @@ class _EditorialFeaturePlaceholderBand extends StatelessWidget {
             label: Text(buttonLabel),
           );
 
-    final textAlign = visualOnLeft ? TextAlign.left : TextAlign.center;
+    final compactMobile = !isWide && fillViewportHeight;
+    final alignLeft = visualOnLeft || compactMobile;
+    final textAlign = alignLeft ? TextAlign.left : TextAlign.center;
     final crossAlign =
-        visualOnLeft ? CrossAxisAlignment.start : CrossAxisAlignment.center;
+        alignLeft ? CrossAxisAlignment.start : CrossAxisAlignment.center;
 
     final textColumn = Column(
       crossAxisAlignment: crossAlign,
@@ -2038,30 +2295,30 @@ class _EditorialFeaturePlaceholderBand extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 18),
+        SizedBox(height: compactMobile ? 12 : 18),
         Text(
           title,
           textAlign: textAlign,
           style: TextStyle(
             fontFamily: 'PlayfairDisplay',
-            fontSize: isWide ? 34 : 25,
+            fontSize: isWide ? 34 : (compactMobile ? 24 : 25),
             fontWeight: FontWeight.w500,
             color: palette.heading,
             height: 1.18,
             letterSpacing: -0.2,
           ),
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: compactMobile ? 10 : 14),
         Text(
           description,
           textAlign: textAlign,
           style: TextStyle(
-            fontSize: 14,
-            height: 1.68,
+            fontSize: compactMobile ? 13.5 : 14,
+            height: compactMobile ? 1.56 : 1.68,
             color: palette.mutedInk,
           ),
         ),
-        const SizedBox(height: 24),
+        SizedBox(height: compactMobile ? 18 : 24),
         actionButton,
       ],
     );
@@ -2098,9 +2355,11 @@ class _EditorialFeaturePlaceholderBand extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: bandBg,
-        border: Border(
-          bottom: BorderSide(color: palette.border, width: 1),
-        ),
+        border: fillViewportHeight
+            ? null
+            : Border(
+                bottom: BorderSide(color: palette.border, width: 1),
+              ),
       ),
       child: isWide
           ? (fullBleedVisual
@@ -2247,23 +2506,36 @@ class _EditorialFeaturePlaceholderBand extends StatelessWidget {
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    visualPane,
+                    if (fillViewportHeight)
+                      Expanded(child: visualPane)
+                    else
+                      visualPane,
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 26, 20, 34),
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        fillViewportHeight ? 18 : 26,
+                        20,
+                        fillViewportHeight ? 22 : 34,
+                      ),
                       child: textColumn,
                     ),
                   ],
                 )
               : Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 34,
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    fillViewportHeight ? 16 : 34,
+                    20,
+                    fillViewportHeight ? 22 : 34,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      visualPane,
-                      const SizedBox(height: 26),
+                      if (fillViewportHeight)
+                        Expanded(child: visualPane)
+                      else
+                        visualPane,
+                      SizedBox(height: fillViewportHeight ? 16 : 26),
                       textColumn,
                     ],
                   ),
@@ -2575,10 +2847,12 @@ class _CurrentPhotosStaggeredGridState
         final colWidth =
             ((maxW - leftInset - rightInset - gap) / 2).clamp(110.0, 360.0);
 
-        final paneHeight = isWide
-            ? (colWidth * 2.18).clamp(430.0, 520.0)
-            : (colWidth * 1.92).clamp(280.0, 340.0);
-        final tileHeight = paneHeight * 0.48;
+        final paneHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : (isWide
+                ? (colWidth * 2.18).clamp(430.0, 520.0)
+                : (colWidth * 1.92).clamp(280.0, 340.0));
+        final tileHeight = math.max(96.0, paneHeight * 0.48);
 
         final col1Left = leftInset;
         final col2Left = leftInset + colWidth + gap;
@@ -2909,10 +3183,12 @@ class _EditorialSchoolSection extends StatefulWidget {
   const _EditorialSchoolSection({
     required this.isWide,
     required this.onAboutTap,
+    this.fillAvailableHeight = false,
   });
 
   final bool isWide;
   final VoidCallback onAboutTap;
+  final bool fillAvailableHeight;
 
   @override
   State<_EditorialSchoolSection> createState() =>
@@ -2967,6 +3243,8 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
       );
     }
 
+    final compactMobile = !isWide && widget.fillAvailableHeight;
+
     final infoWidget = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -2995,20 +3273,20 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
             ),
           ],
         ),
-        const SizedBox(height: 18),
+        SizedBox(height: compactMobile ? 10 : 18),
         Text(
           'Çanakkale Anadolu\nİmam Hatip Lisesi',
           textAlign: TextAlign.left,
           style: TextStyle(
             fontFamily: 'PlayfairDisplay',
-            fontSize: isWide ? 44 : 28,
+            fontSize: isWide ? 44 : (compactMobile ? 24 : 28),
             fontWeight: FontWeight.w600,
             color: titleColor,
             height: 1.15,
             letterSpacing: -0.3,
           ),
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: compactMobile ? 10 : 20),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: Text(
@@ -3016,14 +3294,16 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
             've üreten nesillerin merkezi. Okulumuz, akademik ve kültürel '
             'başarılarının yanı sıra TÜBİTAK projeleriyle bölgesinde öne çıkmaktadır.',
             textAlign: TextAlign.left,
+            maxLines: compactMobile ? 4 : null,
+            overflow: compactMobile ? TextOverflow.ellipsis : null,
             style: TextStyle(
-              fontSize: isWide ? 15.5 : 14,
-              height: 1.75,
+              fontSize: isWide ? 15.5 : (compactMobile ? 13 : 14),
+              height: compactMobile ? 1.48 : 1.75,
               color: bodyColor,
             ),
           ),
         ),
-        const SizedBox(height: 34),
+        SizedBox(height: compactMobile ? 12 : 34),
         Wrap(
           alignment: WrapAlignment.start,
           spacing: 12,
@@ -3057,21 +3337,25 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                     key: const ValueKey('school_official_site_button'),
                     borderRadius: BorderRadius.circular(999),
                     onTap: _visitSchoolSite,
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 14,
+                        horizontal: compactMobile ? 16 : 24,
+                        vertical: compactMobile ? 10 : 14,
                       ),
-                      child: Row(
+                      child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            'Resmî siteyi ziyaret et',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.2,
-                              color: AppColors.white,
+                          Flexible(
+                            child: Text(
+                              'Resmî siteyi ziyaret et',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.2,
+                                color: AppColors.white,
+                              ),
                             ),
                           ),
                           SizedBox(width: 8),
@@ -3117,9 +3401,9 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                     borderRadius: BorderRadius.circular(999),
                     onTap: widget.onAboutTap,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 22,
-                        vertical: 14,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compactMobile ? 16 : 22,
+                        vertical: compactMobile ? 10 : 14,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -3130,13 +3414,17 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
                             color: _isAboutHovered ? accent : titleColor,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            'Proje Hakkında',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.2,
-                              color: _isAboutHovered ? accent : titleColor,
+                          Flexible(
+                            child: Text(
+                              'Proje Hakkında',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.2,
+                                color: _isAboutHovered ? accent : titleColor,
+                              ),
                             ),
                           ),
                         ],
@@ -3261,33 +3549,60 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
           )
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize:
+                compactMobile ? MainAxisSize.max : MainAxisSize.min,
             children: [
-              SizedBox(
-                height: 250,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    buildSchoolPhoto(),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            cardBg.withValues(alpha: 0.0),
-                            cardBg.withValues(alpha: 0.0),
-                            cardBg,
-                          ],
-                          stops: const [0.0, 0.65, 1.0],
+              if (compactMobile)
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      buildSchoolPhoto(),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              cardBg.withValues(alpha: 0.0),
+                              cardBg.withValues(alpha: 0.0),
+                              cardBg,
+                            ],
+                            stops: const [0.0, 0.65, 1.0],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
+                )
+              else
+                SizedBox(
+                  height: 250,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      buildSchoolPhoto(),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              cardBg.withValues(alpha: 0.0),
+                              cardBg.withValues(alpha: 0.0),
+                              cardBg,
+                            ],
+                            stops: const [0.0, 0.65, 1.0],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 10, 24, 40),
+                padding: compactMobile
+                    ? const EdgeInsets.fromLTRB(20, 6, 20, 16)
+                    : const EdgeInsets.fromLTRB(24, 10, 24, 40),
                 child: infoWidget,
               ),
             ],
@@ -3297,9 +3612,11 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
       width: double.infinity,
       decoration: BoxDecoration(
         color: cardBg,
-        border: Border(
-          top: BorderSide(color: palette.border, width: 1),
-        ),
+        border: widget.fillAvailableHeight
+            ? null
+            : Border(
+                top: BorderSide(color: palette.border, width: 1),
+              ),
       ),
       clipBehavior: Clip.antiAlias,
       child: cardContent,

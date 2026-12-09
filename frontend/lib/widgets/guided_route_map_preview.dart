@@ -56,56 +56,64 @@ class _GuidedRouteMapPreviewState extends State<GuidedRouteMapPreview> {
     final palette = context.palette;
     final isDark = palette.isDark;
     final accent = isDark ? palette.skyAccent : AppColors.primaryBlue;
-    final height = widget.isWide ? 470.0 : 335.0;
+    final defaultHeight = widget.isWide ? 470.0 : 335.0;
 
-    return SizedBox(
+    return LayoutBuilder(
       key: const ValueKey('guided_route_map_preview'),
-      height: height,
-      width: double.infinity,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final size = Size(constraints.maxWidth, constraints.maxHeight);
-          final geometry = _PerspectiveRoadGeometry(size);
+      builder: (context, constraints) {
+        final effectiveHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : defaultHeight;
 
-          final landmarkAnchors = [
-            for (final lm in _landmarks)
-              geometry.landmarkAnchor(
-                depth: lm.depth,
-                side: lm.side,
-                offsetFactor: lm.offsetFactor,
-              ),
-          ];
+        return SizedBox(
+          height: effectiveHeight,
+          width: double.infinity,
+          child: Builder(
+            builder: (context) {
+              final size = Size(constraints.maxWidth, effectiveHeight);
+              final geometry = _PerspectiveRoadGeometry(size);
 
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _PerspectiveRoadPainter(
-                      isDark: isDark,
-                      accent: accent,
-                      geometry: geometry,
-                      landmarkAnchors: landmarkAnchors,
-                      landmarks: _landmarks,
-                      activeIndex: _activeIndex,
+              final landmarkAnchors = [
+                for (final lm in _landmarks)
+                  geometry.landmarkAnchor(
+                    depth: lm.depth,
+                    side: lm.side,
+                    offsetFactor: lm.offsetFactor,
+                  ),
+              ];
+
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _PerspectiveRoadPainter(
+                          isDark: isDark,
+                          accent: accent,
+                          geometry: geometry,
+                          landmarkAnchors: landmarkAnchors,
+                          landmarks: _landmarks,
+                          activeIndex: _activeIndex,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              for (var i = 0; i < _landmarks.length; i++)
-                _buildFlatLandmarkPin(
-                  index: i,
-                  landmark: _landmarks[i],
-                  anchor: landmarkAnchors[i],
-                  isActive: i == _activeIndex,
-                  isDark: isDark,
-                  accent: accent,
-                ),
-            ],
-          );
-        },
-      ),
+                  for (var i = 0; i < _landmarks.length; i++)
+                    _buildFlatLandmarkPin(
+                      index: i,
+                      landmark: _landmarks[i],
+                      anchor: landmarkAnchors[i],
+                      isActive: i == _activeIndex,
+                      isDark: isDark,
+                      accent: accent,
+                    ),
+                ],
+              );
+            },
+          ),
+        );
+      },
     );
   }
 

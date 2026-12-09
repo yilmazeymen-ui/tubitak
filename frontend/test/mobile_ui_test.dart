@@ -244,4 +244,138 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Mobil Keşfet sekmesinde her bölüm tam pencere yüksekliğinde olur ve kaydırmada snap eder',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final apiService = createMockPlacesApi();
+      final locationService = LocationService(
+        positionProvider: () async => const LatLng(40.1530, 26.4080),
+      );
+
+      await tester.pumpWidget(
+        AdimAdimCanakkaleApp(
+          enableNetworkTiles: false,
+          placesApiService: apiService,
+          locationService: locationService,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scrollFinder =
+          find.byKey(const ValueKey('mobile_discover_snap_scroll'));
+      expect(scrollFinder, findsOneWidget);
+
+      final viewportSize = tester.getSize(scrollFinder);
+      final expectedSectionHeight = viewportSize.height;
+      expect(expectedSectionHeight, greaterThan(500));
+
+      // Tüm ana bölümlerin yüksekliği tam olarak pencere (viewport) yüksekliğine eşit olmalı
+      final bandKeys = [
+        const ValueKey('main_menu_map_placeholder_band'),
+        const ValueKey('main_menu_nearby_placeholder_band'),
+        const ValueKey('main_menu_guided_route_placeholder_band'),
+        const ValueKey('main_menu_custom_route_band'),
+      ];
+      for (final key in bandKeys) {
+        final size = tester.getSize(find.byKey(key));
+        expect(
+          size.height,
+          closeTo(expectedSectionHeight, 0.5),
+          reason: '$key yüksekliği pencere yüksekliğine eşit olmalı',
+        );
+      }
+
+      final scrollView = tester.widget<SingleChildScrollView>(scrollFinder);
+      final controller = scrollView.controller!;
+      expect(controller.offset, closeTo(0.0, 0.5));
+
+      // Hafifçe aşağı doğru kaydırıp bırakınca (%15) arada kalmadan 1. bölüme snap olmalı
+      await tester.drag(scrollFinder, Offset(0, -expectedSectionHeight * 0.16));
+      await tester.pumpAndSettle();
+      expect(controller.offset, closeTo(expectedSectionHeight, 1.0));
+
+      // Bir kez daha hafifçe aşağı kaydırınca tam olarak 2. bölüme (2 * expectedSectionHeight) snap olmalı
+      await tester.drag(scrollFinder, Offset(0, -expectedSectionHeight * 0.16));
+      await tester.pumpAndSettle();
+      expect(controller.offset, closeTo(expectedSectionHeight * 2, 1.0));
+
+      // Ölü bölge içindeki çok küçük bir sürüklemede (15px) mevcut 2. bölümde kalmalı
+      await tester.drag(scrollFinder, const Offset(0, 15));
+      await tester.pumpAndSettle();
+      expect(controller.offset, closeTo(expectedSectionHeight * 2, 1.0));
+
+      // Yatay baskın çapraz kaydırmada dikey sayfa oynamamalı (eksen kilidi)
+      await tester.drag(scrollFinder, const Offset(-140, 45));
+      await tester.pumpAndSettle();
+      expect(controller.offset, closeTo(expectedSectionHeight * 2, 1.0));
+
+      // Tarihî Miras Vitrini (6. bölüm) üzerinde yatay kaydırma dikey sayfayı bozmamalı
+      final showcaseOffset = expectedSectionHeight * 6;
+      controller.jumpTo(showcaseOffset);
+      await tester.pumpAndSettle();
+      await tester.drag(scrollFinder, const Offset(-140, 40));
+      await tester.pumpAndSettle();
+      expect(controller.offset, closeTo(showcaseOffset, 1.0));
+
+      // Vitrin üzerinde dikey baskın kaydırma bir sonraki bölüme snap olmalı
+      await tester.drag(scrollFinder, const Offset(25, -130));
+      await tester.pumpAndSettle();
+      expect(controller.offset, closeTo(expectedSectionHeight * 7, 1.0));
+
+      // Son bölüme kadar kaydırıldığında taşma/hata olmamalı
+      controller.jumpTo(controller.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(
+        controller.offset % expectedSectionHeight,
+        anyOf(closeTo(0.0, 1.0), closeTo(expectedSectionHeight, 1.0)),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Küçük telefon ekranında (360x640) mobil Keşfet tam-ekran bölümleri taşma olmadan render edilir',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final apiService = createMockPlacesApi();
+      final locationService = LocationService(
+        positionProvider: () async => const LatLng(40.1530, 26.4080),
+      );
+
+      await tester.pumpWidget(
+        AdimAdimCanakkaleApp(
+          enableNetworkTiles: false,
+          placesApiService: apiService,
+          locationService: locationService,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scrollFinder =
+          find.byKey(const ValueKey('mobile_discover_snap_scroll'));
+      final scrollView = tester.widget<SingleChildScrollView>(scrollFinder);
+      final controller = scrollView.controller!;
+      final sectionHeight = tester.getSize(scrollFinder).height;
+
+      // Her bir tam-ekran bölümü dolaşıp taşma olmadığını doğrula
+      final totalPages =
+          (controller.position.maxScrollExtent / sectionHeight).round() + 1;
+      expect(totalPages, 8);
+      for (var page = 0; page < totalPages; page++) {
+        controller.jumpTo(page * sectionHeight);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }

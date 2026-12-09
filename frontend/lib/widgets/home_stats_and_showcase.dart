@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../config/api_config.dart';
@@ -499,14 +500,21 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
               child: Wrap(
                 spacing: 12,
                 runSpacing: 10,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.end,
+                alignment: isWide
+                    ? WrapAlignment.spaceBetween
+                    : WrapAlignment.center,
+                crossAxisAlignment: isWide
+                    ? WrapCrossAlignment.end
+                    : WrapCrossAlignment.center,
                 children: [
                   Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: isWide
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.center,
                     children: [
                       Text(
                         'TARİHÎ MİRAS VİTRİNİ',
+                        textAlign: isWide ? TextAlign.left : TextAlign.center,
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
@@ -517,6 +525,7 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
                       const SizedBox(height: 4),
                       Text(
                         'Çanakkale\'nin Tarihî Yerleri',
+                        textAlign: isWide ? TextAlign.left : TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'PlayfairDisplay',
                           fontSize: isWide ? 30 : 24,
@@ -812,11 +821,24 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
                       SizedBox(
                         width: trackW,
                         height: trackHeight,
-                        child: GestureDetector(
+                        child: RawGestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onHorizontalDragUpdate: (d) =>
-                              _handleDragUpdate(d, sideBaseWidth + gap),
-                          onHorizontalDragEnd: _handleDragEnd,
+                          gestures: <Type, GestureRecognizerFactory>{
+                            _AxisLockedHorizontalDragRecognizer:
+                                GestureRecognizerFactoryWithHandlers<
+                                    _AxisLockedHorizontalDragRecognizer>(
+                              () => _AxisLockedHorizontalDragRecognizer(
+                                deadzonePx: kTouchSlop,
+                              ),
+                              (_AxisLockedHorizontalDragRecognizer instance) {
+                                instance.onUpdate = (d) => _handleDragUpdate(
+                                      d,
+                                      sideBaseWidth + gap,
+                                    );
+                                instance.onEnd = _handleDragEnd;
+                              },
+                            ),
+                          },
                           child: ClipRect(
                             child: Stack(
                               clipBehavior: Clip.hardEdge,
@@ -932,28 +954,31 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
                   // Sadece seçili görselin ait olduğu yerin ismi (görselin hemen altında)
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: isWide ? 36 : 20),
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: GestureDetector(
-                        onTap: () => widget.onSelectPlace(activeItem.place),
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          child: Text(
-                            activeItem.place.name,
-                            key: ValueKey(
-                              'showcase_name_${activeItem.place.id}',
-                            ),
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: 'PlayfairDisplay',
-                              fontSize: isWide ? 24 : 19,
-                              fontWeight: FontWeight.w600,
-                              color: palette.heading,
-                              height: 1.2,
+                    child: Align(
+                      alignment: Alignment.center,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: () => widget.onSelectPlace(activeItem.place),
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            child: Text(
+                              activeItem.place.name,
+                              key: ValueKey(
+                                'showcase_name_${activeItem.place.id}',
+                              ),
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'PlayfairDisplay',
+                                fontSize: isWide ? 24 : 19,
+                                fontWeight: FontWeight.w600,
+                                color: palette.heading,
+                                height: 1.2,
+                              ),
                             ),
                           ),
                         ),
@@ -1230,5 +1255,62 @@ class _ShowcasePhoto extends StatelessWidget {
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => _fallback(),
     );
+  }
+}
+
+/// Yatay vitrin kaydırmasında belirli bir ölü bölge (deadzone) aşılana kadar
+/// bekleyen, eşik geçildiğinde hareket yatay baskınsa yatay sürüklemeyi kabul
+/// eden, dikey baskınsa hemen reddedip dikey sayfa kaydırmasına devreden
+/// yön kilitli recognizer.
+class _AxisLockedHorizontalDragRecognizer
+    extends HorizontalDragGestureRecognizer {
+  _AxisLockedHorizontalDragRecognizer({
+    this.deadzonePx = 20.0,
+  });
+
+  final double deadzonePx;
+
+  Offset? _origin;
+  bool _axisDecided = false;
+  bool _horizontalChosen = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _origin = event.position;
+    _axisDecided = false;
+    _horizontalChosen = false;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) {
+    return _axisDecided && _horizontalChosen;
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerMoveEvent && !_axisDecided && _origin != null) {
+      final delta = event.position - _origin!;
+      if (delta.distance >= deadzonePx) {
+        _axisDecided = true;
+        _horizontalChosen = delta.dx.abs() >= delta.dy.abs();
+        if (!_horizontalChosen) {
+          resolve(GestureDisposition.rejected);
+          return;
+        }
+      }
+    }
+    super.handleEvent(event);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _origin = null;
+    _axisDecided = false;
+    _horizontalChosen = false;
+    super.didStopTrackingLastPointer(pointer);
   }
 }

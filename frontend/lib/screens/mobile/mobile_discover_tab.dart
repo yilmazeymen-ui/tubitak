@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/historical_place.dart';
@@ -50,11 +51,17 @@ class MobileDiscoverTab extends StatefulWidget {
 
 class _MobileDiscoverTabState extends State<MobileDiscoverTab>
     with SingleTickerProviderStateMixin {
+  static const double _dragDeadzonePx = kTouchSlop;
+
   final ScrollController _scrollController = ScrollController();
   final CustomRouteStorage _customRouteStorage = const CustomRouteStorage();
   late final AnimationController _entranceController;
 
   List<String> _savedCustomRouteIds = const [];
+  int _dragStartPage = 0;
+  int? _activePointer;
+  Offset? _pointerOrigin;
+  Axis? _lockedAxis;
 
   @override
   void initState() {
@@ -132,6 +139,57 @@ class _MobileDiscoverTabState extends State<MobileDiscoverTab>
     widget.onStartRoute();
   }
 
+  void _handlePointerDown(PointerDownEvent event) {
+    if (_activePointer != null) return;
+    _activePointer = event.pointer;
+    _pointerOrigin = event.position;
+    _lockedAxis = null;
+    _captureDragStartPage();
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    if (event.pointer != _activePointer ||
+        _lockedAxis != null ||
+        _pointerOrigin == null) {
+      return;
+    }
+    final delta = event.position - _pointerOrigin!;
+    if (delta.distance >= _dragDeadzonePx) {
+      _lockedAxis =
+          delta.dx.abs() > delta.dy.abs() ? Axis.horizontal : Axis.vertical;
+    }
+  }
+
+  void _handlePointerEnd(int pointer) {
+    if (pointer != _activePointer) return;
+    _activePointer = null;
+    _pointerOrigin = null;
+    _lockedAxis = null;
+  }
+
+  void _captureDragStartPage() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (!pos.hasViewportDimension || pos.viewportDimension <= 0) return;
+    _dragStartPage = (pos.pixels / pos.viewportDimension).round();
+  }
+
+  void _snapToExactPageBoundary() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (!pos.hasViewportDimension || pos.viewportDimension <= 0) return;
+    if (pos.isScrollingNotifier.value) return;
+    final viewport = pos.viewportDimension;
+    final nearestPage = (pos.pixels / viewport).round();
+    final exactTarget = (nearestPage * viewport).clamp(
+      pos.minScrollExtent,
+      pos.maxScrollExtent,
+    );
+    if ((pos.pixels - exactTarget).abs() > 0.001) {
+      _scrollController.jumpTo(exactTarget);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -139,158 +197,155 @@ class _MobileDiscoverTabState extends State<MobileDiscoverTab>
 
     return Scaffold(
       backgroundColor: palette.scaffoldBg,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            // Tek satırlı sade üst bar
-            Container(
-              decoration: BoxDecoration(
-                color: palette.pageBg,
-                border: Border(
-                  bottom: BorderSide(color: palette.border, width: 1),
-                ),
-              ),
-              padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 36,
-                    height: 36,
-                    child: Image.asset(
-                      'assets/images/app_icon.png',
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                      color: palette.isDark ? palette.heading : null,
-                      colorBlendMode:
-                          palette.isDark ? BlendMode.srcIn : null,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Adım Adım Çanakkale',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: palette.heading,
-                            height: 1.1,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Tarih ve Kültür Rehberi',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: palette.mutedInk,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (themeController != null) ...[
-                    IconButton(
-                      key: const ValueKey('mobile_theme_toggle'),
-                      tooltip: palette.isDark
-                          ? 'Gündüz Moduna Geç'
-                          : 'Karanlık Moda Geç',
-                      onPressed: themeController.toggleTheme,
-                      icon: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: palette.cardSurface,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: palette.border),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          palette.isDark
-                              ? Icons.light_mode_rounded
-                              : Icons.dark_mode_rounded,
-                          size: 18,
-                          color: palette.isDark
-                              ? AppColors.skyBlue
-                              : palette.heading,
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (widget.authController != null)
-                    ListenableBuilder(
-                      listenable: widget.authController!,
-                      builder: (context, _) {
-                        final user = widget.authController!.user;
-                        return IconButton(
-                          tooltip: user == null
-                              ? 'Giriş Yap / Profil'
-                              : user.displayName,
-                          onPressed: widget.onOpenProfile,
-                          icon: CircleAvatar(
-                            radius: 17,
-                            backgroundColor: user != null
-                                ? palette.primary
-                                : palette.elevatedSurface,
-                            child: user != null
-                                ? Text(
-                                    user.displayName.isNotEmpty
-                                        ? user.displayName[0].toUpperCase()
-                                        : 'K',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13,
-                                    ),
-                                  )
-                                : Icon(
-                                    Icons.person_outline,
-                                    size: 19,
-                                    color: palette.heading,
-                                  ),
-                          ),
-                        );
-                      },
-                    ),
-                ],
+      body: Column(
+        children: [
+          // Tek satırlı sade üst bar (alt navigasyon çubuğu ile aynı koyu renk)
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: palette.navBarBg,
+              border: Border(
+                bottom: BorderSide(color: palette.navBarBorder, width: 1),
               ),
             ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                child: Row(
+                  children: [
+                    Image.asset(
+                      'assets/images/adim_adim_canakkale_logo_dark.png',
+                      height: 38,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
+                    const Spacer(),
+                    if (themeController != null) ...[
+                      IconButton(
+                        key: const ValueKey('mobile_theme_toggle'),
+                        tooltip: palette.isDark
+                            ? 'Gündüz Moduna Geç'
+                            : 'Karanlık Moda Geç',
+                        onPressed: themeController.toggleTheme,
+                        icon: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.16),
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            palette.isDark
+                                ? Icons.light_mode_rounded
+                                : Icons.dark_mode_rounded,
+                            size: 18,
+                            color: AppColors.skyBlue,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (widget.authController != null)
+                      ListenableBuilder(
+                        listenable: widget.authController!,
+                        builder: (context, _) {
+                          final user = widget.authController!.user;
+                          return IconButton(
+                            tooltip: user == null
+                                ? 'Giriş Yap / Profil'
+                                : user.displayName,
+                            onPressed: widget.onOpenProfile,
+                            icon: CircleAvatar(
+                              radius: 17,
+                              backgroundColor: user != null
+                                  ? palette.primary
+                                  : Colors.white.withValues(alpha: 0.12),
+                              child: user != null
+                                  ? Text(
+                                      user.displayName.isNotEmpty
+                                          ? user.displayName[0].toUpperCase()
+                                          : 'K',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.person_outline,
+                                      size: 19,
+                                      color: AppColors.softSky,
+                                    ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
 
             // Masaüstü ana sayfasından alınan editöryal içerik akışı
+            // Her bölüm tam pencere yüksekliğinde ve kaydırmada bir sonraki bölüme snap olur.
             Expanded(
               child: LayoutBuilder(
                 builder: (context, viewportConstraints) {
-                  return RefreshIndicator(
-                    onRefresh: widget.onRefresh,
-                    child: SingleChildScrollView(
-                      controller: _scrollController,
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      child: HomeEditorialContent(
-                        isWide: false,
-                        heroViewportHeight: viewportConstraints.maxHeight,
-                        scrollController: _scrollController,
-                        entranceController: _entranceController,
-                        places: widget.places,
-                        isLoadingPlaces: widget.isLoading,
-                        placesError: widget.errorMessage,
-                        allowNetworkPhotos: widget.enableNetworkTiles,
-                        savedCustomRouteIds: _savedCustomRouteIds,
-                        onRetryLoadPlaces: widget.onRefresh,
-                        onOpenMap: widget.onOpenMap,
-                        onExploreNearby: widget.onOpenNearby,
-                        onStartGuidedRoute: widget.onStartRoute,
-                        onCreateRoute: () => _openCustomRouteBuilder(context),
-                        onOpenSavedRoute: _openSavedCustomRoute,
-                        onOpenDirectory: widget.onOpenAllPlaces,
-                        onSelectPlace: widget.onSelectPlace,
-                        onAboutTap: () => showAboutProjectDialog(context),
+                  return Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: _handlePointerDown,
+                    onPointerMove: _handlePointerMove,
+                    onPointerUp: (e) => _handlePointerEnd(e.pointer),
+                    onPointerCancel: (e) => _handlePointerEnd(e.pointer),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification is ScrollStartNotification &&
+                            notification.dragDetails != null) {
+                          _captureDragStartPage();
+                        } else if (notification is ScrollEndNotification) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) _snapToExactPageBoundary();
+                          });
+                        }
+                        return false;
+                      },
+                      child: RefreshIndicator(
+                        onRefresh: widget.onRefresh,
+                        child: SingleChildScrollView(
+                          key: const ValueKey('mobile_discover_snap_scroll'),
+                          controller: _scrollController,
+                          physics: _SensitiveSnapScrollPhysics(
+                            dragStartPageGetter: () => _dragStartPage,
+                            lockedAxisGetter: () => _lockedAxis,
+                            parent: const AlwaysScrollableScrollPhysics(),
+                          ),
+                          child: HomeEditorialContent(
+                            isWide: false,
+                            heroViewportHeight: viewportConstraints.maxHeight,
+                            snapSectionsToViewport: true,
+                            scrollController: _scrollController,
+                            entranceController: _entranceController,
+                            places: widget.places,
+                            isLoadingPlaces: widget.isLoading,
+                            placesError: widget.errorMessage,
+                            allowNetworkPhotos: widget.enableNetworkTiles,
+                            savedCustomRouteIds: _savedCustomRouteIds,
+                            onRetryLoadPlaces: widget.onRefresh,
+                            onOpenMap: widget.onOpenMap,
+                            onExploreNearby: widget.onOpenNearby,
+                            onStartGuidedRoute: widget.onStartRoute,
+                            onCreateRoute: () =>
+                                _openCustomRouteBuilder(context),
+                            onOpenSavedRoute: _openSavedCustomRoute,
+                            onOpenDirectory: widget.onOpenAllPlaces,
+                            onSelectPlace: widget.onSelectPlace,
+                            onAboutTap: () => showAboutProjectDialog(context),
+                          ),
+                        ),
                       ),
                     ),
                   );
@@ -298,8 +353,110 @@ class _MobileDiscoverTabState extends State<MobileDiscoverTab>
               ),
             ),
           ],
-        ),
       ),
     );
   }
+}
+
+/// Hafif bir dikey kaydırmada dahi bir sonraki/önceki tam-ekran bölüme
+/// pürüzsüzce snap olan ve yatay eksen kilitlendiğinde dikey hareketi
+/// tamamen engelleyen özel kaydırma fiziği.
+class _SensitiveSnapScrollPhysics extends ScrollPhysics {
+  const _SensitiveSnapScrollPhysics({
+    required this.dragStartPageGetter,
+    required this.lockedAxisGetter,
+    this.pageChangeThreshold = 0.08,
+    this.snapFlingVelocity = 90.0,
+    super.parent,
+  });
+
+  final int Function() dragStartPageGetter;
+  final Axis? Function() lockedAxisGetter;
+
+  /// Sayfa yüksekliğinin bu oranı kadar kaydırıp bırakmak bir sonraki/önceki
+  /// bölüme geçiş için yeterlidir.
+  final double pageChangeThreshold;
+
+  /// Bu hızın (px/sn) üzerindeki hafif fırlatmalar doğrudan sonraki/önceki
+  /// bölüme geçer.
+  final double snapFlingVelocity;
+
+  @override
+  _SensitiveSnapScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _SensitiveSnapScrollPhysics(
+      dragStartPageGetter: dragStartPageGetter,
+      lockedAxisGetter: lockedAxisGetter,
+      pageChangeThreshold: pageChangeThreshold,
+      snapFlingVelocity: snapFlingVelocity,
+      parent: buildParent(ancestor),
+    );
+  }
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    final lockedAxis = lockedAxisGetter();
+    if (lockedAxis != Axis.vertical) {
+      return 0.0;
+    }
+    return super.applyPhysicsToUserOffset(position, offset);
+  }
+
+  double _targetPixels(ScrollMetrics position, double velocity) {
+    final viewport = position.viewportDimension;
+    if (viewport <= 0) return position.pixels;
+
+    final maxPage = (position.maxScrollExtent / viewport).round();
+    final currentPage = position.pixels / viewport;
+    final startPage = dragStartPageGetter().clamp(0, maxPage);
+    final delta = currentPage - startPage;
+
+    int targetPage;
+    if (velocity.abs() >= snapFlingVelocity) {
+      if (velocity > 0) {
+        targetPage = delta > 1.0 ? currentPage.ceil() : startPage + 1;
+      } else {
+        targetPage = delta < -1.0 ? currentPage.floor() : startPage - 1;
+      }
+    } else if (delta > pageChangeThreshold) {
+      targetPage = delta > 1.0 ? currentPage.round() : startPage + 1;
+    } else if (delta < -pageChangeThreshold) {
+      targetPage = delta < -1.0 ? currentPage.round() : startPage - 1;
+    } else {
+      targetPage = startPage;
+    }
+
+    final clampedPage = targetPage.clamp(0, maxPage);
+    return (clampedPage * viewport).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if ((velocity <= 0.0 && position.pixels <= position.minScrollExtent) ||
+        (velocity >= 0.0 && position.pixels >= position.maxScrollExtent)) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+
+    final tolerance = toleranceFor(position);
+    final target = _targetPixels(position, velocity);
+    if ((target - position.pixels).abs() < tolerance.distance) {
+      return null;
+    }
+
+    return ScrollSpringSimulation(
+      spring,
+      position.pixels,
+      target,
+      velocity,
+      tolerance: tolerance,
+    );
+  }
+
+  @override
+  bool get allowImplicitScrolling => false;
 }

@@ -66,67 +66,75 @@ class _NearbyDiscoveryMapGraphicState extends State<NearbyDiscoveryMapGraphic> {
     final isDark = palette.isDark;
     final accent = isDark ? palette.skyAccent : AppColors.primaryBlue;
     final selected = _landmarks[_selectedIndex];
-    final height = widget.isWide ? 470.0 : 335.0;
+    final defaultHeight = widget.isWide ? 470.0 : 335.0;
 
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final size = Size(constraints.maxWidth, constraints.maxHeight);
-          final iso = IsoProjection.forSize(size, verticalShift: 0.02);
-          final userOffset = iso.project(_userGrid.$1, _userGrid.$2);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final effectiveHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : defaultHeight;
 
-          final sortedIndices = List<int>.generate(
-            _landmarks.length,
-            (i) => i,
-          )..sort(
-              (a, b) => (_landmarks[a].u + _landmarks[a].v)
-                  .compareTo(_landmarks[b].u + _landmarks[b].v),
-            );
+        return SizedBox(
+          height: effectiveHeight,
+          width: double.infinity,
+          child: Builder(
+            builder: (context) {
+              final size = Size(constraints.maxWidth, effectiveHeight);
+              final iso = IsoProjection.forSize(size, verticalShift: 0.02);
+              final userOffset = iso.project(_userGrid.$1, _userGrid.$2);
 
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // 1. 2.5D izometrik şehir, Saat Kulesi ve sokak rotası
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _NearbyIsoMapPainter(
-                      isDark: isDark,
-                      accent: accent,
-                      iso: iso,
-                      selectedLandmark: selected,
+              final sortedIndices = List<int>.generate(
+                _landmarks.length,
+                (i) => i,
+              )..sort(
+                  (a, b) => (_landmarks[a].u + _landmarks[a].v)
+                      .compareTo(_landmarks[b].u + _landmarks[b].v),
+                );
+
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // 1. 2.5D izometrik şehir, Saat Kulesi ve sokak rotası
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _NearbyIsoMapPainter(
+                          isDark: isDark,
+                          accent: accent,
+                          iso: iso,
+                          selectedLandmark: selected,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
 
-              // 2. Kavşaktaki kullanıcı konum noktası
-              Positioned(
-                left: userOffset.dx - 15,
-                top: userOffset.dy - 15,
-                child: IgnorePointer(
-                  child: _UserLocationDot(
-                    isDark: isDark,
-                    accent: accent,
+                  // 2. Kavşaktaki kullanıcı konum noktası
+                  Positioned(
+                    left: userOffset.dx - 15,
+                    top: userOffset.dy - 15,
+                    child: IgnorePointer(
+                      child: _UserLocationDot(
+                        isDark: isDark,
+                        accent: accent,
+                      ),
+                    ),
                   ),
-                ),
-              ),
 
-              // 3. Harita noktalarına doğrudan işaret eden konum pinleri
-              for (final i in sortedIndices)
-                _buildLandmarkPin(
-                  index: i,
-                  landmark: _landmarks[i],
-                  anchor: iso.project(_landmarks[i].u, _landmarks[i].v),
-                  isDark: isDark,
-                  accent: accent,
-                ),
-            ],
-          );
-        },
-      ),
+                  // 3. Harita noktalarına doğrudan işaret eden konum pinleri
+                  for (final i in sortedIndices)
+                    _buildLandmarkPin(
+                      index: i,
+                      landmark: _landmarks[i],
+                      anchor: iso.project(_landmarks[i].u, _landmarks[i].v),
+                      isDark: isDark,
+                      accent: accent,
+                    ),
+                ],
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
