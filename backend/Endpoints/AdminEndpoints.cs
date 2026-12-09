@@ -4,7 +4,6 @@ using backend.Data;
 using backend.Dtos;
 using backend.Models;
 using backend.Services;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.Endpoints;
@@ -528,11 +527,6 @@ public static class AdminEndpoints
         })
         .WithName("AdminUpdatePhoto");
 
-        var configuration = app.ServiceProvider.GetRequiredService<IConfiguration>();
-        var maxVideoFileBytes = configuration.GetValue<long?>("Upload:MaxVideoFileSizeBytes")
-            ?? LocalVideoStorageService.DefaultMaxVideoFileSizeBytes;
-        var maxVideoRequestBytes = (maxVideoFileBytes * SubmissionLimits.MaxVideosPerPlace) + (5L * 1024 * 1024);
-
         group.MapGet("/places/{id}/videos", async (
             string id,
             AppDbContext dbContext,
@@ -710,8 +704,6 @@ public static class AdminEndpoints
                 addedVideos.Select(PlaceVideoDto.FromEntity).ToList());
         })
         .RequireRateLimiting("video-upload")
-        .WithMetadata(new RequestSizeLimitAttribute(maxVideoRequestBytes))
-        .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = maxVideoRequestBytes })
         .DisableAntiforgery()
         .WithName("AdminUploadPlaceVideos");
 

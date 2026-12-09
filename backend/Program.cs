@@ -6,6 +6,7 @@ using backend.Endpoints;
 using backend.Models;
 using backend.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
@@ -14,6 +15,20 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var configuredMaxVideoBytes = builder.Configuration.GetValue<long?>("Upload:MaxVideoFileSizeBytes")
+    ?? LocalVideoStorageService.DefaultMaxVideoFileSizeBytes;
+var maxVideoRequestBodyBytes = (configuredMaxVideoBytes * SubmissionLimits.MaxVideosPerPlace) + (5L * 1024 * 1024);
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = maxVideoRequestBodyBytes;
+});
+
+builder.Services.Configure<FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = maxVideoRequestBodyBytes;
+});
 
 builder.Services.AddOpenApi();
 
@@ -318,8 +333,8 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.UseMiddleware<ExceptionLoggingMiddleware>();
 app.UseCors("FrontendPolicy");
+app.UseMiddleware<ExceptionLoggingMiddleware>();
 app.UseAuthentication();
 app.UseRateLimiter();
 

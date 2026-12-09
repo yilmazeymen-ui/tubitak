@@ -8,7 +8,7 @@ import '../utils/ar_math.dart';
 /// mesafeye göre ölçeklenen dokunulabilir pin'ler olarak gösterir.
 ///
 /// Bir pin'e dokunulduğunda [onSelectTarget] çağrılarak o durak aktif hedef yapılır.
-class ArMultiTargetLayer extends StatelessWidget {
+class ArMultiTargetLayer extends StatefulWidget {
   const ArMultiTargetLayer({
     super.key,
     required this.targets,
@@ -33,21 +33,126 @@ class ArMultiTargetLayer extends StatelessWidget {
   final double nearbyRadiusMeters;
 
   @override
-  Widget build(BuildContext context) {
-    // İkincil hedefleri yakındaki mesafeyle sınırla ve uzaktan yakına sırala
-    // (böylece daha yakın pin'ler üstte çizilir).
-    final secondaryTargets = targets
-        .where(
-          (t) =>
-              t.place.id != activeTargetId &&
-              t.distanceMeters <= nearbyRadiusMeters,
-        )
-        .toList()
-      ..sort((a, b) => b.distanceMeters.compareTo(a.distanceMeters));
+  State<ArMultiTargetLayer> createState() => _ArMultiTargetLayerState();
+}
 
-    if (secondaryTargets.isEmpty) {
+class _TrackedArPin {
+  _TrackedArPin({
+    required this.target,
+    required this.normX,
+    required this.normY,
+    required this.scale,
+    required this.baseOpacity,
+    required this.isVisible,
+  });
+
+  ArTarget target;
+  double normX;
+  double normY;
+  double scale;
+  double baseOpacity;
+  bool isVisible;
+}
+
+class _ArMultiTargetLayerState extends State<ArMultiTargetLayer> {
+  final Map<String, _TrackedArPin> _trackedPins = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPins();
+  }
+
+  @override
+  void didUpdateWidget(covariant ArMultiTargetLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncPins();
+  }
+
+  void _syncPins() {
+    final visibleIds = <String>{};
+
+    for (final target in widget.targets) {
+      if (target.place.id == widget.activeTargetId ||
+          target.distanceMeters > widget.nearbyRadiusMeters) {
+        continue;
+      }
+
+      final relAngle = target.relativeAngle(widget.headingDegrees);
+      final relPitch = target.relativePitch(widget.pitchDegrees);
+      final projected = ArMath.projectToScreenNormalized(
+        relativeYawDegrees: relAngle,
+        relativePitchDegrees: relPitch,
+        rollDegrees: widget.rollDegrees,
+        horizontalFovDegrees: widget.horizontalFovDegrees,
+        verticalFovDegrees: widget.verticalFovDegrees,
+      );
+      final normX = projected.x;
+      final normY = projected.y;
+
+      if (projected.isBehindCamera || normX.abs() > 1.05 || normY.abs() > 1.05) {
+        continue;
+      }
+
+      final scale = ArMath.distanceScaleFactor(
+        target.distanceMeters,
+        farMeters: widget.nearbyRadiusMeters,
+      );
+      final baseOpacity = (0.62 + 0.36 * ((scale - 0.64) / 0.41))
+          .clamp(0.62, 0.96)
+          .toDouble();
+
+      final id = target.place.id;
+      visibleIds.add(id);
+
+      final existing = _trackedPins[id];
+      if (existing != null) {
+        existing
+          ..target = target
+          ..normX = normX
+          ..normY = normY
+          ..scale = scale
+          ..baseOpacity = baseOpacity
+          ..isVisible = true;
+      } else {
+        _trackedPins[id] = _TrackedArPin(
+          target: target,
+          normX: normX,
+          normY: normY,
+          scale: scale,
+          baseOpacity: baseOpacity,
+          isVisible: true,
+        );
+      }
+    }
+
+    for (final entry in _trackedPins.entries) {
+      if (!visibleIds.contains(entry.key)) {
+        entry.value.isVisible = false;
+      }
+    }
+  }
+
+  void _removePinIfHidden(String id) {
+    final entry = _trackedPins[id];
+    if (entry != null && !entry.isVisible && mounted) {
+      setState(() {
+        _trackedPins.remove(id);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_trackedPins.isEmpty) {
       return const SizedBox.shrink();
     }
+
+    // Uzaktan yakına sırala (böylece daha yakın pin'ler üstte çizilir).
+    final orderedPins = _trackedPins.values.toList()
+      ..sort(
+        (a, b) => b.target.distanceMeters.compareTo(a.target.distanceMeters),
+      );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -55,64 +160,127 @@ class ArMultiTargetLayer extends StatelessWidget {
         final height = constraints.maxHeight;
         final pinWidgets = <Widget>[];
 
-        for (final target in secondaryTargets) {
-          final relAngle = target.relativeAngle(headingDegrees);
-          final relPitch = target.relativePitch(pitchDegrees);
-          final projected = ArMath.projectToScreenNormalized(
-            relativeYawDegrees: relAngle,
-            relativePitchDegrees: relPitch,
-            rollDegrees: rollDegrees,
-            horizontalFovDegrees: horizontalFovDegrees,
-            verticalFovDegrees: verticalFovDegrees,
-          );
-          final normX = projected.x;
-          final normY = projected.y;
-
-          if (projected.isBehindCamera || normX.abs() > 1.05 || normY.abs() > 1.05) {
-            continue;
-          }
-
-          final scale = ArMath.distanceScaleFactor(
-            target.distanceMeters,
-            farMeters: nearbyRadiusMeters,
-          );
-          final opacity = (0.62 + 0.36 * ((scale - 0.64) / 0.41))
-              .clamp(0.62, 0.96)
-              .toDouble();
-
-          final rawX = (width / 2.0) + normX * (width * 0.50);
-          final rawY = (height * 0.50) + normY * (height * 0.50);
+        for (final entry in orderedPins) {
+          final rawX = (width / 2.0) + entry.normX * (width * 0.50);
+          final rawY = (height * 0.50) + entry.normY * (height * 0.50);
 
           final pinX = rawX.clamp(48.0, width - 48.0).toDouble();
           final pinY = rawY.clamp(124.0, height - 180.0).toDouble();
+          final id = entry.target.place.id;
 
           pinWidgets.add(
             Positioned(
+              key: ValueKey('ar_pin_pos_$id'),
               left: pinX - 78,
               top: pinY - 34,
               width: 156,
-              child: Opacity(
-                opacity: opacity,
-                child: Transform.scale(
-                  scale: scale,
-                  alignment: Alignment.bottomCenter,
-                  child: _SecondaryArPin(
-                    key: ValueKey('ar_pin_${target.place.id}'),
-                    target: target,
-                    onTap: () => onSelectTarget(target),
-                  ),
-                ),
+              child: _FadingSecondaryArPin(
+                key: ValueKey('ar_pin_fade_$id'),
+                target: entry.target,
+                scale: entry.scale,
+                baseOpacity: entry.baseOpacity,
+                isVisible: entry.isVisible,
+                onTap: () => widget.onSelectTarget(entry.target),
+                onFadeOutComplete: () => _removePinIfHidden(id),
               ),
             ),
           );
         }
 
-        if (pinWidgets.isEmpty) {
-          return const SizedBox.shrink();
-        }
-
         return Stack(children: pinWidgets);
       },
+    );
+  }
+}
+
+class _FadingSecondaryArPin extends StatefulWidget {
+  const _FadingSecondaryArPin({
+    super.key,
+    required this.target,
+    required this.scale,
+    required this.baseOpacity,
+    required this.isVisible,
+    required this.onTap,
+    required this.onFadeOutComplete,
+  });
+
+  final ArTarget target;
+  final double scale;
+  final double baseOpacity;
+  final bool isVisible;
+  final VoidCallback onTap;
+  final VoidCallback onFadeOutComplete;
+
+  @override
+  State<_FadingSecondaryArPin> createState() => _FadingSecondaryArPinState();
+}
+
+class _FadingSecondaryArPinState extends State<_FadingSecondaryArPin>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacityAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      reverseDuration: const Duration(milliseconds: 220),
+    );
+    _opacityAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _controller.addStatusListener(_handleStatusChanged);
+    if (widget.isVisible) {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _FadingSecondaryArPin oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isVisible && !oldWidget.isVisible) {
+      _controller.forward();
+    } else if (!widget.isVisible && oldWidget.isVisible) {
+      _controller.reverse();
+    }
+  }
+
+  void _handleStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && !widget.isVisible) {
+      widget.onFadeOutComplete();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeStatusListener(_handleStatusChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !widget.isVisible,
+      child: FadeTransition(
+        opacity: _opacityAnimation,
+        child: Opacity(
+          opacity: widget.baseOpacity,
+          child: Transform.scale(
+            scale: widget.scale,
+            alignment: Alignment.bottomCenter,
+            child: _SecondaryArPin(
+              key: ValueKey('ar_pin_${widget.target.place.id}'),
+              target: widget.target,
+              onTap: widget.onTap,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

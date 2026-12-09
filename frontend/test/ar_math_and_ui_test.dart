@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -210,13 +209,19 @@ void main() {
           find.byKey(const ValueKey('ar_sim_panel_toggle')),
           findsOneWidget,
         );
-        expect(find.byKey(const ValueKey('ar_time_window_toggle')),
-            findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('ar_time_window_toggle')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('ar_capture_memory_button')),
+          findsNothing,
+        );
       },
     );
 
     testWidgets(
-      'ArCameraScreen aligns target card and toggles Zaman Penceresi',
+      'ArCameraScreen aligns target card with simplified bottom menu',
       (tester) async {
         final place = _samplePlace();
 
@@ -245,13 +250,14 @@ void main() {
           find.text('1897 tarihli beş katlı Saat Kulesi karşınızda.'),
           findsOneWidget,
         );
-
-        // Zaman Penceresi açılabilmeli
-        await tester.tap(find.byKey(const ValueKey('ar_time_window_toggle')));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Zaman Penceresi Açık'), findsOneWidget);
-        expect(find.text('Şeffaflık'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('ar_time_window_toggle')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('ar_capture_memory_button')),
+          findsNothing,
+        );
       },
     );
 
@@ -367,115 +373,6 @@ void main() {
           find.byKey(const ValueKey('ar_pin_saat_kulesi')),
           findsOneWidget,
         );
-      },
-    );
-
-    testWidgets(
-      'Time Window supports gallery switching, Before/After split mode, and AR memory capture',
-      (tester) async {
-        final place = _samplePlace(
-          photos: const [
-            PlacePhoto(
-              assetPath: 'assets/images/saat_kulesi/1.jpg',
-              caption: '[Eski] 1900 başlarında Saat Kulesi',
-            ),
-            PlacePhoto(
-              assetPath: 'assets/images/saat_kulesi/2.jpg',
-              caption: '[Eski] 1920’lerde İskele Meydanı',
-            ),
-          ],
-        );
-
-        String? savedFileName;
-        Uint8List? savedBytes;
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: ArCameraScreen(
-              places: [place],
-              initialPlace: place,
-              simulationMode: true,
-              enableHardwareCamera: false,
-              onSaveMemoryFile: (name, bytes) async {
-                savedFileName = name;
-                savedBytes = bytes;
-                return true;
-              },
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // Zaman Penceresini aç
-        await tester.tap(find.byKey(const ValueKey('ar_time_window_toggle')));
-        await tester.pumpAndSettle();
-
-        expect(find.text('1/2'), findsOneWidget);
-        expect(find.textContaining('1900 başlarında'), findsOneWidget);
-
-        // Galeri geçişi: 2. arşiv fotoğrafına geç
-        await tester.tap(
-          find.byKey(const ValueKey('ar_time_window_next_photo')),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('2/2'), findsOneWidget);
-        expect(find.textContaining('1920’lerde'), findsOneWidget);
-
-        // Eski / Yeni Perde moduna geç ve tutamacı sürükle
-        await tester.tap(
-          find.byKey(const ValueKey('ar_time_window_mode_split')),
-        );
-        await tester.pumpAndSettle();
-
-        expect(
-          find.byKey(const ValueKey('ar_time_window_split_handle')),
-          findsOneWidget,
-        );
-        expect(find.text('ESKİ'), findsOneWidget);
-        expect(find.text('GÜNÜMÜZ'), findsOneWidget);
-
-        await tester.drag(
-          find.byKey(const ValueKey('ar_time_window_split_handle')),
-          const Offset(80, 0),
-        );
-        await tester.pumpAndSettle();
-
-        // AR Anı Fotoğrafı Yakala & PNG Kaydet
-        // Not: RenderRepaintBoundary.toImage / toByteData gerçek motor iş parçacığında çalışır.
-        await tester.tap(
-          find.byKey(const ValueKey('ar_capture_memory_button')),
-        );
-        await tester.pump();
-        for (var i = 0; i < 10; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 120)),
-          );
-          await tester.pump();
-          if (find
-              .byKey(const ValueKey('ar_memory_preview_dialog'))
-              .evaluate()
-              .isNotEmpty) {
-            break;
-          }
-        }
-        await tester.pumpAndSettle();
-
-        expect(
-          find.byKey(const ValueKey('ar_memory_preview_dialog')),
-          findsOneWidget,
-        );
-
-        await tester.tap(find.byKey(const ValueKey('ar_memory_save_button')));
-        await tester.pumpAndSettle();
-
-        expect(savedFileName, isNotNull);
-        expect(savedFileName, endsWith('.png'));
-        expect(savedBytes, isNotNull);
-        // Geçerli PNG dosya imzası (89 50 4E 47)
-        expect(savedBytes!.length, greaterThan(8));
-        expect(savedBytes!.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
       },
     );
 

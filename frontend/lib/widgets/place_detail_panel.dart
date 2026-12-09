@@ -55,12 +55,21 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
   PageController _pageController = PageController();
   PhotoPeriodFilter _selectedPeriodFilter = PhotoPeriodFilter.all;
   int _photoIndex = 0;
+  final Map<int, PlaceVideoSlideController> _videoSlideControllers = {};
+
+  PlaceVideoSlideController _videoControllerFor(int videoId) {
+    return _videoSlideControllers.putIfAbsent(
+      videoId,
+      PlaceVideoSlideController.new,
+    );
+  }
 
   @override
   void didUpdateWidget(covariant PlaceDetailPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.place.id != widget.place.id) {
       _selectedPeriodFilter = PhotoPeriodFilter.all;
+      _videoSlideControllers.clear();
       _resetPageController();
     }
   }
@@ -122,17 +131,38 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
     );
   }
 
-  void _openFullscreenVideo(BuildContext context, List<PlaceVideo> videos) {
+  Future<void> _openFullscreenVideo(
+    BuildContext context,
+    List<PlaceVideo> videos,
+  ) async {
     if (videos.isEmpty) return;
     final safeIndex = _photoIndex.clamp(0, videos.length - 1);
-    showDialog<void>(
+    final activeVideo = videos[safeIndex];
+    final initialSnapshot =
+        _videoSlideControllers[activeVideo.id]?.captureAndPause();
+
+    final result = await showDialog<FullscreenVideoResult>(
       context: context,
-      barrierColor: Colors.black87,
+      barrierColor: Colors.black,
       builder: (context) => FullscreenVideoDialog(
         place: widget.place,
         videos: videos,
         initialIndex: safeIndex,
+        initialSnapshot: initialSnapshot,
       ),
+    );
+
+    if (!mounted || result == null) return;
+    final nextIndex = result.index.clamp(0, videos.length - 1);
+    if (nextIndex != safeIndex) {
+      setState(() => _photoIndex = nextIndex);
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(nextIndex);
+      }
+    }
+    final targetVideo = videos[nextIndex];
+    await _videoSlideControllers[targetVideo.id]?.applySnapshot(
+      result.snapshot,
     );
   }
 
@@ -633,13 +663,24 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
               key: ValueKey('${place.id}_video'),
               controller: _pageController,
               itemCount: videos.length,
-              onPageChanged: (index) => setState(() => _photoIndex = index),
+              onPageChanged: (index) {
+                if (index != _photoIndex &&
+                    _photoIndex >= 0 &&
+                    _photoIndex < videos.length) {
+                  _videoSlideControllers[videos[_photoIndex].id]
+                      ?.captureAndPause();
+                }
+                setState(() => _photoIndex = index);
+              },
               itemBuilder: (context, index) {
                 final video = videos[index];
                 return PlaceVideoSlide(
                   place: place,
                   video: video,
                   accent: accent,
+                  slideController: _videoControllerFor(video.id),
+                  onToggleFullscreen: () =>
+                      _openFullscreenVideo(context, videos),
                 );
               },
             ),
@@ -711,7 +752,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                 if (videos.isNotEmpty) ...[
                   _CircleOverlayButton(
                     icon: Icons.fullscreen_rounded,
-                    tooltip: 'Tam ekran izle',
+                    tooltip: 'Videoyu büyüt',
                     onTap: () => _openFullscreenVideo(context, videos),
                   ),
                   const SizedBox(width: 8),

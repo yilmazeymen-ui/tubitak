@@ -1147,43 +1147,9 @@ class _HexPhotoEntry {
   final PlacePhoto photo;
 }
 
-class _FixedHexSlot {
-  const _FixedHexSlot({
-    required this.placeId,
-    required this.preferredAssetPath,
-  });
-
-  final String placeId;
-  final String preferredAssetPath;
-}
-
 class _EditorialHeritageSplitBandState
-    extends State<_EditorialHeritageSplitBand> {
-  static const List<_FixedHexSlot> _fixedSlots = [
-    // 0: Sağ üst — Çanakkale Saat Kulesi (Arşiv #3)
-    _FixedHexSlot(
-      placeId: 'saat_kulesi',
-      preferredAssetPath: '/uploads/places/saat_kulesi/eski_03_781d824a.jpg',
-    ),
-    // 1: Sol üst — Çimenlik Kalesi (Arşiv gravürü)
-    _FixedHexSlot(
-      placeId: 'cimenlik_kalesi',
-      preferredAssetPath:
-          '/uploads/places/cimenlik_kalesi/eski_01_3685f1a8.jpg',
-    ),
-    // 2: Sağ alt — Yalı Camii (1890'lar denizden görünüm)
-    _FixedHexSlot(
-      placeId: 'yali_camii',
-      preferredAssetPath: '/uploads/places/yali_camii/eski_01_6d25b2cc.jpg',
-    ),
-    // 3: Sol alt — Sarıçay ve Cuma Pazarı Köprüsü (1903 Arşiv)
-    _FixedHexSlot(
-      placeId: 'saricay_cinarlik',
-      preferredAssetPath:
-          '/uploads/places/saricay_cinarlik/eski_01_4d6fbccb.jpg',
-    ),
-  ];
-
+    extends State<_EditorialHeritageSplitBand>
+    with SingleTickerProviderStateMixin {
   static const List<String> _fallbackAssets = [
     'assets/images/saat_kulesi/1.jpg',
     'assets/images/cimenlik_kalesi/1.jpg',
@@ -1191,13 +1157,23 @@ class _EditorialHeritageSplitBandState
     'assets/images/aynali_carsi/1.jpg',
   ];
 
+  static const double _mobileMarqueeSpeedPxPerSec = 22.0;
+
+  final ValueNotifier<double> _scrollPx = ValueNotifier<double>(0.0);
+  Ticker? _ticker;
+  Duration? _lastTickElapsed;
+  bool _isPaused = false;
+
   List<_HexPhotoEntry?> _selectedEntries = const [null, null, null, null];
+  List<_HexPhotoEntry?> _topRowEntries = const [null, null];
+  List<_HexPhotoEntry?> _bottomRowEntries = const [null, null];
   String _lastPlacesSignature = '';
 
   @override
   void initState() {
     super.initState();
-    _resolveFixedEntries();
+    _resolveArchiveEntries();
+    _syncTicker();
   }
 
   @override
@@ -1206,8 +1182,43 @@ class _EditorialHeritageSplitBandState
     final signature = _computePlacesSignature(widget.places);
     if (signature != _lastPlacesSignature ||
         oldWidget.allowNetworkPhotos != widget.allowNetworkPhotos) {
-      _resolveFixedEntries();
+      _resolveArchiveEntries();
     }
+    if (oldWidget.allowNetworkPhotos != widget.allowNetworkPhotos ||
+        oldWidget.isWide != widget.isWide) {
+      _syncTicker();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    _scrollPx.dispose();
+    super.dispose();
+  }
+
+  void _syncTicker() {
+    if (widget.isWide || !widget.allowNetworkPhotos) {
+      _ticker?.stop();
+      _lastTickElapsed = null;
+      return;
+    }
+    _ticker ??= createTicker(_handleTick);
+    if (!_ticker!.isActive) {
+      _lastTickElapsed = null;
+      _ticker!.start();
+    }
+  }
+
+  void _handleTick(Duration elapsed) {
+    final prev = _lastTickElapsed;
+    _lastTickElapsed = elapsed;
+    if (prev == null || _isPaused) return;
+
+    final dtSeconds = (elapsed - prev).inMicroseconds / 1000000.0;
+    if (dtSeconds <= 0 || dtSeconds > 0.25) return;
+
+    _scrollPx.value += dtSeconds * _mobileMarqueeSpeedPxPerSec;
   }
 
   String _computePlacesSignature(List<HistoricalPlace> places) {
@@ -1220,32 +1231,51 @@ class _EditorialHeritageSplitBandState
         (widget.allowNetworkPhotos || !photo.isNetworkImage);
   }
 
-  void _resolveFixedEntries() {
+  void _resolveArchiveEntries() {
     _lastPlacesSignature = _computePlacesSignature(widget.places);
-    final byId = {for (final p in widget.places) p.id: p};
 
-    final resolved = <_HexPhotoEntry?>[];
-    for (final slot in _fixedSlots) {
-      final place = byId[slot.placeId];
-      if (place != null) {
-        final usable = place.photos.where(_isUsablePhoto).toList();
-        PlacePhoto? matched;
-        for (final photo in usable) {
-          if (photo.assetPath.trim() == slot.preferredAssetPath) {
-            matched = photo;
-            break;
-          }
-        }
-        matched ??= usable.isNotEmpty ? usable.first : null;
-        if (matched != null) {
-          resolved.add(_HexPhotoEntry(place: place, photo: matched));
-          continue;
-        }
+    final seenPaths = <String>{};
+    final pool = <_HexPhotoEntry>[];
+    for (final place in widget.places) {
+      for (final photo in place.photos) {
+        if (!_isUsablePhoto(photo)) continue;
+        if (photo.period != PhotoPeriod.old) continue;
+        final key = photo.assetPath.trim();
+        if (!seenPaths.add(key)) continue;
+        pool.add(_HexPhotoEntry(place: place, photo: photo));
       }
-      resolved.add(null);
     }
 
-    _selectedEntries = resolved;
+    if (pool.length > 1) {
+      pool.shuffle(math.Random());
+    }
+
+    // Masaüstü 4 altıgen slotu
+    _selectedEntries = List<_HexPhotoEntry?>.generate(
+      4,
+      (i) => i < pool.length ? pool[i] : null,
+    );
+
+    // Mobil hareketli mozaik: üst ve alt şeritlere rastgele arşiv görsellerini dağıt
+    if (pool.length >= 2) {
+      final top = <_HexPhotoEntry?>[];
+      final bottom = <_HexPhotoEntry?>[];
+      for (var i = 0; i < pool.length; i++) {
+        if (i.isEven) {
+          top.add(pool[i]);
+        } else {
+          bottom.add(pool[i]);
+        }
+      }
+      _topRowEntries = top;
+      _bottomRowEntries = bottom;
+    } else if (pool.length == 1) {
+      _topRowEntries = [pool.first];
+      _bottomRowEntries = [pool.first];
+    } else {
+      _topRowEntries = const [null, null];
+      _bottomRowEntries = const [null, null];
+    }
   }
 
   Widget _buildPhotoImage(_HexPhotoEntry? entry, int slotIndex) {
@@ -1425,6 +1455,210 @@ class _EditorialHeritageSplitBandState
     );
   }
 
+  Widget _buildMobileChevronMosaicPane(AppPalette palette, Color accent) {
+    final compactMobile = widget.fillViewportHeight;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 390.0;
+        final boundedH =
+            constraints.hasBoundedHeight ? constraints.maxHeight : null;
+
+        final topPad = compactMobile ? 14.0 : 18.0;
+        final bottomPad = compactMobile ? 6.0 : 8.0;
+
+        final double mosaicH;
+        if (boundedH != null) {
+          final availH = math.max(0.0, boundedH - topPad - bottomPad);
+          // Çok uzun ekranlarda görsellerin aşırı dikey uzamasını önle
+          mosaicH = math.min(availH, maxW * 0.92);
+        } else {
+          mosaicH = (maxW * 0.76).clamp(240.0, 380.0);
+        }
+
+        if (mosaicH < 8.0) {
+          return const SizedBox.shrink();
+        }
+
+        final gap = math.min(
+          (maxW * 0.028).clamp(9.0, 13.0),
+          mosaicH * 0.18,
+        );
+        final rowH = math.max(1.0, (mosaicH - gap) / 2.0);
+        // Chevron eğimini her ekran oranında tutarlı (~19°) tut
+        final delta = math.min(
+          (mosaicH * 0.085).clamp(4.0, 34.0),
+          maxW * 0.08,
+        );
+        final slope = delta / (rowH / 2.0);
+        final gx = gap * math.sqrt(1.0 + slope * slope);
+
+        // Her bir şerit kartının yatay ana genişliği ve tekrarlama adımı
+        final tileSpan = (maxW * 0.56).clamp(160.0, 280.0);
+        final tileBoxW = tileSpan + delta;
+        final stride = tileSpan + gx;
+
+        final topPoints = <Offset>[
+          Offset(delta, 0),
+          Offset(tileSpan + delta, 0),
+          Offset(tileSpan, rowH / 2.0),
+          Offset(tileSpan + delta, rowH),
+          Offset(delta, rowH),
+          Offset(0, rowH / 2.0),
+        ];
+
+        final bottomPoints = <Offset>[
+          const Offset(0, 0),
+          Offset(tileSpan, 0),
+          Offset(tileSpan + delta, rowH / 2.0),
+          Offset(tileSpan, rowH),
+          Offset(0, rowH),
+          Offset(delta, rowH / 2.0),
+        ];
+
+        final mosaicWidget = MouseRegion(
+          onEnter: (_) => _isPaused = true,
+          onExit: (_) => _isPaused = false,
+          child: Listener(
+            onPointerDown: (_) => _isPaused = true,
+            onPointerUp: (_) => _isPaused = false,
+            onPointerCancel: (_) => _isPaused = false,
+            child: SizedBox(
+              width: maxW,
+              height: mosaicH,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _scrollPx,
+                builder: (context, scrollPx, _) {
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Üst şerit: sola doğru (<) akan eski/arşiv görselleri
+                      _buildChevronMarqueeRow(
+                        rowId: 'top',
+                        entries: _topRowEntries,
+                        fallbackOffset: 0,
+                        viewportWidth: maxW,
+                        rowHeight: rowH,
+                        tileBoxW: tileBoxW,
+                        stride: stride,
+                        delta: delta,
+                        scrollPx: scrollPx,
+                        moveLeft: true,
+                        polygonPoints: topPoints,
+                        accent: accent,
+                        isDark: palette.isDark,
+                      ),
+                      SizedBox(height: gap),
+                      // Alt şerit: sağa doğru (>) akan eski/arşiv görselleri
+                      _buildChevronMarqueeRow(
+                        rowId: 'bot',
+                        entries: _bottomRowEntries,
+                        fallbackOffset: 2,
+                        viewportWidth: maxW,
+                        rowHeight: rowH,
+                        tileBoxW: tileBoxW,
+                        stride: stride,
+                        delta: delta,
+                        scrollPx: scrollPx,
+                        moveLeft: false,
+                        polygonPoints: bottomPoints,
+                        accent: accent,
+                        isDark: palette.isDark,
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        if (boundedH != null) {
+          return Padding(
+            padding: EdgeInsets.only(top: topPad, bottom: bottomPad),
+            child: Align(
+              alignment: Alignment.center,
+              child: mosaicWidget,
+            ),
+          );
+        }
+
+        return Padding(
+          padding: EdgeInsets.only(top: topPad, bottom: bottomPad),
+          child: mosaicWidget,
+        );
+      },
+    );
+  }
+
+  Widget _buildChevronMarqueeRow({
+    required String rowId,
+    required List<_HexPhotoEntry?> entries,
+    required int fallbackOffset,
+    required double viewportWidth,
+    required double rowHeight,
+    required double tileBoxW,
+    required double stride,
+    required double delta,
+    required double scrollPx,
+    required bool moveLeft,
+    required List<Offset> polygonPoints,
+    required Color accent,
+    required bool isDark,
+  }) {
+    final count = entries.isEmpty ? 1 : entries.length;
+    // İlk karede (scrollPx == 0) chevron ayracı ekranın tam ortasında dursun
+    final baseOrigin = viewportWidth * 0.5 - stride - delta * 0.5;
+    final shift = moveLeft ? -scrollPx : scrollPx;
+
+    final kMin = ((-baseOrigin - shift - tileBoxW) / stride).floor();
+    final kMax = ((viewportWidth - baseOrigin - shift) / stride).ceil();
+
+    final clipper = _PolygonClipper(polygonPoints);
+
+    final tiles = <Widget>[];
+    for (var k = kMin; k <= kMax; k++) {
+      final idx = ((k % count) + count) % count;
+      final entry = entries.isNotEmpty ? entries[idx] : null;
+      final fallbackIdx =
+          ((k + fallbackOffset) % _fallbackAssets.length +
+                  _fallbackAssets.length) %
+              _fallbackAssets.length;
+      final left = baseOrigin + k * stride + shift;
+
+      tiles.add(
+        Positioned(
+          key: ValueKey('heritage_mosaic_${rowId}_$k'),
+          left: left,
+          top: 0,
+          width: tileBoxW,
+          height: rowHeight,
+          child: _MosaicPhotoTile(
+            entry: entry,
+            image: _buildPhotoImage(entry, fallbackIdx),
+            clipper: clipper,
+            accent: accent,
+            isDark: isDark,
+            onTap: entry != null
+                ? () => widget.onSelectPlace(entry.place)
+                : null,
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: viewportWidth,
+      height: rowHeight,
+      child: ClipRect(
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: tiles,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -1432,7 +1666,9 @@ class _EditorialHeritageSplitBandState
     final accent = palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
     final bandBg = palette.scaffoldBg;
 
-    final photoPane = _buildHoneycombPane(palette, accent);
+    final photoPane = isWide
+        ? _buildHoneycombPane(palette, accent)
+        : _buildMobileChevronMosaicPane(palette, accent);
 
     final verticalDivider = Container(
       width: 1.2,
@@ -1749,6 +1985,145 @@ class _HexPhotoTileState extends State<_HexPhotoTile> {
   }
 }
 
+class _PolygonClipper extends CustomClipper<Path> {
+  const _PolygonClipper(this.points);
+
+  final List<Offset> points;
+
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    if (points.isEmpty) return path;
+    path.moveTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length; i++) {
+      path.lineTo(points[i].dx, points[i].dy);
+    }
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant _PolygonClipper oldClipper) {
+    if (oldClipper.points.length != points.length) return true;
+    for (var i = 0; i < points.length; i++) {
+      if (oldClipper.points[i] != points[i]) return true;
+    }
+    return false;
+  }
+}
+
+class _MosaicPhotoTile extends StatefulWidget {
+  const _MosaicPhotoTile({
+    required this.entry,
+    required this.image,
+    required this.clipper,
+    required this.accent,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  final _HexPhotoEntry? entry;
+  final Widget image;
+  final CustomClipper<Path> clipper;
+  final Color accent;
+  final bool isDark;
+  final VoidCallback? onTap;
+
+  @override
+  State<_MosaicPhotoTile> createState() => _MosaicPhotoTileState();
+}
+
+class _MosaicPhotoTileState extends State<_MosaicPhotoTile> {
+  bool _isHovered = false;
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeName = widget.entry?.place.name;
+    final active = _isHovered || _isPressed;
+
+    return MouseRegion(
+      cursor: widget.onTap != null
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: ClipPath(
+        clipper: widget.clipper,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onTapDown:
+              widget.onTap != null ? (_) => setState(() => _isPressed = true) : null,
+          onTapUp:
+              widget.onTap != null ? (_) => setState(() => _isPressed = false) : null,
+          onTapCancel:
+              widget.onTap != null ? () => setState(() => _isPressed = false) : null,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              AnimatedScale(
+                scale: active ? 1.05 : 1.0,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                child: widget.image,
+              ),
+              AnimatedOpacity(
+                opacity: active ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOut,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        AppColors.deepSea.withValues(alpha: 0.06),
+                        AppColors.deepSea.withValues(alpha: 0.68),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (placeName != null && placeName.isNotEmpty)
+                Align(
+                  alignment: Alignment.bottomLeft,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: active ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                        child: Text(
+                          placeName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.3,
+                            shadows: [
+                              Shadow(
+                                color: Color(0xAA000000),
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Ana menüde Arşiv bandı ile Tarihî Yerler vitrini arasında yer alan
 /// "Nereleri Görmek İstiyorsun? Rota Oluştur!" kişisel rota planlayıcı bölümü.
 class _EditorialCustomRouteBand extends StatelessWidget {
@@ -1961,12 +2336,12 @@ class _EditorialCustomRouteBand extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  leftColumn,
-                  SizedBox(height: fillViewportHeight ? 14 : 28),
                   if (fillViewportHeight)
                     const Expanded(child: rightCard)
                   else
                     rightCard,
+                  SizedBox(height: fillViewportHeight ? 14 : 28),
+                  leftColumn,
                 ],
               ),
             ),

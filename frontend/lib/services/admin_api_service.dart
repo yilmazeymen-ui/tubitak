@@ -196,8 +196,10 @@ class AdminApiService {
       rethrow;
     } on TimeoutException {
       throw const AdminApiException('Fotoğraf yüklenirken zaman aşımı oluştu.');
-    } on Exception {
-      throw const AdminApiException('Fotoğraf yüklenemedi. Sunucu bağlantısını kontrol edin.');
+    } on Exception catch (e) {
+      throw AdminApiException(
+        'Fotoğraf yüklenemedi ($baseUrl). Bağlantı, CORS veya boyut limiti engellemiş olabilir: $e',
+      );
     }
   }
 
@@ -290,9 +292,9 @@ class AdminApiService {
       rethrow;
     } on TimeoutException {
       throw const AdminApiException('Video yüklenirken zaman aşımı oluştu.');
-    } on Exception {
-      throw const AdminApiException(
-        'Video yüklenemedi. Sunucu bağlantısını kontrol edin.',
+    } on Exception catch (e) {
+      throw AdminApiException(
+        'Video yüklenemedi ($baseUrl). Bağlantı, CORS veya boyut limiti engellemiş olabilir: $e',
       );
     }
   }

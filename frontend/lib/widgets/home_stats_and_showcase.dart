@@ -567,7 +567,7 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
             ),
           ),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 20),
 
         if (widget.isLoading && places.isEmpty)
           Center(
@@ -649,39 +649,46 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
           LayoutBuilder(
             builder: (context, constraints) {
               final totalW = constraints.maxWidth;
+              final screenH = MediaQuery.sizeOf(context).height;
               final count = photoItems.length;
               final isCircular = _isCircularFor(count);
               final safeActiveIndex = _activeIndex.clamp(0, count - 1);
               final activeItem = photoItems[safeActiveIndex];
+              final isMobile = totalW < 620;
 
-              final arrowSlotWidth = totalW >= 620 ? 48.0 : 36.0;
-              final trackW = math.max(
-                200.0,
-                math.min(totalW - arrowSlotWidth * 2, 1040.0),
-              );
+              final arrowSlotWidth = isMobile ? 0.0 : 48.0;
+              final trackW = isMobile
+                  ? totalW
+                  : math.max(
+                      200.0,
+                      math.min(totalW - arrowSlotWidth * 2, 1040.0),
+                    );
 
-              final maxCenterHeight = trackW >= 900
-                  ? 330.0
-                  : trackW >= 560
-                      ? 280.0
-                      : 225.0;
-              final maxCenterWidth = math.min(
-                trackW * 0.62,
-                trackW >= 900 ? 580.0 : 400.0,
-              );
-              final sideBaseWidth = trackW >= 900
-                  ? 68.0
-                  : trackW >= 560
-                      ? 54.0
-                      : 40.0;
-              final gap = trackW >= 560 ? 7.0 : 5.0;
-              final halfVisible = trackW >= 1060
-                  ? 8
-                  : trackW >= 740
-                      ? 6
-                      : trackW >= 460
-                          ? 4
-                          : 3;
+              final maxCenterHeight = isMobile
+                  ? (screenH < 700 ? 250.0 : 310.0)
+                  : trackW >= 900
+                      ? 330.0
+                      : 280.0;
+              final minCenterHeight = isMobile ? maxCenterHeight * 0.68 : 0.0;
+              final maxCenterWidth = isMobile
+                  ? trackW * 0.72
+                  : math.min(
+                      trackW * 0.62,
+                      trackW >= 900 ? 580.0 : 400.0,
+                    );
+              final sideBaseWidth = isMobile
+                  ? (trackW >= 400 ? 48.0 : 42.0)
+                  : trackW >= 900
+                      ? 68.0
+                      : 54.0;
+              final gap = isMobile ? (trackW >= 380 ? 8.0 : 7.0) : 7.0;
+              final halfVisible = isMobile
+                  ? 3
+                  : trackW >= 1060
+                      ? 8
+                      : trackW >= 740
+                          ? 6
+                          : 4;
 
               Size naturalCenterSizeFor(_ShowcasePhotoItem item) {
                 final aspect = _aspectRatioFor(item.photo);
@@ -690,6 +697,9 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
                 if (w > maxCenterWidth) {
                   w = maxCenterWidth;
                   h = w / aspect;
+                }
+                if (isMobile && h < minCenterHeight) {
+                  h = minCenterHeight;
                 }
                 return Size(w, h);
               }
@@ -711,22 +721,26 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
               final blendedCenterH = loCenterSize.height +
                   (hiCenterSize.height - loCenterSize.height) * blendT;
 
-              final sideBaseHeight = math.min(
-                maxCenterHeight * 0.74,
-                blendedCenterH * 0.86,
-              );
+              final sideBaseHeight = isMobile
+                  ? blendedCenterH * 0.86
+                  : math.min(
+                      maxCenterHeight * 0.74,
+                      blendedCenterH * 0.86,
+                    );
 
               double sideWidthForDistance(double absD) {
                 if (absD <= 1.0) return sideBaseWidth;
                 return math.max(
-                  20.0,
-                  sideBaseWidth * math.pow(0.87, absD - 1.0),
+                  isMobile ? 24.0 : 20.0,
+                  sideBaseWidth * math.pow(isMobile ? 0.84 : 0.87, absD - 1.0),
                 );
               }
 
               double sideHeightForDistance(double absD) {
                 final distFromFirst = math.max(0.0, absD - 1.0);
-                final factor = (1.0 - 0.115 * distFromFirst).clamp(0.28, 1.0);
+                final factor = isMobile
+                    ? (1.0 - 0.10 * distFromFirst).clamp(0.45, 1.0)
+                    : (1.0 - 0.115 * distFromFirst).clamp(0.28, 1.0);
                 return sideBaseHeight * factor;
               }
 
@@ -799,157 +813,190 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
               final canGoNext =
                   count > 1 && (isCircular || safeActiveIndex < count - 1);
 
+              final trackWidget = SizedBox(
+                width: trackW,
+                height: trackHeight,
+                child: RawGestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  gestures: <Type, GestureRecognizerFactory>{
+                    _AxisLockedHorizontalDragRecognizer:
+                        GestureRecognizerFactoryWithHandlers<
+                            _AxisLockedHorizontalDragRecognizer>(
+                      () => _AxisLockedHorizontalDragRecognizer(
+                        deadzonePx: kTouchSlop,
+                      ),
+                      (_AxisLockedHorizontalDragRecognizer instance) {
+                        instance.onUpdate = (d) => _handleDragUpdate(
+                              d,
+                              sideBaseWidth + gap,
+                            );
+                        instance.onEnd = _handleDragEnd;
+                      },
+                    ),
+                  },
+                  child: ClipRect(
+                    child: Stack(
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        for (final slot in slots)
+                          Builder(
+                            builder: (context) {
+                              final absD = slot.distance.abs();
+                              final naturalSize =
+                                  naturalCenterSizeFor(slot.item);
+                              final double itemW;
+                              final double itemH;
+                              if (absD < 1.0) {
+                                final t =
+                                    Curves.easeOutCubic.transform(absD);
+                                itemW = naturalSize.width +
+                                    (sideBaseWidth - naturalSize.width) * t;
+                                final sideH1 = sideHeightForDistance(1.0);
+                                itemH = naturalSize.height +
+                                    (sideH1 - naturalSize.height) * t;
+                              } else {
+                                itemW = sideWidthForDistance(absD);
+                                itemH = sideHeightForDistance(absD);
+                              }
+
+                              final centerX = trackW / 2 +
+                                  (slot.distance >= 0 ? 1 : -1) *
+                                      xOffsetForDistance(absD);
+                              final left = centerX - itemW / 2;
+                              final top = (trackHeight - itemH) / 2;
+
+                              if (left + itemW < -40 || left > trackW + 40) {
+                                return const SizedBox.shrink();
+                              }
+
+                              final isCenter = absD < 0.35;
+                              final isHovered =
+                                  _hoveredSlotKey == slot.slotId;
+                              final baseOpacity = isCenter
+                                  ? 1.0
+                                  : (0.90 - 0.075 * absD).clamp(0.40, 0.88);
+                              final effectiveOpacity = isHovered
+                                  ? math.min(1.0, baseOpacity + 0.14)
+                                  : baseOpacity;
+
+                              return Positioned(
+                                key: ValueKey(
+                                  'fan_slot_${slot.slotId}',
+                                ),
+                                left: left,
+                                top: top,
+                                width: itemW,
+                                height: itemH,
+                                child: _ShowcaseFanStrip(
+                                  item: slot.item,
+                                  isCenter: isCenter,
+                                  isHovered: isHovered,
+                                  opacity: effectiveOpacity,
+                                  onHoverChanged: (hovering) {
+                                    setState(() {
+                                      if (hovering) {
+                                        _hoveredSlotKey = slot.slotId;
+                                      } else if (_hoveredSlotKey ==
+                                          slot.slotId) {
+                                        _hoveredSlotKey = null;
+                                      }
+                                    });
+                                  },
+                                  onTap: () {
+                                    if (isCenter) {
+                                      widget.onSelectPlace(
+                                        slot.item.place,
+                                      );
+                                    } else {
+                                      _animateToPosition(
+                                        slot.slotId.toDouble(),
+                                        slot.itemIndex,
+                                      );
+                                    }
+                                  },
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+
               return Column(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: arrowSlotWidth,
-                        child: Center(
-                          child: _ShowcaseNavArrowButton(
-                            key: const ValueKey('showcase_prev_button'),
-                            icon: Icons.chevron_left_rounded,
-                            semanticLabel: 'Önceki görsel',
-                            enabled: canGoPrev,
-                            compact: totalW < 620,
-                            onTap: () => _stepBy(-1),
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: trackW,
-                        height: trackHeight,
-                        child: RawGestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          gestures: <Type, GestureRecognizerFactory>{
-                            _AxisLockedHorizontalDragRecognizer:
-                                GestureRecognizerFactoryWithHandlers<
-                                    _AxisLockedHorizontalDragRecognizer>(
-                              () => _AxisLockedHorizontalDragRecognizer(
-                                deadzonePx: kTouchSlop,
-                              ),
-                              (_AxisLockedHorizontalDragRecognizer instance) {
-                                instance.onUpdate = (d) => _handleDragUpdate(
-                                      d,
-                                      sideBaseWidth + gap,
-                                    );
-                                instance.onEnd = _handleDragEnd;
-                              },
+                  if (isMobile)
+                    SizedBox(
+                      width: trackW,
+                      height: trackHeight,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          trackWidget,
+                          Positioned(
+                            left: 6,
+                            child: _ShowcaseNavArrowButton(
+                              key: const ValueKey('showcase_prev_button'),
+                              icon: Icons.chevron_left_rounded,
+                              semanticLabel: 'Önceki görsel',
+                              enabled: canGoPrev,
+                              compact: true,
+                              overlay: true,
+                              onTap: () => _stepBy(-1),
                             ),
-                          },
-                          child: ClipRect(
-                            child: Stack(
-                              clipBehavior: Clip.hardEdge,
-                              children: [
-                                for (final slot in slots)
-                                  Builder(
-                                    builder: (context) {
-                                      final absD = slot.distance.abs();
-                                      final naturalSize =
-                                          naturalCenterSizeFor(slot.item);
-                                      final double itemW;
-                                      final double itemH;
-                                      if (absD < 1.0) {
-                                        final t = Curves.easeOutCubic
-                                            .transform(absD);
-                                        itemW = naturalSize.width +
-                                            (sideBaseWidth -
-                                                    naturalSize.width) *
-                                                t;
-                                        final sideH1 =
-                                            sideHeightForDistance(1.0);
-                                        itemH = naturalSize.height +
-                                            (sideH1 - naturalSize.height) * t;
-                                      } else {
-                                        itemW = sideWidthForDistance(absD);
-                                        itemH = sideHeightForDistance(absD);
-                                      }
-
-                                      final centerX = trackW / 2 +
-                                          (slot.distance >= 0 ? 1 : -1) *
-                                              xOffsetForDistance(absD);
-                                      final left = centerX - itemW / 2;
-                                      final top = (trackHeight - itemH) / 2;
-
-                                      if (left + itemW < -40 ||
-                                          left > trackW + 40) {
-                                        return const SizedBox.shrink();
-                                      }
-
-                                      final isCenter = absD < 0.35;
-                                      final isHovered =
-                                          _hoveredSlotKey == slot.slotId;
-                                      final baseOpacity = isCenter
-                                          ? 1.0
-                                          : (0.90 - 0.075 * absD)
-                                              .clamp(0.40, 0.88);
-                                      final effectiveOpacity = isHovered
-                                          ? math.min(1.0, baseOpacity + 0.14)
-                                          : baseOpacity;
-
-                                      return Positioned(
-                                        key: ValueKey(
-                                          'fan_slot_${slot.slotId}',
-                                        ),
-                                        left: left,
-                                        top: top,
-                                        width: itemW,
-                                        height: itemH,
-                                        child: _ShowcaseFanStrip(
-                                          item: slot.item,
-                                          isCenter: isCenter,
-                                          isHovered: isHovered,
-                                          opacity: effectiveOpacity,
-                                          onHoverChanged: (hovering) {
-                                            setState(() {
-                                              if (hovering) {
-                                                _hoveredSlotKey = slot.slotId;
-                                              } else if (_hoveredSlotKey ==
-                                                  slot.slotId) {
-                                                _hoveredSlotKey = null;
-                                              }
-                                            });
-                                          },
-                                          onTap: () {
-                                            if (isCenter) {
-                                              widget.onSelectPlace(
-                                                slot.item.place,
-                                              );
-                                            } else {
-                                              _animateToPosition(
-                                                slot.slotId.toDouble(),
-                                                slot.itemIndex,
-                                              );
-                                            }
-                                          },
-                                        ),
-                                      );
-                                    },
-                                  ),
-                              ],
+                          ),
+                          Positioned(
+                            right: 6,
+                            child: _ShowcaseNavArrowButton(
+                              key: const ValueKey('showcase_next_button'),
+                              icon: Icons.chevron_right_rounded,
+                              semanticLabel: 'Sonraki görsel',
+                              enabled: canGoNext,
+                              compact: true,
+                              overlay: true,
+                              onTap: () => _stepBy(1),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: arrowSlotWidth,
+                          child: Center(
+                            child: _ShowcaseNavArrowButton(
+                              key: const ValueKey('showcase_prev_button'),
+                              icon: Icons.chevron_left_rounded,
+                              semanticLabel: 'Önceki görsel',
+                              enabled: canGoPrev,
+                              compact: false,
+                              onTap: () => _stepBy(-1),
                             ),
                           ),
                         ),
-                      ),
-                      SizedBox(
-                        width: arrowSlotWidth,
-                        child: Center(
-                          child: _ShowcaseNavArrowButton(
-                            key: const ValueKey('showcase_next_button'),
-                            icon: Icons.chevron_right_rounded,
-                            semanticLabel: 'Sonraki görsel',
-                            enabled: canGoNext,
-                            compact: totalW < 620,
-                            onTap: () => _stepBy(1),
+                        trackWidget,
+                        SizedBox(
+                          width: arrowSlotWidth,
+                          child: Center(
+                            child: _ShowcaseNavArrowButton(
+                              key: const ValueKey('showcase_next_button'),
+                              icon: Icons.chevron_right_rounded,
+                              semanticLabel: 'Sonraki görsel',
+                              enabled: canGoNext,
+                              compact: false,
+                              onTap: () => _stepBy(1),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
 
-                  const SizedBox(height: 10),
+                  SizedBox(height: isMobile ? 14 : 10),
 
                   // Sadece seçili görselin ait olduğu yerin ismi (görselin hemen altında)
                   Padding(
@@ -970,11 +1017,11 @@ class _HomePlacesShowcaseState extends State<HomePlacesShowcase>
                                 'showcase_name_${activeItem.place.id}',
                               ),
                               textAlign: TextAlign.center,
-                              maxLines: 1,
+                              maxLines: isWide ? 1 : 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontFamily: 'PlayfairDisplay',
-                                fontSize: isWide ? 24 : 19,
+                                fontSize: isWide ? 24 : 20,
                                 fontWeight: FontWeight.w600,
                                 color: palette.heading,
                                 height: 1.2,
@@ -1048,6 +1095,19 @@ class _ShowcaseFanStrip extends StatelessWidget {
         : (isHovered
             ? palette.accentText.withValues(alpha: 0.65)
             : palette.border.withValues(alpha: 0.35));
+    final cut = isCenter ? 10.0 : 6.0;
+    final chamferRadius = BorderRadius.only(
+      topLeft: Radius.circular(cut),
+      bottomRight: Radius.circular(cut),
+    );
+    final clipShape = BeveledRectangleBorder(borderRadius: chamferRadius);
+    final borderShape = BeveledRectangleBorder(
+      borderRadius: chamferRadius,
+      side: BorderSide(
+        color: borderColor,
+        width: isCenter ? 1.5 : 1.0,
+      ),
+    );
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -1056,14 +1116,10 @@ class _ShowcaseFanStrip extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(3),
-            border: Border.all(
-              color: borderColor,
-              width: isCenter ? 1.5 : 1.0,
-            ),
-            boxShadow: isCenter
-                ? [
+          decoration: isCenter
+              ? ShapeDecoration(
+                  shape: clipShape,
+                  shadows: [
                     BoxShadow(
                       color: Colors.black.withValues(
                         alpha: palette.isDark ? 0.45 : 0.22,
@@ -1071,11 +1127,12 @@ class _ShowcaseFanStrip extends StatelessWidget {
                       blurRadius: 24,
                       offset: const Offset(0, 10),
                     ),
-                  ]
-                : null,
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(2),
+                  ],
+                )
+              : null,
+          foregroundDecoration: ShapeDecoration(shape: borderShape),
+          child: ClipPath(
+            clipper: ShapeBorderClipper(shape: clipShape),
             child: Opacity(
               opacity: opacity,
               child: AnimatedScale(
@@ -1103,6 +1160,7 @@ class _ShowcaseNavArrowButton extends StatefulWidget {
     required this.semanticLabel,
     required this.enabled,
     required this.compact,
+    this.overlay = false,
     required this.onTap,
   });
 
@@ -1110,6 +1168,7 @@ class _ShowcaseNavArrowButton extends StatefulWidget {
   final String semanticLabel;
   final bool enabled;
   final bool compact;
+  final bool overlay;
   final VoidCallback onTap;
 
   @override
@@ -1140,9 +1199,23 @@ class _ShowcaseNavArrowButtonState extends State<_ShowcaseNavArrowButton> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.enabled ? widget.onTap : null,
-          child: SizedBox(
+          child: Container(
             width: size,
             height: size,
+            decoration: widget.overlay
+                ? BoxDecoration(
+                    color: Colors.black.withValues(
+                      alpha: widget.enabled ? 0.44 : 0.20,
+                    ),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(
+                        alpha: widget.enabled ? 0.24 : 0.10,
+                      ),
+                      width: 1.0,
+                    ),
+                  )
+                : null,
             child: Center(
               child: AnimatedScale(
                 scale: activeHover ? 1.16 : 1.0,
@@ -1150,18 +1223,26 @@ class _ShowcaseNavArrowButtonState extends State<_ShowcaseNavArrowButton> {
                 curve: Curves.easeOutCubic,
                 child: Icon(
                   widget.icon,
-                  size: widget.compact ? 28 : 34,
-                  shadows: [
-                    Shadow(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      blurRadius: 8,
-                    ),
-                  ],
+                  size: widget.overlay
+                      ? 22
+                      : (widget.compact ? 28 : 34),
+                  shadows: widget.overlay
+                      ? null
+                      : [
+                          Shadow(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            blurRadius: 8,
+                          ),
+                        ],
                   color: !widget.enabled
-                      ? palette.mutedInk.withValues(alpha: 0.25)
+                      ? (widget.overlay
+                          ? Colors.white.withValues(alpha: 0.30)
+                          : palette.mutedInk.withValues(alpha: 0.25))
                       : activeHover
                           ? accentColor
-                          : palette.heading.withValues(alpha: 0.85),
+                          : (widget.overlay
+                              ? Colors.white.withValues(alpha: 0.92)
+                              : palette.heading.withValues(alpha: 0.85)),
                 ),
               ),
             ),

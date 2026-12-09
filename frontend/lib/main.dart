@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:fvp/fvp.dart' as fvp;
 
 import 'services/app_router.dart';
 import 'services/auth_controller.dart';
@@ -10,6 +12,14 @@ import 'services/theme_controller.dart';
 import 'theme/app_theme.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb) {
+    fvp.registerWith(
+      options: const {
+        'platforms': ['linux', 'windows'],
+      },
+    );
+  }
   runApp(const AdimAdimCanakkaleApp());
 }
 

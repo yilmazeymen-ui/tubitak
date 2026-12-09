@@ -7,6 +7,7 @@ import 'package:frontend/models/ar_target.dart';
 import 'package:frontend/models/historical_place.dart';
 import 'package:frontend/screens/ar/ar_camera_screen.dart';
 import 'package:frontend/services/ar_audio_guide_controller.dart';
+import 'package:frontend/widgets/ar_direction_arrow.dart';
 import 'package:latlong2/latlong.dart';
 
 class _FakeAudioPlaybackAdapter implements ArAudioPlaybackAdapter {
@@ -310,7 +311,7 @@ void main() {
     });
   });
 
-  testWidgets('ArCameraScreen shows audio bar and switches to focus cue banner', (tester) async {
+  testWidgets('ArCameraScreen places compass above audio bar and omits top focus banner', (tester) async {
     final adapter = _FakeAudioPlaybackAdapter();
     const track = ArAudioTrack(
       id: 9,
@@ -343,18 +344,99 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('ar_audio_guide_bar')), findsOneWidget);
+    final audioBarFinder = find.byKey(const ValueKey('ar_audio_guide_bar'));
+    final compassFinder = find.byType(ArDirectionArrow);
+    expect(audioBarFinder, findsOneWidget);
+    expect(compassFinder, findsOneWidget);
     expect(find.text('Saat Kulesi Sesli Tur'), findsOneWidget);
     expect(adapter.playedUrls.length, 1);
 
-    // 10. saniyeye geçildiğinde odak banner'ı görünmeli
+    // Pusula üstte, ses oynatma kutucuğu altta olmalı
+    expect(
+      tester.getTopLeft(compassFinder).dy,
+      lessThan(tester.getTopLeft(audioBarFinder).dy),
+    );
+
+    // 10. saniyeye geçildiğinde üst odak banner'ı görünmemeli, ancak AR hedefi odak noktasına dönmeli
     adapter.emitDuration(const Duration(seconds: 60));
     adapter.emitPosition(const Duration(seconds: 10));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('ar_focus_cue_banner')), findsOneWidget);
-    expect(find.text('Odak: Saat Kadranı'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ar_focus_cue_banner')), findsNothing);
+    expect(find.textContaining('Saat Kadranı'), findsWidgets);
+  });
+
+  testWidgets('AR anchored focus cue fades in when active and fades out when ended', (tester) async {
+    final adapter = _FakeAudioPlaybackAdapter();
+    const track = ArAudioTrack(
+      id: 10,
+      title: 'Saat Kulesi Sesli Tur',
+      audioUrl: '/uploads/audio/tur.mp3',
+      durationSeconds: 60.0,
+    );
+    const cues = [
+      ArFocusCue(
+        id: 22,
+        startSeconds: 8.0,
+        endSeconds: 15.0,
+        title: 'Saat Kadranı',
+        instructionText: 'Yukarıdaki kesme taş kadrana bakın.',
+        latitude: 40.149612,
+        longitude: 26.402049,
+        heightMeters: 12.0,
+      ),
+    ];
+    final place = _buildSamplePlace(track: track, cues: cues, autoPlay: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ArCameraScreen(
+          places: [place],
+          initialPlace: place,
+          simulationMode: true,
+          initialSimulatedDistanceMeters: 35.0,
+          enableHardwareCamera: false,
+          audioPlaybackAdapter: adapter,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Saat Kadranı'), findsNothing);
+
+    // Odak başladığında animasyon ortasında opaklık 0 ile 1 arasında olmalı (fade-in)
+    adapter.emitDuration(const Duration(seconds: 60));
+    adapter.emitPosition(const Duration(seconds: 10));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+
+    final cueTextFinder = find.textContaining('Saat Kadranı').first;
+    expect(cueTextFinder, findsOneWidget);
+    final fadeInWidget = tester.widget<FadeTransition>(
+      find.ancestor(of: cueTextFinder, matching: find.byType(FadeTransition)).first,
+    );
+    expect(fadeInWidget.opacity.value, greaterThan(0.0));
+    expect(fadeInWidget.opacity.value, lessThan(1.0));
+
+    await tester.pumpAndSettle();
+    expect(fadeInWidget.opacity.value, closeTo(1.0, 0.001));
+
+    // Odak bittiğinde anında kaybolmak yerine fade-out ile silinmeli
+    adapter.emitPosition(const Duration(seconds: 18));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(cueTextFinder, findsOneWidget);
+    final fadeOutWidget = tester.widget<FadeTransition>(
+      find.ancestor(of: cueTextFinder, matching: find.byType(FadeTransition)).first,
+    );
+    expect(fadeOutWidget.opacity.value, greaterThan(0.0));
+    expect(fadeOutWidget.opacity.value, lessThan(1.0));
+
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Saat Kadranı'), findsNothing);
   });
 }

@@ -45,7 +45,25 @@ public class ExceptionLoggingMiddleware(
 
             if (!context.Response.HasStarted)
             {
+                var allowOrigin = context.Response.Headers["Access-Control-Allow-Origin"].ToString();
+                var allowCredentials = context.Response.Headers["Access-Control-Allow-Credentials"].ToString();
+                var vary = context.Response.Headers["Vary"].ToString();
+
                 context.Response.Clear();
+
+                if (!string.IsNullOrEmpty(allowOrigin))
+                {
+                    context.Response.Headers["Access-Control-Allow-Origin"] = allowOrigin;
+                }
+                if (!string.IsNullOrEmpty(allowCredentials))
+                {
+                    context.Response.Headers["Access-Control-Allow-Credentials"] = allowCredentials;
+                }
+                if (!string.IsNullOrEmpty(vary))
+                {
+                    context.Response.Headers["Vary"] = vary;
+                }
+
                 context.Response.StatusCode = StatusCodes.Status500InternalServerError;
                 context.Response.ContentType = "application/json; charset=utf-8";
                 await context.Response.WriteAsJsonAsync(new
