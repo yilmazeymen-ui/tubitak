@@ -113,7 +113,10 @@ void main() {
 
       // Açılışta doğrudan Ana Menü ve tarihî yerler vitrini görünmeli;
       // masaüstünde AR Deneme Menüsü kartı ve 4 sütunlu istatistik şeridi yer almamalı.
-      expect(find.textContaining('Adım Adım Çanakkale'), findsOneWidget);
+      expect(
+        find.textContaining('Çanakkale\'yi Adım Adım Öğrenelim!'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('navbar_link_map')), findsOneWidget);
       expect(find.byKey(const ValueKey('navbar_link_nearby')), findsOneWidget);
       expect(

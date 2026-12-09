@@ -782,50 +782,33 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               // Playfair Display serif başlık
-                              if (!isWide)
-                                const Text(
-                                  'Adım Adım Çanakkale',
-                                  textAlign: TextAlign.center,
+                              Text.rich(
+                                TextSpan(
                                   style: TextStyle(
                                     fontFamily: 'PlayfairDisplay',
                                     color: AppColors.white,
-                                    fontSize: 33,
+                                    fontSize: isWide ? 52 : 33,
                                     fontWeight: FontWeight.w500,
                                     height: 1.15,
                                     letterSpacing: -0.4,
                                   ),
-                                )
-                              else
-                                Text.rich(
-                                  TextSpan(
-                                    style: const TextStyle(
-                                      fontFamily: 'PlayfairDisplay',
-                                      color: AppColors.white,
-                                      fontSize: 52,
-                                      fontWeight: FontWeight.w500,
-                                      height: 1.15,
-                                      letterSpacing: -0.4,
+                                  children: [
+                                    const TextSpan(text: 'Çanakkale\'yi '),
+                                    TextSpan(
+                                      text: 'Adım Adım',
+                                      style: TextStyle(
+                                        fontFamily: 'PlayfairDisplay',
+                                        fontStyle: FontStyle.italic,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.skyBlue,
+                                        fontSize: isWide ? 53 : 34,
+                                      ),
                                     ),
-                                    children: [
-                                      const TextSpan(
-                                        text: 'Adım Adım Çanakkale,\n',
-                                      ),
-                                      const TextSpan(text: 'Tarihimizi '),
-                                      TextSpan(
-                                        text: 'Adım Adım',
-                                        style: TextStyle(
-                                          fontFamily: 'PlayfairDisplay',
-                                          fontStyle: FontStyle.italic,
-                                          fontWeight: FontWeight.w500,
-                                          color: AppColors.skyBlue,
-                                          fontSize: 53,
-                                        ),
-                                      ),
-                                      const TextSpan(text: ' öğrenmeye'),
-                                    ],
-                                  ),
-                                  textAlign: TextAlign.center,
+                                    const TextSpan(text: ' Öğrenelim!'),
+                                  ],
                                 ),
+                                textAlign: TextAlign.center,
+                              ),
                               const SizedBox(height: 28),
                               Wrap(
                                 spacing: 14,
@@ -925,8 +908,7 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
                                 letterSpacing: -0.4,
                               ),
                               children: [
-                                const TextSpan(text: 'Adım Adım Çanakkale,\n'),
-                                const TextSpan(text: 'Tarihimizi '),
+                                const TextSpan(text: 'Çanakkale\'yi '),
                                 TextSpan(
                                   text: 'Adım Adım',
                                   style: TextStyle(
@@ -937,7 +919,7 @@ class _EditorialRotatingHeroState extends State<_EditorialRotatingHero> {
                                     fontSize: isWide ? 53 : 34,
                                   ),
                                 ),
-                                const TextSpan(text: ' öğrenmeye'),
+                                const TextSpan(text: ' Öğrenelim!'),
                               ],
                             ),
                             textAlign: TextAlign.center,
