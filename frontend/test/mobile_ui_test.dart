@@ -103,16 +103,46 @@ void main() {
       await tester.pumpAndSettle();
 
       // Mobil kabuk ve 4 alt sekme görünmeli
+      final bottomNav = find.byKey(const ValueKey('mobile_bottom_nav'));
       expect(find.byType(MobileAppShell), findsOneWidget);
-      expect(find.byKey(const ValueKey('mobile_bottom_nav')), findsOneWidget);
-      expect(find.text('Keşfet'), findsOneWidget);
-      expect(find.text('Harita'), findsOneWidget);
-      expect(find.text('Duraklar'), findsOneWidget);
-      expect(find.text('Profil'), findsOneWidget);
+      expect(bottomNav, findsOneWidget);
+      expect(
+        find.descendant(of: bottomNav, matching: find.text('Keşfet')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bottomNav, matching: find.text('Harita')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bottomNav, matching: find.text('Duraklar')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bottomNav, matching: find.text('Profil')),
+        findsOneWidget,
+      );
 
-      // Keşfet sekmesinde kompakt hero ve öne çıkan duraklar görünmeli
-      expect(find.text('Tarihimizi Adım Adım Keşfet'), findsOneWidget);
-      expect(find.text('Truva Atı'), findsWidgets);
+      // Keşfet sekmesinde masaüstünden alınan editöryal içerik bölümleri görünmeli
+      expect(find.text('Haritayı aç'), findsOneWidget);
+      expect(find.text('Çevreni keşfet'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('main_menu_map_placeholder_band')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('main_menu_nearby_placeholder_band')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('main_menu_guided_route_placeholder_band')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('main_menu_custom_route_band')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Truva Atı'), findsWidgets);
 
       // Öne çıkan bir durağa tıklayınca Harita sekmesine geçip detay sheet açılmalı
       await tester.ensureVisible(find.text('Truva Atı').first);
@@ -152,7 +182,9 @@ void main() {
       expect(find.byKey(const ValueKey('mobile_bottom_nav')), findsOneWidget);
 
       // Duraklar sekmesine geç ve Yakınımdakiler modunu test et
-      await tester.tap(find.text('Duraklar'));
+      await tester.tap(
+        find.descendant(of: bottomNav, matching: find.text('Duraklar')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Tüm Duraklar'), findsOneWidget);
       expect(find.text('Yakınımdakiler'), findsWidgets);
@@ -162,7 +194,9 @@ void main() {
       expect(find.text('Truva Atı'), findsWidgets);
 
       // Profil sekmesine geç ve Proje Hakkında + Giriş Yap bottom sheet'ini test et
-      await tester.tap(find.text('Profil'));
+      await tester.tap(
+        find.descendant(of: bottomNav, matching: find.text('Profil')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Profil ve Bilgi'), findsOneWidget);
       expect(find.text('Projenin Amacı'), findsOneWidget);

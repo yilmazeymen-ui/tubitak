@@ -247,7 +247,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Menüden haritaya geç
-      await tester.tap(find.text('Haritayı Şimdi Aç'));
+      await tester.tap(find.text('Haritayı aç'));
       await tester.pumpAndSettle();
 
       expect(find.text('Durak Verileri Alınamadı'), findsOneWidget);
@@ -1061,7 +1061,7 @@ void main() {
       expect(
         find.descendant(
           of: exploreNearbyBtn,
-          matching: find.text('Çevreyi Keşfet'),
+          matching: find.text('Çevreni keşfet'),
         ),
         findsOneWidget,
       );

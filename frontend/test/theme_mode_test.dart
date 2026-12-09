@@ -166,7 +166,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      BuildContext menuContext() => tester.element(find.text('Haritayı Şimdi Aç'));
+      BuildContext menuContext() => tester.element(find.text('Haritayı aç'));
       expect(Theme.of(menuContext()).brightness, Brightness.dark);
       expect(menuContext().isDarkMode, isTrue);
 
@@ -214,7 +214,10 @@ void main() {
       expect(shellContext().isDarkMode, isTrue);
 
       // 2. Harita sekmesine geç ve haritadaki tema butonuyla gündüz moduna dön
-      await tester.tap(find.text('Harita'));
+      final bottomNav = find.byKey(const ValueKey('mobile_bottom_nav'));
+      await tester.tap(
+        find.descendant(of: bottomNav, matching: find.text('Harita')),
+      );
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('mobile_map_theme_toggle')),
@@ -256,7 +259,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      BuildContext menuContext() => tester.element(find.text('Haritayı Şimdi Aç'));
+      BuildContext menuContext() => tester.element(find.text('Haritayı aç'));
       expect(Theme.of(menuContext()).brightness, Brightness.light);
 
       // Ana menü üst çubuğundan karanlık moda geç
@@ -265,7 +268,7 @@ void main() {
       expect(Theme.of(menuContext()).brightness, Brightness.dark);
 
       // Haritaya geç ve harita sağ üstteki butondan gündüz moduna dön
-      await tester.tap(find.text('Haritayı Şimdi Aç'));
+      await tester.tap(find.text('Haritayı aç'));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('desktop_map_theme_toggle')),

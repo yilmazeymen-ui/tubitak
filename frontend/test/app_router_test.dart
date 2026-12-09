@@ -120,7 +120,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. Keşfet -> Haritayı Şimdi Aç -> /harita geçmişe yazılmalı (multi-entry)
-      await tester.tap(find.byKey(const ValueKey('mobile_discover_open_map')));
+      await tester.tap(find.text('Haritayı aç'));
       await tester.pumpAndSettle();
       expect(navController.current.path, AppRoutePath.map);
       expect(
@@ -151,7 +151,7 @@ void main() {
       navController.applyPlatformRoute(const AppRoutePath());
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('mobile_bottom_nav')), findsOneWidget);
-      expect(find.text('Tarihimizi Adım Adım Keşfet'), findsOneWidget);
+      expect(find.text('Haritayı aç'), findsOneWidget);
 
       // 5. Profil -> Giriş Yap bottom sheet -> Tarayıcı Geri ile bottom sheet kapanır
       await tester.tap(find.text('Profil'));
@@ -196,7 +196,7 @@ void main() {
       expect(find.byType(MainMenuScreen), findsOneWidget);
 
       // Haritayı aç
-      await tester.tap(find.text('Haritayı Şimdi Aç'));
+      await tester.tap(find.text('Haritayı aç'));
       await tester.pumpAndSettle();
       expect(find.byType(MapHomeScreen), findsOneWidget);
       expect(navController.current.path, AppRoutePath.map);

@@ -244,6 +244,18 @@ class _MobileAppShellState extends State<MobileAppShell> {
     });
   }
 
+  void _startCustomRoute(List<String> placeIds) {
+    final byId = {for (final p in _places) p.id: p};
+    for (final id in placeIds) {
+      final place = byId[id];
+      if (place != null) {
+        _openPlaceOnMap(place);
+        return;
+      }
+    }
+    _startGuidedRoute();
+  }
+
   void _openPlacesTab({required MobilePlacesMode mode}) {
     _selectTab(2, nearbyMode: mode == MobilePlacesMode.nearby);
   }
@@ -276,9 +288,11 @@ class _MobileAppShellState extends State<MobileAppShell> {
                 isLoading: _isLoading,
                 errorMessage: _errorMessage,
                 authController: widget.authController,
+                enableNetworkTiles: widget.enableNetworkTiles,
                 onRefresh: _loadPlaces,
                 onOpenMap: () => _selectTab(1),
                 onStartRoute: _startGuidedRoute,
+                onOpenCustomRoute: _startCustomRoute,
                 onOpenNearby: () =>
                     _openPlacesTab(mode: MobilePlacesMode.nearby),
                 onOpenCategoryOnMap: _openCategoryOnMap,
