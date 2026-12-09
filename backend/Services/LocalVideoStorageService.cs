@@ -7,6 +7,7 @@ public class LocalVideoStorageService(IWebHostEnvironment environment, IConfigur
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".mp4",
+        ".m4v",
         ".webm",
         ".mov"
     };
@@ -51,7 +52,8 @@ public class LocalVideoStorageService(IWebHostEnvironment environment, IConfigur
             return (null, null, 0, "Geçersiz video içerik tipi. Yalnızca MP4, WebM veya MOV yüklenebilir.");
         }
 
-        if (!await HasValidVideoSignatureAsync(file, extension, cancellationToken))
+        var detectedExt = await DetectVideoExtensionAsync(file, extension, cancellationToken);
+        if (detectedExt is null)
         {
             return (null, null, 0, "Dosya içeriği geçerli bir MP4, WebM veya MOV video dosyası ile eşleşmiyor.");
         }
@@ -64,14 +66,13 @@ public class LocalVideoStorageService(IWebHostEnvironment environment, IConfigur
         var targetDir = Path.Combine(webRoot, "uploads", "videos", safePlaceId);
         Directory.CreateDirectory(targetDir);
 
-        var normalizedExt = extension.ToLowerInvariant();
-        var fileName = $"{Guid.NewGuid():N}{normalizedExt}";
+        var fileName = $"{Guid.NewGuid():N}{detectedExt}";
         var fullPath = Path.Combine(targetDir, fileName);
 
         await using var stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         await file.CopyToAsync(stream, cancellationToken);
 
-        var contentType = ResolveCanonicalContentType(normalizedExt);
+        var contentType = ResolveCanonicalContentType(detectedExt);
         return ($"/uploads/videos/{safePlaceId}/{fileName}", contentType, file.Length, null);
     }
 
@@ -109,9 +110,9 @@ public class LocalVideoStorageService(IWebHostEnvironment environment, IConfigur
         _ => "application/octet-stream"
     };
 
-    private static async Task<bool> HasValidVideoSignatureAsync(
+    private static async Task<string?> DetectVideoExtensionAsync(
         IFormFile file,
-        string extension,
+        string originalExtension,
         CancellationToken cancellationToken)
     {
         var header = new byte[12];
@@ -128,32 +129,25 @@ public class LocalVideoStorageService(IWebHostEnvironment environment, IConfigur
             totalRead += read;
         }
 
-        if (extension.Equals(".webm", StringComparison.OrdinalIgnoreCase))
+        // EBML header (WebM / Matroska): 0x1A 0x45 0xDF 0xA3
+        if (totalRead >= 4 &&
+            header[0] == 0x1A && header[1] == 0x45 && header[2] == 0xDF && header[3] == 0xA3)
         {
-            // EBML header: 0x1A 0x45 0xDF 0xA3
-            return totalRead >= 4 &&
-                   header[0] == 0x1A && header[1] == 0x45 && header[2] == 0xDF && header[3] == 0xA3;
+            return ".webm";
         }
 
-        if (extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+        // ISO BMFF / QuickTime container boxes at bytes 4..7
+        if (totalRead >= 8)
         {
-            // ISO BMFF box: bytes 4..7 == "ftyp"
-            return totalRead >= 8 &&
-                   header[4] == (byte)'f' && header[5] == (byte)'t' && header[6] == (byte)'y' && header[7] == (byte)'p';
-        }
-
-        if (extension.Equals(".mov", StringComparison.OrdinalIgnoreCase))
-        {
-            if (totalRead < 8)
-            {
-                return false;
-            }
-
-            // QuickTime / ISO BMFF atom types at bytes 4..7: ftyp, moov, mdat, wide, free
             var atom = System.Text.Encoding.ASCII.GetString(header, 4, 4);
-            return atom is "ftyp" or "moov" or "mdat" or "wide" or "free";
+            if (atom is "ftyp" or "moov" or "mdat" or "wide" or "free" or "skip" or "pnot")
+            {
+                return originalExtension.Equals(".mov", StringComparison.OrdinalIgnoreCase)
+                    ? ".mov"
+                    : ".mp4";
+            }
         }
 
-        return false;
+        return null;
     }
 }

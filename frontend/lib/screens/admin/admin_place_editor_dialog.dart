@@ -74,7 +74,12 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
   bool _isSaving = false;
   bool _isPhotoBusy = false;
   bool _isVideoBusy = false;
+  bool _hasMediaChanged = false;
   String? _errorMessage;
+  String? _photoFeedback;
+  bool _photoFeedbackIsError = false;
+  String? _videoFeedback;
+  bool _videoFeedbackIsError = false;
 
   bool get _isEditing => widget.existingPlace != null;
 
@@ -184,6 +189,8 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     setState(() {
       _isPhotoBusy = true;
       _errorMessage = null;
+      _photoFeedback = null;
+      _photoFeedbackIsError = false;
     });
     try {
       final files = await FilePicker.pickFiles(type: FileType.image);
@@ -211,7 +218,11 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
       }
 
       if (payloads.isEmpty) {
-        setState(() => _isPhotoBusy = false);
+        setState(() {
+          _isPhotoBusy = false;
+          _photoFeedback = 'Seçilen görsel dosyası okunamadı veya boş.';
+          _photoFeedbackIsError = true;
+        });
         return;
       }
 
@@ -224,26 +235,33 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
         setState(() {
           _serverPhotos = [..._serverPhotos, ...uploaded];
           _photoCaptionController.clear();
+          _hasMediaChanged = true;
           _isPhotoBusy = false;
+          _photoFeedback = '${uploaded.length} fotoğraf sunucuya yüklendi.';
+          _photoFeedbackIsError = false;
         });
       } else {
         setState(() {
           _queuedUploads.addAll(payloads);
           _photoCaptionController.clear();
           _isPhotoBusy = false;
+          _photoFeedback = '${payloads.length} fotoğraf kuyruğa eklendi.';
+          _photoFeedbackIsError = false;
         });
       }
     } on AdminApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _isPhotoBusy = false;
-        _errorMessage = e.message;
+        _photoFeedback = e.message;
+        _photoFeedbackIsError = true;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isPhotoBusy = false;
-        _errorMessage = 'Görsel seçilirken veya yüklenirken hata oluştu.';
+        _photoFeedback = 'Görsel seçilirken veya yüklenirken hata oluştu.';
+        _photoFeedbackIsError = true;
       });
     }
   }
@@ -255,6 +273,8 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     setState(() {
       _isPhotoBusy = true;
       _errorMessage = null;
+      _photoFeedback = null;
+      _photoFeedbackIsError = false;
     });
 
     try {
@@ -273,7 +293,10 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
           _serverPhotos = [..._serverPhotos, created];
           _externalPhotoUrlController.clear();
           _photoCaptionController.clear();
+          _hasMediaChanged = true;
           _isPhotoBusy = false;
+          _photoFeedback = 'Harici fotoğraf eklendi.';
+          _photoFeedbackIsError = false;
         });
       } else {
         setState(() {
@@ -284,13 +307,16 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
           _externalPhotoUrlController.clear();
           _photoCaptionController.clear();
           _isPhotoBusy = false;
+          _photoFeedback = 'Harici fotoğraf kuyruğa eklendi.';
+          _photoFeedbackIsError = false;
         });
       }
     } on AdminApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _isPhotoBusy = false;
-        _errorMessage = e.message;
+        _photoFeedback = e.message;
+        _photoFeedbackIsError = true;
       });
     }
   }
@@ -390,13 +416,15 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
             .map((p) => p.id == updated.id ? updated : p)
             .toList()
           ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+        _hasMediaChanged = true;
         _isPhotoBusy = false;
       });
     } on AdminApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _isPhotoBusy = false;
-        _errorMessage = e.message;
+        _photoFeedback = e.message;
+        _photoFeedbackIsError = true;
       });
     } finally {
       captionCtrl.dispose();
@@ -414,13 +442,17 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
       if (!mounted) return;
       setState(() {
         _serverPhotos = _serverPhotos.where((p) => p.id != photo.id).toList();
+        _hasMediaChanged = true;
         _isPhotoBusy = false;
+        _photoFeedback = 'Fotoğraf silindi.';
+        _photoFeedbackIsError = false;
       });
     } on AdminApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _isPhotoBusy = false;
-        _errorMessage = e.message;
+        _photoFeedback = e.message;
+        _photoFeedbackIsError = true;
       });
     }
   }
@@ -429,11 +461,13 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     setState(() {
       _isVideoBusy = true;
       _errorMessage = null;
+      _videoFeedback = null;
+      _videoFeedbackIsError = false;
     });
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: const ['mp4', 'webm', 'mov'],
+        allowedExtensions: const ['mp4', 'webm', 'mov', 'm4v'],
       );
       if (!mounted) return;
       if (files.isEmpty) {
@@ -458,7 +492,11 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
       }
 
       if (payloads.isEmpty) {
-        setState(() => _isVideoBusy = false);
+        setState(() {
+          _isVideoBusy = false;
+          _videoFeedback = 'Seçilen video dosyası okunamadı veya boş.';
+          _videoFeedbackIsError = true;
+        });
         return;
       }
 
@@ -472,7 +510,10 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
           _serverVideos = [..._serverVideos, ...uploaded];
           _videoTitleController.clear();
           _videoCaptionController.clear();
+          _hasMediaChanged = true;
           _isVideoBusy = false;
+          _videoFeedback = '${uploaded.length} video sunucuya yüklendi.';
+          _videoFeedbackIsError = false;
         });
       } else {
         setState(() {
@@ -480,19 +521,23 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
           _videoTitleController.clear();
           _videoCaptionController.clear();
           _isVideoBusy = false;
+          _videoFeedback = '${payloads.length} video kuyruğa eklendi.';
+          _videoFeedbackIsError = false;
         });
       }
     } on AdminApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _isVideoBusy = false;
-        _errorMessage = e.message;
+        _videoFeedback = e.message;
+        _videoFeedbackIsError = true;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isVideoBusy = false;
-        _errorMessage = 'Video seçilirken veya yüklenirken hata oluştu.';
+        _videoFeedback = 'Video seçilirken veya yüklenirken hata oluştu.';
+        _videoFeedbackIsError = true;
       });
     }
   }
@@ -508,6 +553,8 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     setState(() {
       _isVideoBusy = true;
       _errorMessage = null;
+      _videoFeedback = null;
+      _videoFeedbackIsError = false;
     });
 
     try {
@@ -524,7 +571,10 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
           _externalVideoUrlController.clear();
           _videoTitleController.clear();
           _videoCaptionController.clear();
+          _hasMediaChanged = true;
           _isVideoBusy = false;
+          _videoFeedback = 'Harici video eklendi.';
+          _videoFeedbackIsError = false;
         });
       } else {
         setState(() {
@@ -537,13 +587,16 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
           _videoTitleController.clear();
           _videoCaptionController.clear();
           _isVideoBusy = false;
+          _videoFeedback = 'Harici video kuyruğa eklendi.';
+          _videoFeedbackIsError = false;
         });
       }
     } on AdminApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _isVideoBusy = false;
-        _errorMessage = e.message;
+        _videoFeedback = e.message;
+        _videoFeedbackIsError = true;
       });
     }
   }
@@ -615,13 +668,15 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
             .map((v) => v.id == updated.id ? updated : v)
             .toList()
           ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+        _hasMediaChanged = true;
         _isVideoBusy = false;
       });
     } on AdminApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _isVideoBusy = false;
-        _errorMessage = e.message;
+        _videoFeedback = e.message;
+        _videoFeedbackIsError = true;
       });
     } finally {
       titleCtrl.dispose();
@@ -640,13 +695,17 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
       if (!mounted) return;
       setState(() {
         _serverVideos = _serverVideos.where((v) => v.id != video.id).toList();
+        _hasMediaChanged = true;
         _isVideoBusy = false;
+        _videoFeedback = 'Video silindi.';
+        _videoFeedbackIsError = false;
       });
     } on AdminApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _isVideoBusy = false;
-        _errorMessage = e.message;
+        _videoFeedback = e.message;
+        _videoFeedbackIsError = true;
       });
     }
   }
@@ -804,7 +863,9 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                     ),
                   ),
                   IconButton(
-                    onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
+                    onPressed: _isSaving
+                        ? null
+                        : () => Navigator.of(context).pop(_hasMediaChanged),
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ],
@@ -1188,7 +1249,9 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   OutlinedButton(
-                    onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
+                    onPressed: _isSaving
+                        ? null
+                        : () => Navigator.of(context).pop(_hasMediaChanged),
                     child: const Text('İptal'),
                   ),
                   const SizedBox(width: 12),
@@ -1340,6 +1403,13 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
               ),
             ],
           ),
+          if (_photoFeedback != null) ...[
+            const SizedBox(height: 10),
+            _buildInlineFeedback(
+              _photoFeedback!,
+              isError: _photoFeedbackIsError,
+            ),
+          ],
           if (_serverPhotos.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(
@@ -1520,7 +1590,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                 ),
               ),
               Text(
-                'MP4, WebM, MOV • Maks. 50 MB',
+                'MP4, WebM, MOV • Maks. 500 MB',
                 style: TextStyle(
                   fontSize: 11.5,
                   color: palette.mutedInk,
@@ -1603,6 +1673,13 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
               ),
             ],
           ),
+          if (_videoFeedback != null) ...[
+            const SizedBox(height: 10),
+            _buildInlineFeedback(
+              _videoFeedback!,
+              isError: _videoFeedbackIsError,
+            ),
+          ],
           if (_serverVideos.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(
@@ -1764,6 +1841,40 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInlineFeedback(String message, {required bool isError}) {
+    final palette = context.palette;
+    final color = isError ? palette.errorColor : palette.primary;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: palette.isDark ? 0.18 : 0.10),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.42)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isError ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
+            size: 16,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ),
         ],
       ),
     );

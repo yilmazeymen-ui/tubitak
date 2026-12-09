@@ -183,7 +183,9 @@ class AdminApiService {
     }
 
     try {
-      final streamed = await _client.send(request).timeout(timeout);
+      final streamed = await _client.send(request).timeout(
+            const Duration(seconds: 60),
+          );
       final response = await http.Response.fromStream(streamed);
       _ensureSuccess(response);
       final list = _decodeList(response);
@@ -276,7 +278,7 @@ class AdminApiService {
 
     try {
       final streamed = await _client.send(request).timeout(
-            const Duration(seconds: 120),
+            const Duration(minutes: 10),
           );
       final response = await http.Response.fromStream(streamed);
       _ensureSuccess(response);
