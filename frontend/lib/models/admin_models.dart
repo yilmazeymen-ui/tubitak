@@ -142,6 +142,55 @@ class AdminPhotoItem {
       ApiConfig.resolveMediaUrl(assetPath, customBaseUrl: customBaseUrl);
 }
 
+class AdminVideoItem {
+  const AdminVideoItem({
+    required this.id,
+    required this.title,
+    required this.videoUrl,
+    required this.caption,
+    this.durationSeconds,
+    this.fileSizeBytes,
+    this.contentType,
+    required this.sortOrder,
+  });
+
+  factory AdminVideoItem.fromJson(Map<String, dynamic> json) {
+    return AdminVideoItem(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      title: json['title'] as String? ?? '',
+      videoUrl: json['videoUrl'] as String? ?? '',
+      caption: json['caption'] as String? ?? '',
+      durationSeconds: (json['durationSeconds'] as num?)?.toDouble(),
+      fileSizeBytes: (json['fileSizeBytes'] as num?)?.toInt(),
+      contentType: json['contentType'] as String?,
+      sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 1,
+    );
+  }
+
+  final int id;
+  final String title;
+  final String videoUrl;
+  final String caption;
+  final double? durationSeconds;
+  final int? fileSizeBytes;
+  final String? contentType;
+  final int sortOrder;
+
+  bool get isLocalUpload => videoUrl.startsWith('/uploads/');
+
+  String resolvedUrl({String? customBaseUrl}) =>
+      ApiConfig.resolveMediaUrl(videoUrl, customBaseUrl: customBaseUrl);
+
+  String? get formattedFileSize {
+    final bytes = fileSizeBytes;
+    if (bytes == null || bytes <= 0) return null;
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+}
+
 class AdminPlaceItem {
   const AdminPlaceItem({
     required this.id,
@@ -173,6 +222,7 @@ class AdminPlaceItem {
     required this.culturalNote,
     required this.address,
     required this.photos,
+    this.videos = const [],
     required this.sources,
     this.arHeightMeters = 2.0,
     this.arEnabled = true,
@@ -185,6 +235,7 @@ class AdminPlaceItem {
 
   factory AdminPlaceItem.fromJson(Map<String, dynamic> json) {
     final photosJson = json['photos'] as List<dynamic>? ?? const [];
+    final videosJson = json['videos'] as List<dynamic>? ?? const [];
     final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
 
     return AdminPlaceItem(
@@ -223,6 +274,9 @@ class AdminPlaceItem {
       address: json['address'] as String? ?? '',
       photos: photosJson
           .map((e) => AdminPhotoItem.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      videos: videosJson
+          .map((e) => AdminVideoItem.fromJson(e as Map<String, dynamic>))
           .toList(),
       sources: sourcesJson.map((e) => e.toString()).toList(),
       arHeightMeters: (json['arHeightMeters'] as num?)?.toDouble() ?? 2.0,
@@ -265,6 +319,7 @@ class AdminPlaceItem {
   final String culturalNote;
   final String address;
   final List<AdminPhotoItem> photos;
+  final List<AdminVideoItem> videos;
   final List<String> sources;
   final double arHeightMeters;
   final bool arEnabled;

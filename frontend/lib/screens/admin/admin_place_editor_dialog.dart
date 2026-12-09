@@ -51,6 +51,9 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
 
   final _externalPhotoUrlController = TextEditingController();
   final _photoCaptionController = TextEditingController();
+  final _externalVideoUrlController = TextEditingController();
+  final _videoTitleController = TextEditingController();
+  final _videoCaptionController = TextEditingController();
 
   late int _cityId;
   late String _category;
@@ -61,12 +64,16 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
 
   late LatLng _selectedLocation;
   late List<AdminPhotoItem> _serverPhotos;
+  late List<AdminVideoItem> _serverVideos;
   final List<PhotoUploadPayload> _queuedUploads = [];
   final List<Map<String, String>> _queuedExternalPhotos = [];
+  final List<VideoUploadPayload> _queuedVideoUploads = [];
+  final List<Map<String, String>> _queuedExternalVideos = [];
   PhotoPeriod _newPhotoPeriod = PhotoPeriod.old;
 
   bool _isSaving = false;
   bool _isPhotoBusy = false;
+  bool _isVideoBusy = false;
   String? _errorMessage;
 
   bool get _isEditing => widget.existingPlace != null;
@@ -119,6 +126,7 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     );
 
     _serverPhotos = List<AdminPhotoItem>.from(p?.photos ?? const []);
+    _serverVideos = List<AdminVideoItem>.from(p?.videos ?? const []);
   }
 
   CityItem? _findCity(int id) {
@@ -145,6 +153,9 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     _sourcesController.dispose();
     _externalPhotoUrlController.dispose();
     _photoCaptionController.dispose();
+    _externalVideoUrlController.dispose();
+    _videoTitleController.dispose();
+    _videoCaptionController.dispose();
     super.dispose();
   }
 
@@ -414,6 +425,232 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
     }
   }
 
+  Future<void> _pickAndUploadVideos() async {
+    setState(() {
+      _isVideoBusy = true;
+      _errorMessage = null;
+    });
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['mp4', 'webm', 'mov'],
+      );
+      if (!mounted) return;
+      if (files.isEmpty) {
+        setState(() => _isVideoBusy = false);
+        return;
+      }
+
+      final customTitle = _videoTitleController.text.trim();
+      final customCaption = _videoCaptionController.text.trim();
+      final payloads = <VideoUploadPayload>[];
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        if (bytes.isEmpty) continue;
+        payloads.add(
+          VideoUploadPayload(
+            bytes: bytes,
+            filename: file.name,
+            title: customTitle,
+            caption: customCaption,
+          ),
+        );
+      }
+
+      if (payloads.isEmpty) {
+        setState(() => _isVideoBusy = false);
+        return;
+      }
+
+      if (_isEditing) {
+        final uploaded = await widget.apiService.uploadVideos(
+          widget.existingPlace!.id,
+          payloads,
+        );
+        if (!mounted) return;
+        setState(() {
+          _serverVideos = [..._serverVideos, ...uploaded];
+          _videoTitleController.clear();
+          _videoCaptionController.clear();
+          _isVideoBusy = false;
+        });
+      } else {
+        setState(() {
+          _queuedVideoUploads.addAll(payloads);
+          _videoTitleController.clear();
+          _videoCaptionController.clear();
+          _isVideoBusy = false;
+        });
+      }
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVideoBusy = false;
+        _errorMessage = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isVideoBusy = false;
+        _errorMessage = 'Video seçilirken veya yüklenirken hata oluştu.';
+      });
+    }
+  }
+
+  Future<void> _addExternalVideoUrl() async {
+    final url = _externalVideoUrlController.text.trim();
+    if (url.isEmpty) return;
+
+    final rawTitle = _videoTitleController.text.trim();
+    final title = rawTitle.isNotEmpty ? rawTitle : 'Video';
+    final caption = _videoCaptionController.text.trim();
+
+    setState(() {
+      _isVideoBusy = true;
+      _errorMessage = null;
+    });
+
+    try {
+      if (_isEditing) {
+        final created = await widget.apiService.addExternalVideo(
+          widget.existingPlace!.id,
+          title: title,
+          videoUrl: url,
+          caption: caption,
+        );
+        if (!mounted) return;
+        setState(() {
+          _serverVideos = [..._serverVideos, created];
+          _externalVideoUrlController.clear();
+          _videoTitleController.clear();
+          _videoCaptionController.clear();
+          _isVideoBusy = false;
+        });
+      } else {
+        setState(() {
+          _queuedExternalVideos.add({
+            'title': title,
+            'videoUrl': url,
+            'caption': caption,
+          });
+          _externalVideoUrlController.clear();
+          _videoTitleController.clear();
+          _videoCaptionController.clear();
+          _isVideoBusy = false;
+        });
+      }
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVideoBusy = false;
+        _errorMessage = e.message;
+      });
+    }
+  }
+
+  Future<void> _editServerVideo(AdminVideoItem video) async {
+    final titleCtrl = TextEditingController(text: video.title);
+    final captionCtrl = TextEditingController(text: video.caption);
+    final orderCtrl = TextEditingController(text: '${video.sortOrder}');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Video Bilgilerini Düzenle'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(labelText: 'Video Başlığı *'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: captionCtrl,
+              decoration: const InputDecoration(labelText: 'Açıklama'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: orderCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Sıra No'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('İptal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) {
+      titleCtrl.dispose();
+      captionCtrl.dispose();
+      orderCtrl.dispose();
+      return;
+    }
+
+    setState(() {
+      _isVideoBusy = true;
+      _errorMessage = null;
+    });
+    try {
+      final updated = await widget.apiService.updateVideo(
+        widget.existingPlace!.id,
+        video.id,
+        title: titleCtrl.text.trim(),
+        caption: captionCtrl.text.trim(),
+        sortOrder: int.tryParse(orderCtrl.text.trim()),
+      );
+      if (!mounted) return;
+      setState(() {
+        _serverVideos = _serverVideos
+            .map((v) => v.id == updated.id ? updated : v)
+            .toList()
+          ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+        _isVideoBusy = false;
+      });
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVideoBusy = false;
+        _errorMessage = e.message;
+      });
+    } finally {
+      titleCtrl.dispose();
+      captionCtrl.dispose();
+      orderCtrl.dispose();
+    }
+  }
+
+  Future<void> _deleteServerVideo(AdminVideoItem video) async {
+    setState(() {
+      _isVideoBusy = true;
+      _errorMessage = null;
+    });
+    try {
+      await widget.apiService.deleteVideo(widget.existingPlace!.id, video.id);
+      if (!mounted) return;
+      setState(() {
+        _serverVideos = _serverVideos.where((v) => v.id != video.id).toList();
+        _isVideoBusy = false;
+      });
+    } on AdminApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVideoBusy = false;
+        _errorMessage = e.message;
+      });
+    }
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -481,6 +718,20 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
         savedPlace = await widget.apiService.createPlace(payload);
         if (_queuedUploads.isNotEmpty) {
           await widget.apiService.uploadPhotos(savedPlace.id, _queuedUploads);
+        }
+        if (_queuedVideoUploads.isNotEmpty) {
+          await widget.apiService.uploadVideos(
+            savedPlace.id,
+            _queuedVideoUploads,
+          );
+        }
+        for (final extVideo in _queuedExternalVideos) {
+          await widget.apiService.addExternalVideo(
+            savedPlace.id,
+            title: extVideo['title'] ?? 'Video',
+            videoUrl: extVideo['videoUrl'] ?? '',
+            caption: extVideo['caption'] ?? '',
+          );
         }
       }
 
@@ -919,6 +1170,10 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
 
                       // Fotoğraf Yönetimi
                       _buildPhotoSection(),
+                      const SizedBox(height: 16),
+
+                      // Video Yönetimi
+                      _buildVideoSection(),
                     ],
                   ),
                 ),
@@ -1221,6 +1476,289 @@ class _AdminPlaceEditorDialogState extends State<AdminPlaceEditorDialog> {
                   (entry) => Chip(
                     label: Text(entry.value['url'] ?? 'URL'),
                     onDeleted: () => setState(() => _queuedExternalPhotos.removeAt(entry.key)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVideoSection() {
+    final palette = context.palette;
+    final totalCount = _isEditing
+        ? _serverVideos.length
+        : _queuedVideoUploads.length + _queuedExternalVideos.length;
+
+    return Container(
+      key: const ValueKey('admin_place_editor_video_section'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.isDark ? palette.elevatedSurface : palette.pageBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.videocam_rounded, color: palette.accentText, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _isEditing
+                      ? 'Sunucu Videoları ($totalCount/5)'
+                      : 'Yüklenecek Videolar ($totalCount/5)',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: palette.heading,
+                  ),
+                ),
+              ),
+              Text(
+                'MP4, WebM, MOV • Maks. 50 MB',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: palette.mutedInk,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _videoTitleController,
+                  decoration: const InputDecoration(
+                    labelText: 'Video Başlığı (Opsiyonel)',
+                    hintText: 'Örn: Drone Çekimi',
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _videoCaptionController,
+                  decoration: const InputDecoration(
+                    labelText: 'Video Açıklaması (Opsiyonel)',
+                    hintText: 'Örn: Kordon boyu kısa tanıtım',
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: _isVideoBusy || totalCount >= 5
+                    ? null
+                    : _pickAndUploadVideos,
+                icon: _isVideoBusy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.video_call_rounded, size: 19),
+                label: Text(
+                  _isEditing
+                      ? 'Sunucuya Video Yükle'
+                      : 'Bilgisayardan Video Seç',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _externalVideoUrlController,
+                  decoration: const InputDecoration(
+                    hintText:
+                        'veya harici video URL\'si (https://... YouTube / MP4)',
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: _isVideoBusy || totalCount >= 5
+                    ? null
+                    : _addExternalVideoUrl,
+                child: const Text('URL Ekle'),
+              ),
+            ],
+          ),
+          if (_serverVideos.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: _serverVideos.map((video) {
+                final sizeLabel = video.formattedFileSize;
+                return Container(
+                  width: 215,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: palette.cardSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF6D28D9)
+                                  .withValues(alpha: palette.isDark ? 0.25 : 0.12),
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              video.isLocalUpload
+                                  ? Icons.videocam_rounded
+                                  : Icons.link_rounded,
+                              size: 18,
+                              color: palette.isDark
+                                  ? const Color(0xFFC4B5FD)
+                                  : const Color(0xFF6D28D9),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  video.title.isEmpty ? 'Video' : video.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.heading,
+                                  ),
+                                ),
+                                Text(
+                                  video.isLocalUpload
+                                      ? (sizeLabel != null
+                                          ? 'Sunucu • $sizeLabel'
+                                          : 'Sunucu Dosyası')
+                                      : 'Harici URL',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: palette.mutedInk,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (video.caption.trim().isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          video.caption,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: palette.mutedInk,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Sıra: ${video.sortOrder}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: palette.mutedInk,
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Düzenle',
+                                iconSize: 16,
+                                visualDensity: VisualDensity.compact,
+                                onPressed: _isVideoBusy
+                                    ? null
+                                    : () => _editServerVideo(video),
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  color: palette.accentText,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Sil',
+                                iconSize: 16,
+                                visualDensity: VisualDensity.compact,
+                                onPressed: _isVideoBusy
+                                    ? null
+                                    : () => _deleteServerVideo(video),
+                                icon: Icon(
+                                  Icons.delete_outline,
+                                  color: palette.errorColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+          if (!_isEditing &&
+              (_queuedVideoUploads.isNotEmpty ||
+                  _queuedExternalVideos.isNotEmpty)) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ..._queuedVideoUploads.asMap().entries.map(
+                  (entry) => Chip(
+                    avatar: const Icon(Icons.videocam_rounded, size: 16),
+                    label: Text(entry.value.filename),
+                    onDeleted: () => setState(
+                      () => _queuedVideoUploads.removeAt(entry.key),
+                    ),
+                  ),
+                ),
+                ..._queuedExternalVideos.asMap().entries.map(
+                  (entry) => Chip(
+                    avatar: const Icon(Icons.link_rounded, size: 16),
+                    label: Text(entry.value['title'] ?? 'Video URL'),
+                    onDeleted: () => setState(
+                      () => _queuedExternalVideos.removeAt(entry.key),
+                    ),
                   ),
                 ),
               ],

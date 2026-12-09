@@ -174,6 +174,7 @@ public static class SubmissionEndpoints
                 .AsNoTracking()
                 .Include(p => p.City)
                 .Include(p => p.Photos)
+                .Include(p => p.Videos)
                 .Include(p => p.Sources)
                 .Where(p => p.SubmittedByUserId == userId)
                 .OrderByDescending(p => p.CreatedAtUtc)
@@ -220,6 +221,7 @@ public static class SubmissionEndpoints
             var place = await dbContext.HistoricalPlaces
                 .Include(p => p.City)
                 .Include(p => p.Photos)
+                .Include(p => p.Videos)
                 .Include(p => p.Sources)
                 .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 

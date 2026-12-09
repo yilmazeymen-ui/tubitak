@@ -512,6 +512,7 @@ public static class AuthEndpoints
             AppDbContext dbContext,
             IPasswordHasher<User> passwordHasher,
             LocalPhotoStorageService storageService,
+            LocalVideoStorageService videoStorageService,
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
@@ -552,7 +553,7 @@ public static class AuthEndpoints
                 }
             }
 
-            var orphanPhotoPaths = await PreserveUserHistoryBeforeDeleteAsync(dbContext, user, cancellationToken);
+            var (orphanPhotoPaths, orphanVideoPaths) = await PreserveUserHistoryBeforeDeleteAsync(dbContext, user, cancellationToken);
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.Auth,
@@ -577,6 +578,11 @@ public static class AuthEndpoints
                 storageService.TryDeleteLocalFile(path);
             }
 
+            foreach (var path in orphanVideoPaths)
+            {
+                videoStorageService.TryDeleteLocalFile(path);
+            }
+
             return Results.Ok(new { message = "Hesabınız kalıcı olarak silindi." });
         })
         .RequireAuthorization()
@@ -586,23 +592,26 @@ public static class AuthEndpoints
         return app;
     }
 
-    internal static async Task<List<string>> PreserveUserHistoryBeforeDeleteAsync(
+    internal static async Task<(List<string> PhotoPaths, List<string> VideoPaths)> PreserveUserHistoryBeforeDeleteAsync(
         AppDbContext dbContext,
         User user,
         CancellationToken cancellationToken)
     {
         var submittedPlaces = await dbContext.HistoricalPlaces
             .Include(p => p.Photos)
+            .Include(p => p.Videos)
             .Where(p => p.SubmittedByUserId == user.Id)
             .ToListAsync(cancellationToken);
 
         var orphanPhotoPaths = new List<string>();
+        var orphanVideoPaths = new List<string>();
 
         foreach (var place in submittedPlaces)
         {
             if (place.Status != ModerationStatus.Approved)
             {
                 orphanPhotoPaths.AddRange(place.Photos.Select(p => p.AssetPath));
+                orphanVideoPaths.AddRange(place.Videos.Select(v => v.VideoUrl));
                 dbContext.HistoricalPlaces.Remove(place);
             }
             else
@@ -623,7 +632,7 @@ public static class AuthEndpoints
             place.ReviewedByUserId = null;
         }
 
-        return orphanPhotoPaths;
+        return (orphanPhotoPaths, orphanVideoPaths);
     }
 
     private static bool IsValidEmail(string email)

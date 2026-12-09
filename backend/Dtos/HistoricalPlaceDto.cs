@@ -7,6 +7,30 @@ public record PlacePhotoDto(
     string Caption
 );
 
+public record PlaceVideoDto(
+    int Id,
+    string Title,
+    string VideoUrl,
+    string Caption,
+    double? DurationSeconds,
+    long? FileSizeBytes,
+    string? ContentType,
+    int SortOrder
+)
+{
+    public static PlaceVideoDto FromEntity(PlaceVideo video) =>
+        new(
+            Id: video.Id,
+            Title: video.Title,
+            VideoUrl: video.VideoUrl,
+            Caption: video.Caption,
+            DurationSeconds: video.DurationSeconds,
+            FileSizeBytes: video.FileSizeBytes,
+            ContentType: video.ContentType,
+            SortOrder: video.SortOrder
+        );
+}
+
 public record HistoricalPlaceDto(
     string Id,
     int StopNumber,
@@ -36,7 +60,8 @@ public record HistoricalPlaceDto(
     string? ArShortGuide = null,
     ArAudioTrackDto? ArAudioTrack = null,
     bool ArAudioAutoPlay = true,
-    IReadOnlyList<ArFocusCueDto>? ArFocusCues = null
+    IReadOnlyList<ArFocusCueDto>? ArFocusCues = null,
+    IReadOnlyList<PlaceVideoDto>? Videos = null
 )
 {
     public static HistoricalPlaceDto FromEntity(HistoricalPlace place) =>
@@ -85,6 +110,11 @@ public record HistoricalPlaceDto(
                 .OrderBy(c => c.StartSeconds)
                 .ThenBy(c => c.SortOrder)
                 .Select(ArFocusCueDto.FromEntity)
+                .ToList(),
+            Videos: place.Videos
+                .OrderBy(v => v.SortOrder)
+                .ThenBy(v => v.Id)
+                .Select(PlaceVideoDto.FromEntity)
                 .ToList()
         );
 }

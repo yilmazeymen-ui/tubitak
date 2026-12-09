@@ -30,6 +30,22 @@ class PhotoUploadPayload {
   final String caption;
 }
 
+class VideoUploadPayload {
+  const VideoUploadPayload({
+    required this.bytes,
+    required this.filename,
+    this.title = '',
+    this.caption = '',
+    this.durationSeconds,
+  });
+
+  final Uint8List bytes;
+  final String filename;
+  final String title;
+  final String caption;
+  final double? durationSeconds;
+}
+
 class AdminApiService {
   AdminApiService({
     required this.token,
@@ -224,6 +240,112 @@ class AdminApiService {
 
   Future<void> deletePhoto(String placeId, int photoId) async {
     final uri = Uri.parse('$baseUrl/api/submissions/$placeId/photos/$photoId');
+    await _send(() => _client.delete(uri, headers: _authHeaders));
+  }
+
+  // --- Video Yönetimi ---
+
+  Future<List<AdminVideoItem>> uploadVideos(
+    String placeId,
+    List<VideoUploadPayload> videos,
+  ) async {
+    final uri = Uri.parse('$baseUrl/api/admin/places/$placeId/videos/upload');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Authorization'] = 'Bearer $token'
+      ..headers['Accept'] = 'application/json';
+
+    for (final item in videos) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'files',
+          item.bytes,
+          filename: item.filename,
+        ),
+      );
+      if (item.title.trim().isNotEmpty) {
+        request.fields['title'] = item.title.trim();
+      }
+      if (item.caption.trim().isNotEmpty) {
+        request.fields['caption'] = item.caption.trim();
+      }
+      if (item.durationSeconds != null && item.durationSeconds! > 0) {
+        request.fields['durationSeconds'] =
+            item.durationSeconds!.toStringAsFixed(2);
+      }
+    }
+
+    try {
+      final streamed = await _client.send(request).timeout(
+            const Duration(seconds: 120),
+          );
+      final response = await http.Response.fromStream(streamed);
+      _ensureSuccess(response);
+      final list = _decodeList(response);
+      return list
+          .map((e) => AdminVideoItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on AdminApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const AdminApiException('Video yüklenirken zaman aşımı oluştu.');
+    } on Exception {
+      throw const AdminApiException(
+        'Video yüklenemedi. Sunucu bağlantısını kontrol edin.',
+      );
+    }
+  }
+
+  Future<AdminVideoItem> addExternalVideo(
+    String placeId, {
+    required String title,
+    required String videoUrl,
+    String? caption,
+    double? durationSeconds,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/places/$placeId/videos/external');
+    final response = await _send(
+      () => _client.post(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'title': title.trim(),
+          'videoUrl': videoUrl.trim(),
+          'caption': caption?.trim() ?? '',
+          if (durationSeconds != null && durationSeconds > 0)
+            'durationSeconds': durationSeconds,
+        }),
+      ),
+    );
+    return AdminVideoItem.fromJson(_decodeMap(response));
+  }
+
+  Future<AdminVideoItem> updateVideo(
+    String placeId,
+    int videoId, {
+    String? title,
+    String? caption,
+    double? durationSeconds,
+    int? sortOrder,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/admin/places/$placeId/videos/$videoId');
+    final response = await _send(
+      () => _client.put(
+        uri,
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'title': ?title?.trim(),
+          'caption': ?caption?.trim(),
+          if (durationSeconds != null && durationSeconds > 0)
+            'durationSeconds': durationSeconds,
+          'sortOrder': ?sortOrder,
+        }),
+      ),
+    );
+    return AdminVideoItem.fromJson(_decodeMap(response));
+  }
+
+  Future<void> deleteVideo(String placeId, int videoId) async {
+    final uri = Uri.parse('$baseUrl/api/admin/places/$placeId/videos/$videoId');
     await _send(() => _client.delete(uri, headers: _authHeaders));
   }
 

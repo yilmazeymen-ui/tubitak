@@ -17,6 +17,10 @@ public static class SubmissionLimits
     public const int MaxPhotosPerPlace = 20;
     public const int MaxPhotoUrlLength = 500;
     public const int MaxPhotoCaptionLength = 500;
+    public const int MaxVideosPerPlace = 5;
+    public const int MaxVideoTitleLength = 200;
+    public const int MaxVideoUrlLength = 500;
+    public const int MaxVideoCaptionLength = 500;
     public const int MaxRejectionReasonLength = 1000;
     public const int DefaultMaxOpenSubmissionsPerUser = 5;
     public const string DefaultSymbolType = "trojanHorse";
@@ -224,6 +228,57 @@ public static class SubmissionLimits
         if (existingPhotoCount + validated.Count > MaxPhotosPerPlace)
         {
             return $"Bir mekan için en fazla {MaxPhotosPerPlace} fotoğraf eklenebilir.";
+        }
+
+        return null;
+    }
+
+    public static string? ValidateExternalVideoUrl(string? rawUrl, out string normalizedUrl)
+    {
+        normalizedUrl = string.Empty;
+        var trimmed = rawUrl?.Trim() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return "Geçerli bir https video URL'si giriniz.";
+        }
+
+        if (trimmed.Length > MaxVideoUrlLength)
+        {
+            return $"Video URL'si en fazla {MaxVideoUrlLength} karakter olabilir.";
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return "Video URL'si geçerli bir https adresi olmalıdır.";
+        }
+
+        var canonical = uri.ToString();
+        if (canonical.Length > MaxVideoUrlLength)
+        {
+            return $"Video URL'si en fazla {MaxVideoUrlLength} karakter olabilir.";
+        }
+
+        normalizedUrl = canonical;
+        return null;
+    }
+
+    public static string? ValidateVideoTitle(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > MaxVideoTitleLength)
+        {
+            return $"Video başlığı zorunludur ve en fazla {MaxVideoTitleLength} karakter olabilir.";
+        }
+
+        return null;
+    }
+
+    public static string? ValidateVideoCaption(string? caption)
+    {
+        if (!string.IsNullOrEmpty(caption) && caption.Trim().Length > MaxVideoCaptionLength)
+        {
+            return $"Video açıklaması en fazla {MaxVideoCaptionLength} karakter olabilir.";
         }
 
         return null;

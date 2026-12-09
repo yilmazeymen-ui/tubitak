@@ -44,6 +44,7 @@ public class HistoricalPlace
     public string? RejectionReason { get; set; }
 
     public ICollection<PlacePhoto> Photos { get; set; } = [];
+    public ICollection<PlaceVideo> Videos { get; set; } = [];
     public ICollection<PlaceSource> Sources { get; set; } = [];
     public ICollection<ArFocusCue> ArFocusCues { get; set; } = [];
 }

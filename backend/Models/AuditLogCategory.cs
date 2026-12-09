@@ -7,5 +7,6 @@ public enum AuditLogCategory
     Photo = 2,
     User = 3,
     City = 4,
-    System = 5
+    System = 5,
+    Video = 6
 }

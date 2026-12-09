@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../models/historical_place.dart';
 import '../theme/app_theme.dart';
 import 'place_symbol.dart';
+import 'place_video_player.dart';
 import 'vector_icons.dart';
 
 /// Haritada bir sembole tıklandığında açılan fotoğraf galerisi ve bilgi paneli.
@@ -49,6 +50,7 @@ class PlaceDetailPanel extends StatefulWidget {
 
 class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
   static const Color _oldBadgeColor = Color(0xFF7C4D1E);
+  static const Color _videoBadgeColor = Color(0xFF6D28D9);
 
   PageController _pageController = PageController();
   PhotoPeriodFilter _selectedPeriodFilter = PhotoPeriodFilter.all;
@@ -78,6 +80,8 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
 
   List<PlacePhoto> _filteredPhotos(List<PlacePhoto> allPhotos) {
     switch (_selectedPeriodFilter) {
+      case PhotoPeriodFilter.video:
+        return const [];
       case PhotoPeriodFilter.all:
         return allPhotos;
       case PhotoPeriodFilter.old:
@@ -118,6 +122,20 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
     );
   }
 
+  void _openFullscreenVideo(BuildContext context, List<PlaceVideo> videos) {
+    if (videos.isEmpty) return;
+    final safeIndex = _photoIndex.clamp(0, videos.length - 1);
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (context) => FullscreenVideoDialog(
+        place: widget.place,
+        videos: videos,
+        initialIndex: safeIndex,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -125,6 +143,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
     final accent = place.category.color;
     final readableAccent = palette.readableAccent(accent);
     final allPhotos = place.photos;
+    final allVideos = place.videos;
     final oldCount =
         allPhotos.where((p) => p.period == PhotoPeriod.old).length;
     final currentCount =
@@ -160,18 +179,28 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
                       ),
                     ),
                   ),
-                // 1. Çoklu fotoğraf galerisi (Eski / Yeni dönem filtreli)
-                _buildPhotoCarousel(
-                  context,
-                  place,
-                  accent,
-                  filteredPhotos,
-                  hasAnyPhotos: allPhotos.isNotEmpty,
-                ),
+                // 1. Çoklu fotoğraf ve video galerisi (Video / Tümü / Eski / Yeni)
+                if (_selectedPeriodFilter == PhotoPeriodFilter.video)
+                  _buildVideoCarousel(
+                    context,
+                    place,
+                    accent,
+                    allVideos,
+                    hasAnyPhotos: allPhotos.isNotEmpty,
+                  )
+                else
+                  _buildPhotoCarousel(
+                    context,
+                    place,
+                    accent,
+                    filteredPhotos,
+                    hasAnyPhotos: allPhotos.isNotEmpty,
+                  ),
 
-                // 1b. Tümü / Eski / Yeni dönem seçim çubuğu
+                // 1b. Video / Tümü / Eski / Yeni medya seçim çubuğu
                 _buildPeriodFilterBar(
                   context,
+                  videoCount: allVideos.length,
                   totalCount: allPhotos.length,
                   oldCount: oldCount,
                   currentCount: currentCount,
@@ -509,6 +538,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
 
   Widget _buildPeriodFilterBar(
     BuildContext context, {
+    required int videoCount,
     required int totalCount,
     required int oldCount,
     required int currentCount,
@@ -529,6 +559,17 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
         ),
         child: Row(
           children: [
+            Expanded(
+              child: _PeriodFilterTab(
+                key: const ValueKey('place_media_tab_video'),
+                label: 'Video ($videoCount)',
+                icon: Icons.videocam_rounded,
+                selected: _selectedPeriodFilter == PhotoPeriodFilter.video,
+                activeColor: _videoBadgeColor,
+                onTap: () => _selectPeriodFilter(PhotoPeriodFilter.video),
+              ),
+            ),
+            const SizedBox(width: 3),
             Expanded(
               child: _PeriodFilterTab(
                 label: 'Tümü ($totalCount)',
@@ -560,6 +601,164 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildVideoCarousel(
+    BuildContext context,
+    HistoricalPlace place,
+    Color accent,
+    List<PlaceVideo> videos, {
+    required bool hasAnyPhotos,
+  }) {
+    final safeIndex = _photoIndex.clamp(0, videos.isEmpty ? 0 : videos.length - 1);
+    final currentVideo = videos.isNotEmpty ? videos[safeIndex] : null;
+
+    return SizedBox(
+      height: widget.isBottomSheet ? 200 : 235,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (videos.isEmpty)
+            _EmptyPhotoPeriodView(
+              place: place,
+              accent: accent,
+              filter: PhotoPeriodFilter.video,
+              hasAnyPhotos: hasAnyPhotos,
+              onShowAll: () => _selectPeriodFilter(PhotoPeriodFilter.all),
+            )
+          else
+            PageView.builder(
+              key: ValueKey('${place.id}_video'),
+              controller: _pageController,
+              itemCount: videos.length,
+              onPageChanged: (index) => setState(() => _photoIndex = index),
+              itemBuilder: (context, index) {
+                final video = videos[index];
+                return PlaceVideoSlide(
+                  place: place,
+                  video: video,
+                  accent: accent,
+                );
+              },
+            ),
+
+          // Üst sol: Video rozeti
+          if (currentVideo != null)
+            Positioned(
+              top: 12,
+              left: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: _videoBadgeColor.withValues(alpha: 0.90),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.28),
+                    width: 1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.28),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.videocam_rounded,
+                      size: 13,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      videos.length > 1
+                          ? 'Video • ${safeIndex + 1}/${videos.length}'
+                          : (currentVideo.formattedDuration != null
+                              ? 'Video • ${currentVideo.formattedDuration}'
+                              : 'Video'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.15,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // Üst sağ: Özel konum sil, tam ekran & kapat butonları
+          Positioned(
+            top: 12,
+            right: 12,
+            child: Row(
+              children: [
+                if (place.isLocalCustom &&
+                    widget.onDeleteCustomPlace != null) ...[
+                  _CircleOverlayButton(
+                    icon: Icons.delete_outline_rounded,
+                    tooltip: 'Eklenen konumu sil',
+                    onTap: widget.onDeleteCustomPlace!,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (videos.isNotEmpty) ...[
+                  _CircleOverlayButton(
+                    icon: Icons.fullscreen_rounded,
+                    tooltip: 'Tam ekran izle',
+                    onTap: () => _openFullscreenVideo(context, videos),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                _CircleOverlayButton(
+                  icon: Icons.close_rounded,
+                  tooltip: 'Paneli kapat',
+                  onTap: widget.onClose,
+                ),
+              ],
+            ),
+          ),
+
+          // Sol / Sağ geçiş okları
+          if (videos.length > 1) ...[
+            Positioned(
+              left: 10,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _CircleOverlayButton(
+                  icon: Icons.chevron_left_rounded,
+                  tooltip: 'Önceki video',
+                  onTap: () => _goToPhoto(
+                    (safeIndex - 1 + videos.length) % videos.length,
+                    videos.length,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 10,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _CircleOverlayButton(
+                  icon: Icons.chevron_right_rounded,
+                  tooltip: 'Sonraki video',
+                  onTap: () => _goToPhoto(
+                    (safeIndex + 1) % videos.length,
+                    videos.length,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -747,6 +946,7 @@ class _PlaceDetailPanelState extends State<PlaceDetailPanel> {
 
 class _PeriodFilterTab extends StatelessWidget {
   const _PeriodFilterTab({
+    super.key,
     required this.label,
     required this.icon,
     required this.selected,
@@ -770,24 +970,24 @@ class _PeriodFilterTab extends StatelessWidget {
         borderRadius: BorderRadius.circular(9),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 icon,
-                size: 13.5,
+                size: 13,
                 color: selected ? Colors.white : palette.mutedInk,
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 3),
               Flexible(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11.8,
+                    fontSize: 11.2,
                     fontWeight: FontWeight.w700,
                     color: selected ? Colors.white : palette.heading,
                   ),
@@ -875,7 +1075,11 @@ class _EmptyPhotoPeriodView extends StatelessWidget {
     final String subtitle;
     final IconData icon;
 
-    if (!hasAnyPhotos || filter == PhotoPeriodFilter.all) {
+    if (filter == PhotoPeriodFilter.video) {
+      title = 'Video Henüz Eklenmemiş';
+      subtitle = '${place.name} için henüz video yüklenmemiş.';
+      icon = Icons.videocam_off_outlined;
+    } else if (!hasAnyPhotos || filter == PhotoPeriodFilter.all) {
       title = 'Görsel Henüz Eklenmemiş';
       subtitle = '${place.name} için yakında arşiv ve günümüz fotoğrafları eklenecek.';
       icon = Icons.photo_library_outlined;

@@ -100,6 +100,7 @@ enum PhotoPeriod {
 }
 
 enum PhotoPeriodFilter {
+  video('Video'),
   all('Tümü'),
   old('Eski'),
   current('Yeni');
@@ -107,6 +108,82 @@ enum PhotoPeriodFilter {
   const PhotoPeriodFilter(this.label);
 
   final String label;
+}
+
+class PlaceVideo {
+  const PlaceVideo({
+    required this.id,
+    required this.title,
+    required this.videoUrl,
+    required this.caption,
+    this.durationSeconds,
+    this.fileSizeBytes,
+    this.contentType,
+    this.sortOrder = 1,
+  });
+
+  factory PlaceVideo.fromJson(Map<String, dynamic> json) {
+    return PlaceVideo(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      title: json['title'] as String? ?? '',
+      videoUrl: json['videoUrl'] as String? ?? '',
+      caption: json['caption'] as String? ?? '',
+      durationSeconds: (json['durationSeconds'] as num?)?.toDouble(),
+      fileSizeBytes: (json['fileSizeBytes'] as num?)?.toInt(),
+      contentType: json['contentType'] as String?,
+      sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 1,
+    );
+  }
+
+  final int id;
+  final String title;
+  final String videoUrl;
+  final String caption;
+  final double? durationSeconds;
+  final int? fileSizeBytes;
+  final String? contentType;
+  final int sortOrder;
+
+  String get resolvedUrl => ApiConfig.resolveMediaUrl(videoUrl);
+
+  bool get isDirectPlayable {
+    final trimmed = videoUrl.trim().toLowerCase();
+    if (trimmed.isEmpty) return false;
+    if (trimmed.startsWith('/uploads/')) return true;
+    final ct = contentType?.trim().toLowerCase() ?? '';
+    if (ct.startsWith('video/')) return true;
+    final uri = Uri.tryParse(trimmed);
+    final path = uri?.path ?? trimmed;
+    return path.endsWith('.mp4') ||
+        path.endsWith('.webm') ||
+        path.endsWith('.mov') ||
+        path.endsWith('.m4v') ||
+        path.endsWith('.m3u8');
+  }
+
+  String? get formattedDuration {
+    final secs = durationSeconds;
+    if (secs == null || !secs.isFinite || secs <= 0) return null;
+    final totalSeconds = secs.round();
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
+    final seconds = totalSeconds % 60;
+    if (hours > 0) {
+      return '$hours:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    }
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'videoUrl': videoUrl,
+        'caption': caption,
+        if (durationSeconds != null) 'durationSeconds': durationSeconds,
+        if (fileSizeBytes != null) 'fileSizeBytes': fileSizeBytes,
+        if (contentType != null) 'contentType': contentType,
+        'sortOrder': sortOrder,
+      };
 }
 
 class PlacePhoto {
@@ -282,6 +359,7 @@ class HistoricalPlace {
     required this.culturalNote,
     required this.address,
     required this.sources,
+    this.videos = const [],
     this.isLocalCustom = false,
     this.arEnabled = true,
     this.arTriggerRadiusMeters = 150,
@@ -297,6 +375,7 @@ class HistoricalPlace {
     bool? isLocalCustom,
   }) {
     final photosJson = json['photos'] as List<dynamic>? ?? const [];
+    final videosJson = json['videos'] as List<dynamic>? ?? const [];
     final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
     final arTrackJson = json['arAudioTrack'] as Map<String, dynamic>?;
     final arCuesJson = json['arFocusCues'] as List<dynamic>? ?? const [];
@@ -317,6 +396,9 @@ class HistoricalPlace {
       imageFolder: json['imageFolder'] as String? ?? '',
       photos: photosJson
           .map((item) => PlacePhoto.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      videos: videosJson
+          .map((item) => PlaceVideo.fromJson(item as Map<String, dynamic>))
           .toList(),
       summary: json['summary'] as String? ?? '',
       history: json['history'] as String? ?? '',
@@ -350,6 +432,7 @@ class HistoricalPlace {
   final PlaceSymbolType symbolType;
   final String imageFolder;
   final List<PlacePhoto> photos;
+  final List<PlaceVideo> videos;
   final String summary;
   final String history;
   final String culturalNote;
@@ -415,6 +498,8 @@ class HistoricalPlace {
         'symbolType': symbolType.name,
         'imageFolder': imageFolder,
         'photos': photos.map((p) => p.toJson()).toList(),
+        if (videos.isNotEmpty)
+          'videos': videos.map((v) => v.toJson()).toList(),
         'summary': summary,
         'history': history,
         'culturalNote': culturalNote,

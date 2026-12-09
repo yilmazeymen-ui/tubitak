@@ -88,7 +88,8 @@ public record MySubmissionDto(
     string CulturalNote,
     string Address,
     IReadOnlyList<SubmissionPhotoDto> Photos,
-    IReadOnlyList<string> Sources
+    IReadOnlyList<string> Sources,
+    IReadOnlyList<PlaceVideoDto>? Videos = null
 )
 {
     public static MySubmissionDto FromEntity(HistoricalPlace place) =>
@@ -123,6 +124,11 @@ public record MySubmissionDto(
             Sources: place.Sources
                 .OrderBy(s => s.SortOrder)
                 .Select(s => s.Name)
+                .ToList(),
+            Videos: place.Videos
+                .OrderBy(v => v.SortOrder)
+                .ThenBy(v => v.Id)
+                .Select(PlaceVideoDto.FromEntity)
                 .ToList()
         );
 }
@@ -164,7 +170,8 @@ public record AdminSubmissionDto(
     string? ArShortGuide = null,
     int? ArAudioTrackId = null,
     bool ArAudioAutoPlay = true,
-    int ArFocusCueCount = 0
+    int ArFocusCueCount = 0,
+    IReadOnlyList<PlaceVideoDto>? Videos = null
 )
 {
     public static AdminSubmissionDto FromEntity(HistoricalPlace place) =>
@@ -211,6 +218,11 @@ public record AdminSubmissionDto(
             ArShortGuide: place.ArShortGuide,
             ArAudioTrackId: place.ArAudioTrackId,
             ArAudioAutoPlay: place.ArAudioAutoPlay,
-            ArFocusCueCount: place.ArFocusCues.Count
+            ArFocusCueCount: place.ArFocusCues.Count,
+            Videos: place.Videos
+                .OrderBy(v => v.SortOrder)
+                .ThenBy(v => v.Id)
+                .Select(PlaceVideoDto.FromEntity)
+                .ToList()
         );
 }

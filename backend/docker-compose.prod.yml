@@ -43,6 +43,7 @@ services:
       SeedAdmin__Password: ${SEED_ADMIN_PASSWORD:-}
       SeedAdmin__DisplayName: ${SEED_ADMIN_DISPLAY_NAME:-Sistem Yöneticisi}
       Upload__MaxFileSizeBytes: ${UPLOAD_MAX_FILE_SIZE_BYTES:-5242880}
+      Upload__MaxVideoFileSizeBytes: ${UPLOAD_MAX_VIDEO_FILE_SIZE_BYTES:-524288000}
       Smtp__Enabled: ${SMTP_ENABLED:-false}
       Smtp__Host: ${SMTP_HOST:-}
       Smtp__Port: ${SMTP_PORT:-587}

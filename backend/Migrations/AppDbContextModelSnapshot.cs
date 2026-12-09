@@ -1539,6 +1539,69 @@ namespace backend.Migrations
                         });
                 });
 
+            modelBuilder.Entity("backend.Models.PlaceVideo", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Caption")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("caption");
+
+                    b.Property<string>("ContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<double?>("DurationSeconds")
+                        .HasColumnType("double")
+                        .HasColumnName("duration_seconds");
+
+                    b.Property<long?>("FileSizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size_bytes");
+
+                    b.Property<string>("PlaceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("place_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<string>("VideoUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("video_url");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlaceId", "SortOrder");
+
+                    b.ToTable("place_videos", (string)null);
+                });
+
             modelBuilder.Entity("backend.Models.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1682,6 +1745,17 @@ namespace backend.Migrations
                     b.Navigation("Place");
                 });
 
+            modelBuilder.Entity("backend.Models.PlaceVideo", b =>
+                {
+                    b.HasOne("backend.Models.HistoricalPlace", "Place")
+                        .WithMany("Videos")
+                        .HasForeignKey("PlaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Place");
+                });
+
             modelBuilder.Entity("backend.Models.ArAudioTrack", b =>
                 {
                     b.Navigation("Places");
@@ -1699,6 +1773,8 @@ namespace backend.Migrations
                     b.Navigation("Photos");
 
                     b.Navigation("Sources");
+
+                    b.Navigation("Videos");
                 });
 
             modelBuilder.Entity("backend.Models.User", b =>

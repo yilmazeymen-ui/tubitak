@@ -55,6 +55,20 @@ public record AdminUpdatePhotoRequest(
     int? SortOrder = null
 );
 
+public record AdminAddExternalVideoRequest(
+    string Title,
+    string VideoUrl,
+    string? Caption = null,
+    double? DurationSeconds = null
+);
+
+public record AdminUpdateVideoRequest(
+    string? Title = null,
+    string? Caption = null,
+    double? DurationSeconds = null,
+    int? SortOrder = null
+);
+
 public record AdminUserDto(
     Guid Id,
     string Email,

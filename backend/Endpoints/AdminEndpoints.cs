@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Security.Claims;
 using backend.Data;
 using backend.Dtos;
 using backend.Models;
 using backend.Services;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.Endpoints;
@@ -28,6 +30,7 @@ public static class AdminEndpoints
                 .Include(p => p.SubmittedByUser)
                 .Include(p => p.ReviewedByUser)
                 .Include(p => p.Photos)
+                .Include(p => p.Videos)
                 .Include(p => p.Sources)
                 .Include(p => p.ArFocusCues)
                 .AsQueryable();
@@ -66,6 +69,7 @@ public static class AdminEndpoints
                 .Include(p => p.SubmittedByUser)
                 .Include(p => p.ReviewedByUser)
                 .Include(p => p.Photos)
+                .Include(p => p.Videos)
                 .Include(p => p.Sources)
                 .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
@@ -283,6 +287,7 @@ public static class AdminEndpoints
                 .Include(p => p.SubmittedByUser)
                 .Include(p => p.ReviewedByUser)
                 .Include(p => p.Photos)
+                .Include(p => p.Videos)
                 .Include(p => p.Sources)
                 .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
@@ -523,6 +528,399 @@ public static class AdminEndpoints
         })
         .WithName("AdminUpdatePhoto");
 
+        var configuration = app.ServiceProvider.GetRequiredService<IConfiguration>();
+        var maxVideoFileBytes = configuration.GetValue<long?>("Upload:MaxVideoFileSizeBytes")
+            ?? LocalVideoStorageService.DefaultMaxVideoFileSizeBytes;
+        var maxVideoRequestBytes = (maxVideoFileBytes * SubmissionLimits.MaxVideosPerPlace) + (5L * 1024 * 1024);
+
+        group.MapGet("/places/{id}/videos", async (
+            string id,
+            AppDbContext dbContext,
+            CancellationToken cancellationToken) =>
+        {
+            var placeExists = await dbContext.HistoricalPlaces
+                .AsNoTracking()
+                .AnyAsync(p => p.Id == id, cancellationToken);
+
+            if (!placeExists)
+            {
+                return Results.NotFound(new { message = $"'{id}' kaydı bulunamadı." });
+            }
+
+            var videos = await dbContext.PlaceVideos
+                .AsNoTracking()
+                .Where(v => v.PlaceId == id)
+                .OrderBy(v => v.SortOrder)
+                .ThenBy(v => v.Id)
+                .ToListAsync(cancellationToken);
+
+            return Results.Ok(videos.Select(PlaceVideoDto.FromEntity).ToList());
+        })
+        .WithName("AdminGetPlaceVideos");
+
+        group.MapPost("/places/{id}/videos/upload", async (
+            string id,
+            HttpRequest httpRequest,
+            AppDbContext dbContext,
+            LocalVideoStorageService videoStorageService,
+            AuditLogService auditLogService,
+            CancellationToken cancellationToken) =>
+        {
+            if (!httpRequest.HasFormContentType)
+            {
+                return Results.BadRequest(new { message = "İstek multipart/form-data formatında olmalıdır." });
+            }
+
+            var place = await dbContext.HistoricalPlaces
+                .Include(p => p.Videos)
+                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+            if (place is null)
+            {
+                return Results.NotFound(new { message = $"'{id}' kaydı bulunamadı." });
+            }
+
+            var form = await httpRequest.ReadFormAsync(cancellationToken);
+            if (form.Files.Count == 0)
+            {
+                return Results.BadRequest(new { message = "En az bir video dosyası seçmelisiniz." });
+            }
+
+            if (place.Videos.Count + form.Files.Count > SubmissionLimits.MaxVideosPerPlace)
+            {
+                return Results.BadRequest(new { message = $"Bir mekan için en fazla {SubmissionLimits.MaxVideosPerPlace} video eklenebilir." });
+            }
+
+            var titles = form["title"];
+            var captions = form["caption"];
+            var durations = form["durationSeconds"];
+
+            var resolvedMetadata = new List<(string Title, string Caption, double? DurationSeconds)>(form.Files.Count);
+            for (var i = 0; i < form.Files.Count; i++)
+            {
+                var file = form.Files[i];
+                var rawTitle = i < titles.Count
+                    ? titles[i]?.Trim()
+                    : (titles.Count == 1 ? titles[0]?.Trim() : null);
+                var fallbackTitle = Path.GetFileNameWithoutExtension(file.FileName)?.Trim();
+                var title = string.IsNullOrWhiteSpace(rawTitle) ? (string.IsNullOrWhiteSpace(fallbackTitle) ? "Video" : fallbackTitle) : rawTitle;
+
+                var titleError = SubmissionLimits.ValidateVideoTitle(title);
+                if (titleError is not null)
+                {
+                    return Results.BadRequest(new { message = titleError });
+                }
+
+                var rawCaption = i < captions.Count
+                    ? captions[i]
+                    : (captions.Count == 1 ? captions[0] : string.Empty);
+                var captionError = SubmissionLimits.ValidateVideoCaption(rawCaption);
+                if (captionError is not null)
+                {
+                    return Results.BadRequest(new { message = captionError });
+                }
+
+                double? durationSeconds = null;
+                var rawDuration = i < durations.Count
+                    ? durations[i]?.Trim()
+                    : (durations.Count == 1 ? durations[0]?.Trim() : null);
+                if (!string.IsNullOrWhiteSpace(rawDuration) &&
+                    double.TryParse(rawDuration.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedDuration) &&
+                    !double.IsNaN(parsedDuration) &&
+                    !double.IsInfinity(parsedDuration) &&
+                    parsedDuration > 0)
+                {
+                    durationSeconds = Math.Round(Math.Clamp(parsedDuration, 0.1, 86_400.0), 2);
+                }
+
+                resolvedMetadata.Add((title, rawCaption?.Trim() ?? string.Empty, durationSeconds));
+            }
+
+            var nextSortOrder = place.Videos.Count == 0 ? 1 : place.Videos.Max(v => v.SortOrder) + 1;
+            var addedVideos = new List<PlaceVideo>(form.Files.Count);
+            var now = DateTime.UtcNow;
+
+            for (var i = 0; i < form.Files.Count; i++)
+            {
+                var file = form.Files[i];
+                var (relativeUrl, contentType, fileSizeBytes, error) =
+                    await videoStorageService.SavePlaceVideoAsync(place.Id, file, cancellationToken);
+
+                if (error is not null || relativeUrl is null)
+                {
+                    foreach (var saved in addedVideos)
+                    {
+                        videoStorageService.TryDeleteLocalFile(saved.VideoUrl);
+                    }
+
+                    return Results.BadRequest(new { message = error ?? "Video kaydedilemedi." });
+                }
+
+                var (title, caption, durationSeconds) = resolvedMetadata[i];
+                var video = new PlaceVideo
+                {
+                    PlaceId = place.Id,
+                    Title = title,
+                    VideoUrl = relativeUrl,
+                    Caption = caption,
+                    DurationSeconds = durationSeconds,
+                    FileSizeBytes = fileSizeBytes,
+                    ContentType = contentType,
+                    SortOrder = nextSortOrder++,
+                    CreatedAtUtc = now
+                };
+
+                place.Videos.Add(video);
+                addedVideos.Add(video);
+            }
+
+            place.UpdatedAtUtc = now;
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Video,
+                Action: "Video.Uploaded",
+                Summary: $"'{place.Name}' mekanına {addedVideos.Count} video yüklendi.",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new
+                {
+                    count = addedVideos.Count,
+                    videoUrls = addedVideos.Select(v => v.VideoUrl).ToList(),
+                    totalBytes = addedVideos.Sum(v => v.FileSizeBytes ?? 0)
+                },
+                StatusCode: StatusCodes.Status201Created));
+
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch
+            {
+                foreach (var saved in addedVideos)
+                {
+                    videoStorageService.TryDeleteLocalFile(saved.VideoUrl);
+                }
+
+                throw;
+            }
+
+            return Results.Created(
+                $"/api/admin/places/{place.Id}/videos",
+                addedVideos.Select(PlaceVideoDto.FromEntity).ToList());
+        })
+        .RequireRateLimiting("video-upload")
+        .WithMetadata(new RequestSizeLimitAttribute(maxVideoRequestBytes))
+        .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = maxVideoRequestBytes })
+        .DisableAntiforgery()
+        .WithName("AdminUploadPlaceVideos");
+
+        group.MapPost("/places/{id}/videos/external", async (
+            string id,
+            AdminAddExternalVideoRequest request,
+            AppDbContext dbContext,
+            AuditLogService auditLogService,
+            CancellationToken cancellationToken) =>
+        {
+            var titleError = SubmissionLimits.ValidateVideoTitle(request.Title);
+            if (titleError is not null)
+            {
+                return Results.BadRequest(new { message = titleError });
+            }
+
+            var urlError = SubmissionLimits.ValidateExternalVideoUrl(request.VideoUrl, out var normalizedUrl);
+            if (urlError is not null)
+            {
+                return Results.BadRequest(new { message = urlError });
+            }
+
+            var captionError = SubmissionLimits.ValidateVideoCaption(request.Caption);
+            if (captionError is not null)
+            {
+                return Results.BadRequest(new { message = captionError });
+            }
+
+            double? durationSeconds = null;
+            if (request.DurationSeconds.HasValue &&
+                !double.IsNaN(request.DurationSeconds.Value) &&
+                !double.IsInfinity(request.DurationSeconds.Value) &&
+                request.DurationSeconds.Value > 0)
+            {
+                durationSeconds = Math.Round(Math.Clamp(request.DurationSeconds.Value, 0.1, 86_400.0), 2);
+            }
+
+            var place = await dbContext.HistoricalPlaces
+                .Include(p => p.Videos)
+                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+            if (place is null)
+            {
+                return Results.NotFound(new { message = $"'{id}' kaydı bulunamadı." });
+            }
+
+            if (place.Videos.Count >= SubmissionLimits.MaxVideosPerPlace)
+            {
+                return Results.BadRequest(new { message = $"Bir mekan için en fazla {SubmissionLimits.MaxVideosPerPlace} video eklenebilir." });
+            }
+
+            var nextSortOrder = place.Videos.Count == 0 ? 1 : place.Videos.Max(v => v.SortOrder) + 1;
+            var now = DateTime.UtcNow;
+            var video = new PlaceVideo
+            {
+                PlaceId = place.Id,
+                Title = request.Title.Trim(),
+                VideoUrl = normalizedUrl,
+                Caption = request.Caption?.Trim() ?? string.Empty,
+                DurationSeconds = durationSeconds,
+                SortOrder = nextSortOrder,
+                CreatedAtUtc = now
+            };
+
+            place.Videos.Add(video);
+            place.UpdatedAtUtc = now;
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Video,
+                Action: "Video.ExternalAdded",
+                Summary: $"'{place.Name}' mekanına harici video eklendi: '{video.Title}'.",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new { title = video.Title, videoUrl = video.VideoUrl, sortOrder = video.SortOrder },
+                StatusCode: StatusCodes.Status201Created));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return Results.Created(
+                $"/api/admin/places/{place.Id}/videos/{video.Id}",
+                PlaceVideoDto.FromEntity(video));
+        })
+        .WithName("AdminAddExternalVideo");
+
+        group.MapPut("/places/{id}/videos/{videoId:int}", async (
+            string id,
+            int videoId,
+            AdminUpdateVideoRequest request,
+            AppDbContext dbContext,
+            AuditLogService auditLogService,
+            CancellationToken cancellationToken) =>
+        {
+            var place = await dbContext.HistoricalPlaces
+                .Include(p => p.Videos)
+                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+            if (place is null)
+            {
+                return Results.NotFound(new { message = $"'{id}' kaydı bulunamadı." });
+            }
+
+            var video = place.Videos.FirstOrDefault(v => v.Id == videoId);
+            if (video is null)
+            {
+                return Results.NotFound(new { message = "Video bulunamadı." });
+            }
+
+            if (request.Title is not null)
+            {
+                var titleError = SubmissionLimits.ValidateVideoTitle(request.Title);
+                if (titleError is not null)
+                {
+                    return Results.BadRequest(new { message = titleError });
+                }
+
+                video.Title = request.Title.Trim();
+            }
+
+            if (request.Caption is not null)
+            {
+                var captionError = SubmissionLimits.ValidateVideoCaption(request.Caption);
+                if (captionError is not null)
+                {
+                    return Results.BadRequest(new { message = captionError });
+                }
+
+                video.Caption = request.Caption.Trim();
+            }
+
+            if (request.DurationSeconds.HasValue &&
+                !double.IsNaN(request.DurationSeconds.Value) &&
+                !double.IsInfinity(request.DurationSeconds.Value) &&
+                request.DurationSeconds.Value > 0)
+            {
+                video.DurationSeconds = Math.Round(Math.Clamp(request.DurationSeconds.Value, 0.1, 86_400.0), 2);
+            }
+
+            if (request.SortOrder.HasValue && request.SortOrder.Value > 0)
+            {
+                video.SortOrder = request.SortOrder.Value;
+            }
+
+            var now = DateTime.UtcNow;
+            video.UpdatedAtUtc = now;
+            place.UpdatedAtUtc = now;
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Video,
+                Action: "Video.Updated",
+                Summary: $"'{place.Name}' mekanının videosu (#{video.Id}) güncellendi.",
+                Level: AuditLogLevel.Info,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new { videoId = video.Id, title = video.Title, caption = video.Caption, sortOrder = video.SortOrder },
+                StatusCode: StatusCodes.Status200OK));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return Results.Ok(PlaceVideoDto.FromEntity(video));
+        })
+        .WithName("AdminUpdatePlaceVideo");
+
+        group.MapDelete("/places/{id}/videos/{videoId:int}", async (
+            string id,
+            int videoId,
+            AppDbContext dbContext,
+            LocalVideoStorageService videoStorageService,
+            AuditLogService auditLogService,
+            CancellationToken cancellationToken) =>
+        {
+            var place = await dbContext.HistoricalPlaces
+                .Include(p => p.Videos)
+                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+            if (place is null)
+            {
+                return Results.NotFound(new { message = $"'{id}' kaydı bulunamadı." });
+            }
+
+            var video = place.Videos.FirstOrDefault(v => v.Id == videoId);
+            if (video is null)
+            {
+                return Results.NotFound(new { message = "Video bulunamadı." });
+            }
+
+            var videoUrl = video.VideoUrl;
+            var videoTitle = video.Title;
+
+            dbContext.PlaceVideos.Remove(video);
+            place.UpdatedAtUtc = DateTime.UtcNow;
+            auditLogService.Stage(new AuditLogEntry(
+                Category: AuditLogCategory.Video,
+                Action: "Video.Deleted",
+                Summary: $"'{place.Name}' mekanından video (#{video.Id}) silindi.",
+                Level: AuditLogLevel.Warning,
+                TargetType: "Place",
+                TargetId: place.Id,
+                TargetDisplayName: place.Name,
+                Details: new { videoId = video.Id, title = videoTitle, videoUrl },
+                StatusCode: StatusCodes.Status204NoContent));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            videoStorageService.TryDeleteLocalFile(videoUrl);
+
+            return Results.NoContent();
+        })
+        .WithName("AdminDeletePlaceVideo");
+
         group.MapPost("/submissions/{id}/approve", async (
             string id,
             ApproveSubmissionRequest? request,
@@ -542,6 +940,7 @@ public static class AdminEndpoints
                 .Include(p => p.SubmittedByUser)
                 .Include(p => p.ReviewedByUser)
                 .Include(p => p.Photos)
+                .Include(p => p.Videos)
                 .Include(p => p.Sources)
                 .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
@@ -622,6 +1021,7 @@ public static class AdminEndpoints
                 .Include(p => p.SubmittedByUser)
                 .Include(p => p.ReviewedByUser)
                 .Include(p => p.Photos)
+                .Include(p => p.Videos)
                 .Include(p => p.Sources)
                 .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
@@ -663,11 +1063,13 @@ public static class AdminEndpoints
             string id,
             AppDbContext dbContext,
             LocalPhotoStorageService storageService,
+            LocalVideoStorageService videoStorageService,
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
             var place = await dbContext.HistoricalPlaces
                 .Include(p => p.Photos)
+                .Include(p => p.Videos)
                 .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
             if (place is null)
@@ -676,6 +1078,7 @@ public static class AdminEndpoints
             }
 
             var photoPaths = place.Photos.Select(p => p.AssetPath).ToList();
+            var videoPaths = place.Videos.Select(v => v.VideoUrl).ToList();
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.Place,
@@ -690,7 +1093,8 @@ public static class AdminEndpoints
                     name = place.Name,
                     cityId = place.CityId,
                     status = place.Status.ToString(),
-                    deletedPhotoCount = photoPaths.Count
+                    deletedPhotoCount = photoPaths.Count,
+                    deletedVideoCount = videoPaths.Count
                 },
                 StatusCode: StatusCodes.Status204NoContent));
 
@@ -700,6 +1104,11 @@ public static class AdminEndpoints
             foreach (var path in photoPaths)
             {
                 storageService.TryDeleteLocalFile(path);
+            }
+
+            foreach (var path in videoPaths)
+            {
+                videoStorageService.TryDeleteLocalFile(path);
             }
 
             return Results.NoContent();
@@ -802,6 +1211,7 @@ public static class AdminEndpoints
             ClaimsPrincipal principal,
             AppDbContext dbContext,
             LocalPhotoStorageService storageService,
+            LocalVideoStorageService videoStorageService,
             AuditLogService auditLogService,
             CancellationToken cancellationToken) =>
         {
@@ -833,7 +1243,7 @@ public static class AdminEndpoints
             var submissionCount = await dbContext.HistoricalPlaces
                 .CountAsync(p => p.SubmittedByUserId == user.Id, cancellationToken);
 
-            var orphanPhotoPaths = await AuthEndpoints.PreserveUserHistoryBeforeDeleteAsync(dbContext, user, cancellationToken);
+            var (orphanPhotoPaths, orphanVideoPaths) = await AuthEndpoints.PreserveUserHistoryBeforeDeleteAsync(dbContext, user, cancellationToken);
 
             auditLogService.Stage(new AuditLogEntry(
                 Category: AuditLogCategory.User,
@@ -858,6 +1268,11 @@ public static class AdminEndpoints
             foreach (var path in orphanPhotoPaths)
             {
                 storageService.TryDeleteLocalFile(path);
+            }
+
+            foreach (var path in orphanVideoPaths)
+            {
+                videoStorageService.TryDeleteLocalFile(path);
             }
 
             return Results.NoContent();
