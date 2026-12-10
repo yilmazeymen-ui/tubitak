@@ -1084,11 +1084,31 @@ void main() {
       await tester.pumpAndSettle();
 
       // Diyalogda en yakın 3 konum görünmeli, çok uzaktaki 4. konum (Nara Kalesi) görünmemeli
-      expect(find.text('EN YAKIN KONUM'), findsOneWidget);
-      expect(find.text('Çanakkale Saat Kulesi'), findsAtLeastNWidgets(1));
-      expect(find.text('Yalı Camii'), findsAtLeastNWidgets(1));
-      expect(find.text('Truva Atı'), findsAtLeastNWidgets(1));
-      expect(find.text('Nara Kalesi'), findsNothing);
+      final nearbyDialog = find.byType(Dialog);
+      expect(nearbyDialog, findsOneWidget);
+      expect(
+        find.descendant(of: nearbyDialog, matching: find.text('EN YAKIN KONUM')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: nearbyDialog,
+          matching: find.text('Çanakkale Saat Kulesi'),
+        ),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.descendant(of: nearbyDialog, matching: find.text('Yalı Camii')),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.descendant(of: nearbyDialog, matching: find.text('Truva Atı')),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.descendant(of: nearbyDialog, matching: find.text('Nara Kalesi')),
+        findsNothing,
+      );
 
       // Haritada Göster -> haritayı açıp Saat Kulesi detayını ve kullanıcı konum işaretçisini göstermeli
       await tester.tap(find.byKey(const ValueKey('nearby_show_closest_on_map')));

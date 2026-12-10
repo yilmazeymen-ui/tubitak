@@ -151,6 +151,7 @@ class HomeEditorialContent extends StatelessWidget {
     required this.onAboutTap,
     this.heroViewportHeight,
     this.snapSectionsToViewport = false,
+    this.showHero = true,
   });
 
   final bool isWide;
@@ -172,6 +173,7 @@ class HomeEditorialContent extends StatelessWidget {
   final VoidCallback onAboutTap;
   final double? heroViewportHeight;
   final bool snapSectionsToViewport;
+  final bool showHero;
 
   @override
   Widget build(BuildContext context) {
@@ -210,19 +212,20 @@ class HomeEditorialContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Tam genişlik, ortasında otomatik değişen konum görselli Hero
-        wrapSection(
-          _EditorialRotatingHero(
-            isWide: isWide,
-            viewportHeight: heroViewportHeight,
-            exactViewportHeight: fillViewport,
-            places: places,
-            allowNetworkPhotos: allowNetworkPhotos,
-            entranceController: entranceController,
-            onStartExploring: onOpenMap,
-            onExploreNearby: onExploreNearby,
+        if (showHero)
+          wrapSection(
+            _EditorialRotatingHero(
+              isWide: isWide,
+              viewportHeight: heroViewportHeight,
+              exactViewportHeight: fillViewport,
+              places: places,
+              allowNetworkPhotos: allowNetworkPhotos,
+              entranceController: entranceController,
+              onStartExploring: onOpenMap,
+              onExploreNearby: onExploreNearby,
+            ),
+            reveal: false,
           ),
-          reveal: false,
-        ),
 
         // 1. Harita + güncel fotoğraf kolajı bölümü
         wrapSection(

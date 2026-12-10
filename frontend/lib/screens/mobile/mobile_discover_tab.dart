@@ -199,13 +199,16 @@ class _MobileDiscoverTabState extends State<MobileDiscoverTab>
       backgroundColor: palette.scaffoldBg,
       body: Column(
         children: [
-          // Tek satırlı sade üst bar (alt navigasyon çubuğu ile aynı koyu renk)
+          // Tek satırlı sade üst bar (aydınlık modda açık yüzey, karanlık modda koyu)
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
-              color: palette.navBarBg,
+              color: palette.isDark ? palette.navBarBg : palette.cardSurface,
               border: Border(
-                bottom: BorderSide(color: palette.navBarBorder, width: 1),
+                bottom: BorderSide(
+                  color: palette.isDark ? palette.navBarBorder : palette.border,
+                  width: 1,
+                ),
               ),
             ),
             child: SafeArea(
@@ -215,7 +218,9 @@ class _MobileDiscoverTabState extends State<MobileDiscoverTab>
                 child: Row(
                   children: [
                     Image.asset(
-                      'assets/images/adim_adim_canakkale_logo_dark.png',
+                      palette.isDark
+                          ? 'assets/images/adim_adim_canakkale_logo_dark.png'
+                          : 'assets/images/adim_adim_canakkale_logo.png',
                       height: 38,
                       fit: BoxFit.contain,
                       filterQuality: FilterQuality.high,
@@ -232,10 +237,14 @@ class _MobileDiscoverTabState extends State<MobileDiscoverTab>
                           width: 34,
                           height: 34,
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.08),
+                            color: palette.isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : AppColors.primaryBlue.withValues(alpha: 0.08),
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.16),
+                              color: palette.isDark
+                                  ? Colors.white.withValues(alpha: 0.16)
+                                  : palette.border,
                             ),
                           ),
                           alignment: Alignment.center,
@@ -244,7 +253,9 @@ class _MobileDiscoverTabState extends State<MobileDiscoverTab>
                                 ? Icons.light_mode_rounded
                                 : Icons.dark_mode_rounded,
                             size: 18,
-                            color: AppColors.skyBlue,
+                            color: palette.isDark
+                                ? AppColors.skyBlue
+                                : AppColors.primaryBlue,
                           ),
                         ),
                       ),
@@ -263,7 +274,10 @@ class _MobileDiscoverTabState extends State<MobileDiscoverTab>
                               radius: 17,
                               backgroundColor: user != null
                                   ? palette.primary
-                                  : Colors.white.withValues(alpha: 0.12),
+                                  : (palette.isDark
+                                      ? Colors.white.withValues(alpha: 0.12)
+                                      : AppColors.primaryBlue
+                                          .withValues(alpha: 0.10)),
                               child: user != null
                                   ? Text(
                                       user.displayName.isNotEmpty
@@ -275,10 +289,12 @@ class _MobileDiscoverTabState extends State<MobileDiscoverTab>
                                         fontSize: 13,
                                       ),
                                     )
-                                  : const Icon(
+                                  : Icon(
                                       Icons.person_outline,
                                       size: 19,
-                                      color: AppColors.softSky,
+                                      color: palette.isDark
+                                          ? AppColors.softSky
+                                          : AppColors.primaryBlue,
                                     ),
                             ),
                           );
