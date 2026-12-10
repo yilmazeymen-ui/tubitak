@@ -893,31 +893,44 @@ class _HeroWithFloatingSearchState extends State<_HeroWithFloatingSearch> {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: TextField(
-                            key: const ValueKey('desktop_home_search_field'),
-                            controller: widget.searchController,
-                            focusNode: widget.searchFocusNode,
-                            onChanged: widget.onSearchChanged,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: palette.ink,
-                            ),
-                            decoration: InputDecoration(
-                              hintText:
-                                  'Tarihî durak, dönem veya kategori ara...',
-                              hintStyle: TextStyle(
-                                color: palette.mutedInk,
-                                fontSize: 13.5,
+                          child: Stack(
+                            alignment: Alignment.centerLeft,
+                            children: [
+                              if (widget.searchQuery.isEmpty)
+                                IgnorePointer(
+                                  child: Text(
+                                    'Tarihî durak, dönem veya kategori ara...',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: palette.mutedInk,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                ),
+                              TextField(
+                                key: const ValueKey(
+                                  'desktop_home_search_field',
+                                ),
+                                controller: widget.searchController,
+                                focusNode: widget.searchFocusNode,
+                                onChanged: widget.onSearchChanged,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: palette.ink,
+                                ),
+                                decoration: const InputDecoration(
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  filled: false,
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                ),
                               ),
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              filled: false,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 14,
-                              ),
-                            ),
+                            ],
                           ),
                         ),
                         if (widget.searchQuery.isNotEmpty)
