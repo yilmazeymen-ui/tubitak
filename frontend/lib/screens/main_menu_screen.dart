@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../widgets/account_action_button.dart';
 import '../widgets/custom_route_builder_dialog.dart';
 import '../widgets/desktop_home_content.dart';
+import '../widgets/home_background_path.dart';
 import '../widgets/home_editorial_sections.dart';
 import '../widgets/nearby_places_dialog.dart';
 import '../widgets/place_symbol.dart';
@@ -312,59 +313,65 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                 builder: (context, viewportConstraints) {
                   return SmoothWheelScrollView(
                     controller: _scrollController,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        DesktopHomeContent(
-                          isWide: isWide,
-                          places: _homePlaces,
-                          isLoadingPlaces: _isLoadingPlaces,
-                          placesError: _placesError,
-                          allowNetworkPhotos: widget.enableNetworkTiles,
-                          onRetryLoadPlaces: _loadHomePlaces,
-                          onOpenMap: () => _openMap(context),
-                          onExploreNearby: () => _openNearbyPlaces(context),
-                          onSelectPlace: (place) => _openMap(
-                            context,
-                            initialShowRoute: true,
-                            initialPlaceId: place.id,
+                    child: HomeBackgroundPathLayer(
+                      isWide: isWide,
+                      startY: isWide ? 428.0 : 386.0,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          DesktopHomeContent(
+                            isWide: isWide,
+                            places: _homePlaces,
+                            isLoadingPlaces: _isLoadingPlaces,
+                            placesError: _placesError,
+                            allowNetworkPhotos: widget.enableNetworkTiles,
+                            onRetryLoadPlaces: _loadHomePlaces,
+                            onOpenMap: () => _openMap(context),
+                            onExploreNearby: () => _openNearbyPlaces(context),
+                            onSelectPlace: (place) => _openMap(
+                              context,
+                              initialShowRoute: true,
+                              initialPlaceId: place.id,
+                            ),
                           ),
-                        ),
-                        HomeEditorialContent(
-                          isWide: isWide,
-                          showHero: false,
-                          heroViewportHeight: viewportConstraints.maxHeight,
-                          scrollController: _scrollController,
-                          entranceController: _entranceController,
-                          places: _homePlaces,
-                          isLoadingPlaces: _isLoadingPlaces,
-                          placesError: _placesError,
-                          allowNetworkPhotos: widget.enableNetworkTiles,
-                          savedCustomRouteIds: _savedCustomRouteIds,
-                          onRetryLoadPlaces: _loadHomePlaces,
-                          onOpenMap: () => _openMap(context),
-                          onExploreNearby: () => _openNearbyPlaces(context),
-                          onStartGuidedRoute: () => _openMap(
-                            context,
-                            initialShowRoute: true,
-                            autoSelectFirstStop: true,
+                          HomeEditorialContent(
+                            isWide: isWide,
+                            showHero: false,
+                            heroViewportHeight: viewportConstraints.maxHeight,
+                            scrollController: _scrollController,
+                            entranceController: _entranceController,
+                            places: _homePlaces,
+                            isLoadingPlaces: _isLoadingPlaces,
+                            placesError: _placesError,
+                            allowNetworkPhotos: widget.enableNetworkTiles,
+                            savedCustomRouteIds: _savedCustomRouteIds,
+                            onRetryLoadPlaces: _loadHomePlaces,
+                            onOpenMap: () => _openMap(context),
+                            onExploreNearby: () => _openNearbyPlaces(context),
+                            onStartGuidedRoute: () => _openMap(
+                              context,
+                              initialShowRoute: true,
+                              autoSelectFirstStop: true,
+                            ),
+                            onCreateRoute: () =>
+                                _openCustomRouteBuilder(context),
+                            onOpenSavedRoute: (ids) => _openMap(
+                              context,
+                              initialShowRoute: true,
+                              autoSelectFirstStop: true,
+                              customRoutePlaceIds: ids,
+                            ),
+                            onOpenDirectory: () =>
+                                _openPlacesDirectory(context),
+                            onSelectPlace: (place) => _openMap(
+                              context,
+                              initialShowRoute: true,
+                              initialPlaceId: place.id,
+                            ),
+                            onAboutTap: () => _openAboutDialog(context),
                           ),
-                          onCreateRoute: () => _openCustomRouteBuilder(context),
-                          onOpenSavedRoute: (ids) => _openMap(
-                            context,
-                            initialShowRoute: true,
-                            autoSelectFirstStop: true,
-                            customRoutePlaceIds: ids,
-                          ),
-                          onOpenDirectory: () => _openPlacesDirectory(context),
-                          onSelectPlace: (place) => _openMap(
-                            context,
-                            initialShowRoute: true,
-                            initialPlaceId: place.id,
-                          ),
-                          onAboutTap: () => _openAboutDialog(context),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   );
                 },

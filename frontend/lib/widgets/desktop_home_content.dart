@@ -54,9 +54,11 @@ class DesktopHomeContent extends StatefulWidget {
 class _DesktopHomeContentState extends State<DesktopHomeContent> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  final GlobalKey _locationsSectionKey = GlobalKey();
 
   String _searchQuery = '';
   PlaceCategory? _selectedCategory;
+  bool _showAllLocations = false;
 
   @override
   void dispose() {
@@ -107,7 +109,28 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
     setState(() {
       _searchQuery = '';
       _selectedCategory = null;
+      _showAllLocations = false;
     });
+  }
+
+  void _toggleShowAllLocations() {
+    final willCollapse = _showAllLocations;
+    setState(() {
+      _showAllLocations = !_showAllLocations;
+    });
+    if (willCollapse) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _locationsSectionKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 460),
+            curve: Curves.easeOutCubic,
+            alignment: 0.04,
+          );
+        }
+      });
+    }
   }
 
   @override
@@ -119,7 +142,7 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
     final hasFilter = _searchQuery.trim().isNotEmpty || _selectedCategory != null;
 
     return ColoredBox(
-      color: palette.scaffoldBg,
+      color: Colors.transparent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -142,6 +165,7 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
 
           // 2. Veritabanından sıraya göre konumlar bölümü (tam genişlik)
           Padding(
+            key: _locationsSectionKey,
             padding: EdgeInsets.fromLTRB(
               widget.isWide ? 32 : 18,
               28,
@@ -157,7 +181,6 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
                   filteredCount: filteredPlaces.length,
                   hasFilter: hasFilter,
                   onClearFilters: _clearFilters,
-                  onOpenMap: widget.onOpenMap,
                 ),
 
                 if (categories.length > 1) ...[
@@ -188,6 +211,8 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
                   _OrderedPlacesGrid(
                     places: filteredPlaces,
                     allowNetworkPhotos: widget.allowNetworkPhotos,
+                    showAll: _showAllLocations,
+                    onToggleShowAll: _toggleShowAllLocations,
                     onSelectPlace: widget.onSelectPlace,
                   ),
               ],
@@ -799,7 +824,6 @@ class _LocationsSectionHeader extends StatelessWidget {
     required this.filteredCount,
     required this.hasFilter,
     required this.onClearFilters,
-    required this.onOpenMap,
   });
 
   final bool isWide;
@@ -807,7 +831,6 @@ class _LocationsSectionHeader extends StatelessWidget {
   final int filteredCount;
   final bool hasFilter;
   final VoidCallback onClearFilters;
-  final VoidCallback onOpenMap;
 
   @override
   Widget build(BuildContext context) {
@@ -832,7 +855,7 @@ class _LocationsSectionHeader extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Text(
-              'Konumlar',
+              'Duraklar',
               style: TextStyle(
                 fontSize: isWide ? 22 : 18.5,
                 fontWeight: FontWeight.w800,
@@ -866,30 +889,18 @@ class _LocationsSectionHeader extends StatelessWidget {
             ],
           ],
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (hasFilter) ...[
-              TextButton.icon(
-                onPressed: onClearFilters,
-                icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
-                label: const Text('Filtreyi Temizle'),
-              ),
-              const SizedBox(width: 6),
-            ],
-            TextButton.icon(
-              onPressed: onOpenMap,
-              icon: const Icon(Icons.map_outlined, size: 17),
-              label: const Text('Tümünü Haritada Gör'),
-            ),
-          ],
-        ),
+        if (hasFilter)
+          TextButton.icon(
+            onPressed: onClearFilters,
+            icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
+            label: const Text('Filtreyi Temizle'),
+          ),
       ],
     );
   }
 }
 
-class _CategoryFilterRow extends StatelessWidget {
+class _CategoryFilterRow extends StatefulWidget {
   const _CategoryFilterRow({
     required this.categories,
     required this.selectedCategory,
@@ -901,8 +912,43 @@ class _CategoryFilterRow extends StatelessWidget {
   final ValueChanged<PlaceCategory?> onSelect;
 
   @override
+  State<_CategoryFilterRow> createState() => _CategoryFilterRowState();
+}
+
+class _CategoryFilterRowState extends State<_CategoryFilterRow>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  bool _isOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 560),
+      reverseDuration: const Duration(milliseconds: 280),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    setState(() => _isOpen = !_isOpen);
+    if (_isOpen) {
+      _controller.forward();
+    } else {
+      _controller.reverse();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final hasSelection = widget.selectedCategory != null;
 
     Widget buildChip({
       required String label,
@@ -959,27 +1005,141 @@ class _CategoryFilterRow extends StatelessWidget {
       );
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          buildChip(
-            label: 'Tümü',
-            selected: selectedCategory == null,
-            onTap: () => onSelect(null),
-          ),
-          for (final category in categories) ...[
-            const SizedBox(width: 8),
-            buildChip(
-              label: category.label,
-              dotColor: category.color,
-              selected: selectedCategory == category,
-              onTap: () =>
-                  onSelect(selectedCategory == category ? null : category),
-            ),
-          ],
-        ],
+    final toggleActive = _isOpen || hasSelection;
+    final chipWidgets = <Widget>[
+      buildChip(
+        label: 'Tümü',
+        selected: widget.selectedCategory == null,
+        onTap: () => widget.onSelect(null),
       ),
+      for (final category in widget.categories)
+        buildChip(
+          label: category.label,
+          dotColor: category.color,
+          selected: widget.selectedCategory == category,
+          onTap: () => widget.onSelect(
+            widget.selectedCategory == category ? null : category,
+          ),
+        ),
+    ];
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        // "Kategoriler" aç/kapa butonu
+        Material(
+          color: toggleActive
+              ? (palette.isDark ? palette.primary : AppColors.navy)
+              : (palette.isDark ? palette.cardSurface : palette.pageBg),
+          borderRadius: BorderRadius.circular(999),
+          child: InkWell(
+            key: const ValueKey('desktop_categories_toggle_button'),
+            onTap: _toggle,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: toggleActive
+                      ? (palette.isDark ? palette.skyAccent : AppColors.navy)
+                      : palette.border,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.tune_rounded,
+                    size: 15,
+                    color: toggleActive ? AppColors.white : palette.accentText,
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    !_isOpen && hasSelection
+                        ? 'Kategoriler · ${widget.selectedCategory!.label}'
+                        : 'Kategoriler',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: toggleActive ? AppColors.white : palette.ink,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  AnimatedRotation(
+                    turns: _isOpen ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 17,
+                      color: toggleActive ? AppColors.white : palette.mutedInk,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // Sırayla sağa doğru sekerek (bouncing) açılan kategori kartları
+        Expanded(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              if (_controller.isDismissed) {
+                return const SizedBox.shrink();
+              }
+
+              final count = chipWidgets.length;
+              return ClipRect(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < count; i++) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          Builder(
+                            builder: (context) {
+                              final step = count > 1 ? 0.45 / (count - 1) : 0.0;
+                              final start = (i * step).clamp(0.0, 0.55);
+                              final end = (start + 0.45).clamp(0.0, 1.0);
+                              final t = Interval(
+                                start,
+                                end,
+                                curve: Curves.easeOutBack,
+                              ).transform(_controller.value);
+
+                              if (t <= 0.001) {
+                                return const SizedBox.shrink();
+                              }
+
+                              final dx = -28.0 * (1.0 - t);
+                              final scale = 0.72 + (0.28 * t);
+
+                              return Transform.translate(
+                                offset: Offset(dx, 0),
+                                child: Transform.scale(
+                                  scale: scale.clamp(0.0, 1.12),
+                                  alignment: Alignment.centerLeft,
+                                  child: chipWidgets[i],
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -988,15 +1148,21 @@ class _OrderedPlacesGrid extends StatelessWidget {
   const _OrderedPlacesGrid({
     required this.places,
     required this.allowNetworkPhotos,
+    required this.showAll,
+    required this.onToggleShowAll,
     required this.onSelectPlace,
   });
 
   final List<HistoricalPlace> places;
   final bool allowNetworkPhotos;
+  final bool showAll;
+  final VoidCallback onToggleShowAll;
   final ValueChanged<HistoricalPlace> onSelectPlace;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -1015,12 +1181,18 @@ class _OrderedPlacesGrid extends StatelessWidget {
         final cardWidth =
             (width - spacing * (crossAxisCount - 1)) / crossAxisCount;
         final imageHeight = cardWidth * 0.64;
-        final cardHeight = imageHeight + 46;
+        final cardHeight = imageHeight + 54;
 
-        return GridView.builder(
+        final hasMoreThanTwoRows = places.length > crossAxisCount * 2;
+        final isCollapsed = hasMoreThanTwoRows && !showAll;
+        final visiblePlaces = isCollapsed
+            ? places.take(crossAxisCount * 3).toList(growable: false)
+            : places;
+
+        final grid = GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          itemCount: places.length,
+          itemCount: visiblePlaces.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
             crossAxisSpacing: spacing,
@@ -1028,13 +1200,120 @@ class _OrderedPlacesGrid extends StatelessWidget {
             mainAxisExtent: cardHeight,
           ),
           itemBuilder: (context, index) {
-            final place = places[index];
+            final place = visiblePlaces[index];
             return _DesktopPlaceCard(
               place: place,
               allowNetworkPhotos: allowNetworkPhotos,
               onTap: () => onSelectPlace(place),
             );
           },
+        );
+
+        // İlk 2 satır tam + 3. satırın üst yarısı gradyanla kesilir
+        final thirdRowPreview = cardHeight * 0.56;
+        final collapsedHeight =
+            (cardHeight * 2) + (spacing * 2) + thirdRowPreview;
+        final fadeHeight = thirdRowPreview + spacing + 28;
+
+        final content = !isCollapsed
+            ? Column(
+                key: const ValueKey('desktop_locations_expanded'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  grid,
+                  if (hasMoreThanTwoRows) ...[
+                    const SizedBox(height: 22),
+                    Center(
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('desktop_locations_show_less_button'),
+                        onPressed: onToggleShowAll,
+                        icon: const Icon(Icons.expand_less_rounded, size: 19),
+                        label: const Text('Daha Az Göster'),
+                      ),
+                    ),
+                  ],
+                ],
+              )
+            : SizedBox(
+                key: const ValueKey('desktop_locations_collapsed'),
+                height: collapsedHeight,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ClipRect(
+                        child: OverflowBox(
+                          alignment: Alignment.topCenter,
+                          minHeight: 0,
+                          maxHeight: double.infinity,
+                          child: grid,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: fadeHeight,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              stops: const [0.0, 0.45, 0.82, 1.0],
+                              colors: [
+                                palette.scaffoldBg.withValues(alpha: 0.0),
+                                palette.scaffoldBg.withValues(alpha: 0.72),
+                                palette.scaffoldBg.withValues(alpha: 0.96),
+                                palette.scaffoldBg,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 14,
+                      child: Center(
+                        child: FilledButton.icon(
+                          key: const ValueKey(
+                            'desktop_locations_show_more_button',
+                          ),
+                          onPressed: onToggleShowAll,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.primaryBlue,
+                            foregroundColor: AppColors.white,
+                            elevation: 4,
+                            shadowColor:
+                                palette.shadowColor.withValues(alpha: 0.35),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 26,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                          icon: const Icon(Icons.expand_more_rounded, size: 20),
+                          label: const Text('Daha Fazla'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+        return AnimatedSize(
+          alignment: Alignment.topCenter,
+          duration: showAll
+              ? const Duration(milliseconds: 950)
+              : const Duration(milliseconds: 440),
+          reverseDuration: const Duration(milliseconds: 440),
+          curve: showAll ? Curves.elasticOut : Curves.easeOutCubic,
+          clipBehavior: Clip.hardEdge,
+          child: content,
         );
       },
     );
@@ -1130,6 +1409,9 @@ class _DesktopPlaceCardState extends State<_DesktopPlaceCard> {
   Widget build(BuildContext context) {
     const palette = AppPalette.dark;
     final place = widget.place;
+    const circleSize = 44.0;
+    const protrude = 8.0;
+    final borderColor = _hovered ? palette.skyAccent : palette.border;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -1139,150 +1421,160 @@ class _DesktopPlaceCardState extends State<_DesktopPlaceCard> {
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
         transform: Matrix4.translationValues(0, _hovered ? -3 : 0, 0),
-        decoration: BoxDecoration(
-          color: palette.cardSurface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: _hovered
-                ? (palette.isDark ? palette.skyAccent : palette.primary)
-                : palette.border,
-            width: 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: palette.shadowColor.withValues(
-                alpha: _hovered
-                    ? (palette.isDark ? 0.42 : 0.14)
-                    : (palette.isDark ? 0.24 : 0.06),
-              ),
-              blurRadius: _hovered ? 18 : 8,
-              offset: Offset(0, _hovered ? 6 : 2),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            key: ValueKey('desktop_place_card_${place.id}'),
-            onTap: widget.onTap,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: ClipRect(
-                    child: Stack(
-                      fit: StackFit.expand,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Ana kart gövdesi
+            Positioned.fill(
+              right: protrude,
+              bottom: protrude,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: palette.cardSurface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor, width: 1),
+                  boxShadow: [
+                    BoxShadow(
+                      color: palette.shadowColor.withValues(
+                        alpha: _hovered ? 0.42 : 0.24,
+                      ),
+                      blurRadius: _hovered ? 18 : 8,
+                      offset: Offset(0, _hovered ? 6 : 2),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: ValueKey('desktop_place_card_${place.id}'),
+                    onTap: widget.onTap,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        AnimatedScale(
-                          scale: _hovered ? 1.04 : 1.0,
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          child: _buildCoverImage(),
-                        ),
-                        IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                stops: const [0.0, 0.5, 1.0],
-                                colors: [
-                                  AppColors.deepSea.withValues(alpha: 0.22),
-                                  Colors.transparent,
-                                  AppColors.deepSea.withValues(alpha: 0.90),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: 10,
-                          left: 10,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.deepSea.withValues(alpha: 0.80),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'Durak ${place.stopNumber}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.skyBlue,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          left: 12,
-                          right: 12,
-                          bottom: 10,
-                          child: Text(
-                            place.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              height: 1.2,
-                              color: AppColors.white,
-                              shadows: [
-                                Shadow(
-                                  color: Colors.black54,
-                                  blurRadius: 6,
-                                  offset: Offset(0, 1),
+                        Expanded(
+                          child: ClipRect(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                AnimatedScale(
+                                  scale: _hovered ? 1.04 : 1.0,
+                                  duration: const Duration(milliseconds: 260),
+                                  curve: Curves.easeOutCubic,
+                                  child: _buildCoverImage(),
+                                ),
+                                IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        stops: const [0.0, 0.5, 1.0],
+                                        colors: [
+                                          AppColors.deepSea
+                                              .withValues(alpha: 0.18),
+                                          Colors.transparent,
+                                          AppColors.deepSea
+                                              .withValues(alpha: 0.90),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: 12,
+                                  right: 12,
+                                  bottom: 12,
+                                  child: Text(
+                                    place.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.2,
+                                      color: AppColors.white,
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black54,
+                                          blurRadius: 6,
+                                          offset: Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  height: 46,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            place.category.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: palette.mutedInk,
+                        SizedBox(
+                          height: 46,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 44, 0),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                place.category.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.mutedInk,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                        if (place.yearLabel.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            place.yearLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: palette.accentText,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+
+            // Sağ alt köşeden taşan dairesel sıra numarası
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: GestureDetector(
+                onTap: widget.onTap,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: circleSize,
+                  height: circleSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _hovered ? palette.primary : palette.cardSurface,
+                    border: Border.all(
+                      color: borderColor,
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: palette.shadowColor.withValues(
+                          alpha: _hovered ? 0.45 : 0.28,
+                        ),
+                        blurRadius: _hovered ? 12 : 6,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Text(
+                      '${place.stopNumber}',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: _hovered ? AppColors.white : AppColors.skyBlue,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
