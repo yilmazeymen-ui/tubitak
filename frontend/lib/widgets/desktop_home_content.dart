@@ -35,6 +35,9 @@ class DesktopHomeContent extends StatefulWidget {
     required this.onOpenMap,
     required this.onExploreNearby,
     required this.onSelectPlace,
+    this.scrollController,
+    this.isLocationsExpanded = false,
+    this.onLocationsExpandedChanged,
   });
 
   final bool isWide;
@@ -46,22 +49,81 @@ class DesktopHomeContent extends StatefulWidget {
   final VoidCallback onOpenMap;
   final VoidCallback onExploreNearby;
   final ValueChanged<HistoricalPlace> onSelectPlace;
+  final ScrollController? scrollController;
+  final bool isLocationsExpanded;
+  final ValueChanged<bool>? onLocationsExpandedChanged;
 
   @override
   State<DesktopHomeContent> createState() => _DesktopHomeContentState();
 }
 
-class _DesktopHomeContentState extends State<DesktopHomeContent> {
+class _DesktopHomeContentState extends State<DesktopHomeContent>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final GlobalKey _locationsSectionKey = GlobalKey();
+  late final AnimationController _scrollSyncController;
 
   String _searchQuery = '';
   PlaceCategory? _selectedCategory;
   bool _showAllLocations = false;
+  double? _scrollOffsetBeforeExpand;
+  double _scrollAnimStart = 0.0;
+  double _scrollAnimTarget = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _showAllLocations = widget.isLocationsExpanded;
+    _scrollSyncController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 560),
+    )
+      ..addListener(_handleScrollSyncTick)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final controller = widget.scrollController;
+            if (controller == null || !controller.hasClients) return;
+            final pos = controller.position;
+            final target = _scrollAnimTarget.clamp(
+              pos.minScrollExtent,
+              pos.maxScrollExtent,
+            );
+            if ((pos.pixels - target).abs() > 0.5) {
+              controller.jumpTo(target);
+            }
+          });
+        }
+      });
+  }
+
+  void _handleScrollSyncTick() {
+    final controller = widget.scrollController;
+    if (controller == null || !controller.hasClients) return;
+    final pos = controller.position;
+    final t = Curves.easeInOutCubic.transform(_scrollSyncController.value);
+    final desired =
+        _scrollAnimStart + (_scrollAnimTarget - _scrollAnimStart) * t;
+    controller.jumpTo(desired.clamp(pos.minScrollExtent, pos.maxScrollExtent));
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopHomeContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isLocationsExpanded != oldWidget.isLocationsExpanded &&
+        widget.isLocationsExpanded != _showAllLocations) {
+      _setShowAllLocations(
+        widget.isLocationsExpanded,
+        notifyParent: false,
+      );
+    }
+  }
 
   @override
   void dispose() {
+    _scrollSyncController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -109,28 +171,52 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
     setState(() {
       _searchQuery = '';
       _selectedCategory = null;
-      _showAllLocations = false;
     });
+    if (_showAllLocations) {
+      _setShowAllLocations(false);
+    }
   }
 
-  void _toggleShowAllLocations() {
-    final willCollapse = _showAllLocations;
+  void _setShowAllLocations(bool expanded, {bool notifyParent = true}) {
+    if (_showAllLocations == expanded) return;
+    final controller = widget.scrollController;
+    if (expanded && controller != null && controller.hasClients) {
+      _scrollOffsetBeforeExpand = controller.offset;
+    }
+
+    final targetOffset = expanded ? 0.0 : (_scrollOffsetBeforeExpand ?? 0.0);
+
     setState(() {
-      _showAllLocations = !_showAllLocations;
+      _showAllLocations = expanded;
     });
-    if (willCollapse) {
+    if (notifyParent) {
+      widget.onLocationsExpandedChanged?.call(expanded);
+    }
+
+    if (controller != null && controller.hasClients) {
+      _scrollAnimStart = controller.offset;
+      _scrollAnimTarget = targetOffset;
+      if ((_scrollAnimStart - _scrollAnimTarget).abs() > 0.5) {
+        _scrollSyncController.forward(from: 0.0);
+      }
+    } else if (!expanded) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         final ctx = _locationsSectionKey.currentContext;
         if (ctx != null && ctx.mounted) {
           Scrollable.ensureVisible(
             ctx,
-            duration: const Duration(milliseconds: 460),
-            curve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 560),
+            curve: Curves.easeInOutCubic,
             alignment: 0.04,
           );
         }
       });
     }
+  }
+
+  void _toggleShowAllLocations() {
+    _setShowAllLocations(!_showAllLocations);
   }
 
   @override
@@ -142,13 +228,14 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
     final hasFilter = _searchQuery.trim().isNotEmpty || _selectedCategory != null;
 
     return ColoredBox(
-      color: Colors.transparent,
+      color: palette.scaffoldBg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 1. Hero görsel akışı + önceki alt oklar + alt kenara oturan arama çubuğu
           _HeroWithFloatingSearch(
             isWide: widget.isWide,
+            isLocationsExpanded: _showAllLocations,
             places: orderedPlaces,
             allowNetworkPhotos: widget.allowNetworkPhotos,
             searchController: _searchController,
@@ -188,6 +275,7 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
                   _CategoryFilterRow(
                     categories: categories,
                     selectedCategory: _selectedCategory,
+                    isLocationsExpanded: _showAllLocations,
                     onSelect: (category) =>
                         setState(() => _selectedCategory = category),
                   ),
@@ -203,9 +291,30 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
                     onRetry: widget.onRetryLoadPlaces,
                   )
                 else if (filteredPlaces.isEmpty)
-                  _EmptyFilterState(
-                    hasFilter: hasFilter,
-                    onClearFilters: _clearFilters,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _EmptyFilterState(
+                        hasFilter: hasFilter,
+                        onClearFilters: _clearFilters,
+                      ),
+                      if (_showAllLocations) ...[
+                        const SizedBox(height: 22),
+                        Center(
+                          child: OutlinedButton.icon(
+                            key: const ValueKey(
+                              'desktop_locations_show_less_button',
+                            ),
+                            onPressed: _toggleShowAllLocations,
+                            icon: const Icon(
+                              Icons.expand_less_rounded,
+                              size: 19,
+                            ),
+                            label: const Text('Daha Az Göster'),
+                          ),
+                        ),
+                      ],
+                    ],
                   )
                 else
                   _OrderedPlacesGrid(
@@ -219,7 +328,7 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
             ),
           ),
 
-          Divider(height: 1, color: palette.border),
+          if (!_showAllLocations) Divider(height: 1, color: palette.border),
         ],
       ),
     );
@@ -229,6 +338,7 @@ class _DesktopHomeContentState extends State<DesktopHomeContent> {
 class _HeroWithFloatingSearch extends StatefulWidget {
   const _HeroWithFloatingSearch({
     required this.isWide,
+    required this.isLocationsExpanded,
     required this.places,
     required this.allowNetworkPhotos,
     required this.searchController,
@@ -241,6 +351,7 @@ class _HeroWithFloatingSearch extends StatefulWidget {
   });
 
   final bool isWide;
+  final bool isLocationsExpanded;
   final List<HistoricalPlace> places;
   final bool allowNetworkPhotos;
   final TextEditingController searchController;
@@ -442,20 +553,50 @@ class _HeroWithFloatingSearchState extends State<_HeroWithFloatingSearch> {
     final safeIndex = _currentIndex % slides.length;
     final activeSlide = slides[safeIndex];
     final heroHeight = isWide ? 390.0 : 350.0;
+    const searchHeight = 52.0;
     const searchOverlap = 26.0;
+    const expandedSearchTopPadding = 24.0;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: searchOverlap),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // Hero görsel alanı
-          Container(
-            width: double.infinity,
-            height: heroHeight,
-            decoration: const BoxDecoration(color: AppColors.deepSea),
-            clipBehavior: Clip.hardEdge,
-            child: Stack(
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: widget.isLocationsExpanded ? 1.0 : 0.0),
+      duration: const Duration(milliseconds: 560),
+      curve: Curves.easeInOutCubic,
+      builder: (context, t, _) {
+        final visibleHeroHeight = heroHeight * (1.0 - t);
+        final searchOffsetFromHero =
+            -searchOverlap + (expandedSearchTopPadding + searchOverlap) * t;
+        final searchBarTop = visibleHeroHeight + searchOffsetFromHero;
+        final totalHeight = searchBarTop + searchHeight;
+
+        return SizedBox(
+          width: double.infinity,
+          height: totalHeight,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // Hero görsel alanı (genişletilmiş modda yukarı doğru yumuşakça kapanır)
+              if (visibleHeroHeight > 0.5)
+                Positioned(
+                  key: const ValueKey('desktop_hero_section'),
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: visibleHeroHeight,
+                  child: IgnorePointer(
+                    ignoring: widget.isLocationsExpanded,
+                    child: ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.bottomCenter,
+                        minHeight: heroHeight,
+                        maxHeight: heroHeight,
+                        child: Container(
+                          width: double.infinity,
+                          height: heroHeight,
+                          decoration: const BoxDecoration(
+                            color: AppColors.deepSea,
+                          ),
+                          clipBehavior: Clip.hardEdge,
+                          child: Stack(
               fit: StackFit.expand,
               children: [
                 // 1. Otomatik değişen Çanakkale görsel akışı
@@ -705,13 +846,18 @@ class _HeroWithFloatingSearchState extends State<_HeroWithFloatingSearch> {
               ],
             ),
           ),
+                      ),
+                    ),
+                  ),
+                ),
 
-          // Hero ile alt içerik arasında yüzen arama çubuğu
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: -searchOverlap,
-            child: Center(
+              // Normalde Hero alt sınırına oturan, "Daha Fazla" açıkken tamamen beyaz bölüme inen arama çubuğu
+              Positioned(
+                key: const ValueKey('desktop_floating_search_wrapper'),
+                left: 16,
+                right: 16,
+                top: searchBarTop,
+                child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: Material(
@@ -811,8 +957,10 @@ class _HeroWithFloatingSearchState extends State<_HeroWithFloatingSearch> {
               ),
             ),
           ),
-        ],
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -904,11 +1052,13 @@ class _CategoryFilterRow extends StatefulWidget {
   const _CategoryFilterRow({
     required this.categories,
     required this.selectedCategory,
+    required this.isLocationsExpanded,
     required this.onSelect,
   });
 
   final List<PlaceCategory> categories;
   final PlaceCategory? selectedCategory;
+  final bool isLocationsExpanded;
   final ValueChanged<PlaceCategory?> onSelect;
 
   @override
@@ -919,6 +1069,7 @@ class _CategoryFilterRowState extends State<_CategoryFilterRow>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   bool _isOpen = false;
+  bool _openedByLocationsExpand = false;
 
   @override
   void initState() {
@@ -928,6 +1079,32 @@ class _CategoryFilterRowState extends State<_CategoryFilterRow>
       duration: const Duration(milliseconds: 560),
       reverseDuration: const Duration(milliseconds: 280),
     );
+    if (widget.isLocationsExpanded) {
+      _isOpen = true;
+      _openedByLocationsExpand = true;
+      _controller.value = 1.0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _CategoryFilterRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isLocationsExpanded && widget.isLocationsExpanded) {
+      if (!_isOpen) {
+        _openedByLocationsExpand = true;
+        setState(() => _isOpen = true);
+        _controller.forward();
+      } else {
+        _openedByLocationsExpand = false;
+      }
+    } else if (oldWidget.isLocationsExpanded && !widget.isLocationsExpanded) {
+      final shouldAutoClose = _openedByLocationsExpand;
+      _openedByLocationsExpand = false;
+      if (shouldAutoClose && _isOpen) {
+        setState(() => _isOpen = false);
+        _controller.reverse();
+      }
+    }
   }
 
   @override
@@ -937,6 +1114,7 @@ class _CategoryFilterRowState extends State<_CategoryFilterRow>
   }
 
   void _toggle() {
+    _openedByLocationsExpand = false;
     setState(() => _isOpen = !_isOpen);
     if (_isOpen) {
       _controller.forward();
@@ -1180,142 +1358,374 @@ class _OrderedPlacesGrid extends StatelessWidget {
         const spacing = 18.0;
         final cardWidth =
             (width - spacing * (crossAxisCount - 1)) / crossAxisCount;
-        final imageHeight = cardWidth * 0.64;
-        final cardHeight = imageHeight + 54;
+        final imageHeight = (cardWidth * 0.64).roundToDouble();
+        final cardHeight = imageHeight + 54.0;
 
-        final hasMoreThanTwoRows = places.length > crossAxisCount * 2;
-        final isCollapsed = hasMoreThanTwoRows && !showAll;
-        final visiblePlaces = isCollapsed
-            ? places.take(crossAxisCount * 3).toList(growable: false)
-            : places;
+        final hasMoreThanOneRow = places.length > crossAxisCount;
 
-        final grid = GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: visiblePlaces.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            crossAxisSpacing: spacing,
-            mainAxisSpacing: spacing,
-            mainAxisExtent: cardHeight,
-          ),
-          itemBuilder: (context, index) {
-            final place = visiblePlaces[index];
-            return _DesktopPlaceCard(
-              place: place,
-              allowNetworkPhotos: allowNetworkPhotos,
-              onTap: () => onSelectPlace(place),
-            );
-          },
-        );
+        Widget buildGrid(List<HistoricalPlace> items) {
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: items.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              crossAxisSpacing: spacing,
+              mainAxisSpacing: spacing,
+              mainAxisExtent: cardHeight,
+            ),
+            itemBuilder: (context, index) {
+              final place = items[index];
+              return _DesktopPlaceCard(
+                place: place,
+                allowNetworkPhotos: allowNetworkPhotos,
+                onTap: () => onSelectPlace(place),
+              );
+            },
+          );
+        }
 
-        // İlk 2 satır tam + 3. satırın üst yarısı gradyanla kesilir
-        final thirdRowPreview = cardHeight * 0.56;
-        final collapsedHeight =
-            (cardHeight * 2) + (spacing * 2) + thirdRowPreview;
-        final fadeHeight = thirdRowPreview + spacing + 28;
+        // İlk satır tam + 2. satırın soluklaşan önizleme şeridi ve "Daha Fazla" butonu
+        final secondRowPreview = (cardHeight * 0.56).floorToDouble();
+        final firstRow = places.take(crossAxisCount).toList(growable: false);
+        final secondRowPlaces = places
+            .skip(crossAxisCount)
+            .take(crossAxisCount)
+            .toList(growable: false);
 
-        final content = !isCollapsed
-            ? Column(
-                key: const ValueKey('desktop_locations_expanded'),
+        Widget buildShowMoreButton({Key? buttonKey}) {
+          return FilledButton.icon(
+            key: buttonKey,
+            onPressed: onToggleShowAll,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primaryBlue,
+              foregroundColor: AppColors.white,
+              elevation: 4,
+              shadowColor: palette.shadowColor.withValues(alpha: 0.35),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 26,
+                vertical: 14,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            icon: const Icon(
+              Icons.expand_more_rounded,
+              size: 20,
+            ),
+            label: const Text('Daha Fazla'),
+          );
+        }
+
+        Widget buildShowLessButton({Key? buttonKey}) {
+          return OutlinedButton.icon(
+            key: buttonKey,
+            onPressed: onToggleShowAll,
+            icon: const Icon(Icons.expand_less_rounded, size: 19),
+            label: const Text('Daha Az Göster'),
+          );
+        }
+
+        if (!hasMoreThanOneRow) {
+          return Column(
+            key: const ValueKey('desktop_locations_expanded'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              buildGrid(places),
+              if (showAll) ...[
+                const SizedBox(height: 22),
+                Center(
+                  child: buildShowLessButton(
+                    buttonKey: const ValueKey(
+                      'desktop_locations_show_less_button',
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        }
+
+        final totalRows = (places.length / crossAxisCount).ceil();
+        final fullGridHeight =
+            totalRows * cardHeight + (totalRows - 1) * spacing;
+        final collapsedGridHeight = cardHeight + spacing + secondRowPreview;
+        const showLessSectionHeight = 22.0 + 44.0;
+
+        return TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: showAll ? 1.0 : 0.0),
+          duration: const Duration(milliseconds: 560),
+          curve: Curves.easeInOutCubic,
+          builder: (context, t, _) {
+            // Tam daraltılmış durum
+            if (t <= 0.001) {
+              return Column(
+                key: const ValueKey('desktop_locations_collapsed'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  grid,
-                  if (hasMoreThanTwoRows) ...[
-                    const SizedBox(height: 22),
-                    Center(
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('desktop_locations_show_less_button'),
-                        onPressed: onToggleShowAll,
-                        icon: const Icon(Icons.expand_less_rounded, size: 19),
-                        label: const Text('Daha Az Göster'),
-                      ),
-                    ),
-                  ],
-                ],
-              )
-            : SizedBox(
-                key: const ValueKey('desktop_locations_collapsed'),
-                height: collapsedHeight,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: ClipRect(
-                        child: OverflowBox(
-                          alignment: Alignment.topCenter,
-                          minHeight: 0,
-                          maxHeight: double.infinity,
-                          child: grid,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: fadeHeight,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
+                  buildGrid(firstRow),
+                  const SizedBox(height: spacing),
+                  SizedBox(
+                    height: secondRowPreview,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ShaderMask(
+                            blendMode: BlendMode.dstIn,
+                            shaderCallback: (bounds) => const LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              stops: const [0.0, 0.45, 0.82, 1.0],
+                              stops: [0.0, 0.22, 0.72, 1.0],
                               colors: [
-                                palette.scaffoldBg.withValues(alpha: 0.0),
-                                palette.scaffoldBg.withValues(alpha: 0.72),
-                                palette.scaffoldBg.withValues(alpha: 0.96),
-                                palette.scaffoldBg,
+                                Colors.white,
+                                Colors.white,
+                                Colors.transparent,
+                                Colors.transparent,
+                              ],
+                            ).createShader(bounds),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = 0; i < crossAxisCount; i++) ...[
+                                  if (i > 0) const SizedBox(width: spacing),
+                                  Expanded(
+                                    child: i < secondRowPlaces.length
+                                        ? Padding(
+                                            padding: const EdgeInsets.only(
+                                              right: 8,
+                                            ),
+                                            child: _DesktopPlacePreviewTile(
+                                              place: secondRowPlaces[i],
+                                              allowNetworkPhotos:
+                                                  allowNetworkPhotos,
+                                            ),
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
                         ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 12,
+                          child: Center(
+                            child: buildShowMoreButton(
+                              buttonKey: const ValueKey(
+                                'desktop_locations_show_more_button',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            // Tam genişletilmiş durum
+            if (t >= 0.999) {
+              return Column(
+                key: const ValueKey('desktop_locations_expanded'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  buildGrid(places),
+                  const SizedBox(height: 22),
+                  Center(
+                    child: buildShowLessButton(
+                      buttonKey: const ValueKey(
+                        'desktop_locations_show_less_button',
                       ),
                     ),
+                  ),
+                ],
+              );
+            }
+
+            // Ara geçiş: grid yumuşakça açılırken "Daha Fazla" butonu alt kenarla birlikte aşağı kayar
+            final currentGridHeight =
+                collapsedGridHeight + (fullGridHeight - collapsedGridHeight) * t;
+            final currentTotalHeight =
+                currentGridHeight + showLessSectionHeight * t;
+            final fadeStrength = (1.0 - t * 1.8).clamp(0.0, 1.0);
+            final moreOpacity = (1.0 - t * 1.45).clamp(0.0, 1.0);
+            final lessOpacity = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
+            final buttonBottom = 12.0 * (1.0 - t);
+
+            return SizedBox(
+              height: currentTotalHeight,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: currentGridHeight,
+                    child: ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.topCenter,
+                        minHeight: fullGridHeight,
+                        maxHeight: fullGridHeight,
+                        child: buildGrid(places),
+                      ),
+                    ),
+                  ),
+                  if (fadeStrength > 0.01)
                     Positioned(
                       left: 0,
                       right: 0,
-                      bottom: 14,
-                      child: Center(
-                        child: FilledButton.icon(
-                          key: const ValueKey(
-                            'desktop_locations_show_more_button',
-                          ),
-                          onPressed: onToggleShowAll,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primaryBlue,
-                            foregroundColor: AppColors.white,
-                            elevation: 4,
-                            shadowColor:
-                                palette.shadowColor.withValues(alpha: 0.35),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 26,
-                              vertical: 14,
+                      top: (currentGridHeight - secondRowPreview).clamp(
+                        0.0,
+                        currentGridHeight,
+                      ),
+                      height: secondRowPreview,
+                      child: IgnorePointer(
+                        child: Opacity(
+                          opacity: fadeStrength,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                stops: const [0.0, 0.55, 1.0],
+                                colors: [
+                                  palette.scaffoldBg.withValues(alpha: 0.0),
+                                  palette.scaffoldBg.withValues(alpha: 0.86),
+                                  palette.scaffoldBg,
+                                ],
+                              ),
                             ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999),
-                            ),
                           ),
-                          icon: const Icon(Icons.expand_more_rounded, size: 20),
-                          label: const Text('Daha Fazla'),
                         ),
                       ),
                     ),
-                  ],
-                ),
-              );
-
-        return AnimatedSize(
-          alignment: Alignment.topCenter,
-          duration: showAll
-              ? const Duration(milliseconds: 950)
-              : const Duration(milliseconds: 440),
-          reverseDuration: const Duration(milliseconds: 440),
-          curve: showAll ? Curves.elasticOut : Curves.easeOutCubic,
-          clipBehavior: Clip.hardEdge,
-          child: content,
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: buttonBottom,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            if (moreOpacity > 0.01)
+                              Opacity(
+                                opacity: moreOpacity,
+                                child: buildShowMoreButton(),
+                              ),
+                            if (lessOpacity > 0.01)
+                              Opacity(
+                                opacity: lessOpacity,
+                                child: buildShowLessButton(),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         );
       },
+    );
+  }
+}
+
+/// 3. satırın daraltılmış önizleme kartı (alt gölge/kenarlık ve OverflowBox olmadan
+/// yalnızca üst yuvarlatılmış kapak görseli gösterir).
+class _DesktopPlacePreviewTile extends StatelessWidget {
+  const _DesktopPlacePreviewTile({
+    required this.place,
+    required this.allowNetworkPhotos,
+  });
+
+  final HistoricalPlace place;
+  final bool allowNetworkPhotos;
+
+  PlacePhoto? _pickCoverPhoto() {
+    for (final photo in place.photos) {
+      if (photo.assetPath.isEmpty) continue;
+      if (!allowNetworkPhotos && photo.isNetworkImage) continue;
+      return photo;
+    }
+    return null;
+  }
+
+  Widget _buildFallback() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.deepSea,
+            place.category.color.withValues(alpha: 0.85),
+          ],
+        ),
+      ),
+      child: Center(
+        child: PlaceSymbol(
+          type: place.symbolType,
+          size: 40,
+          color: AppColors.softSky.withValues(alpha: 0.75),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImage() {
+    final photo = _pickCoverPhoto();
+    if (photo == null) return _buildFallback();
+
+    if (photo.isDataUri) {
+      final bytes = photo.decodeDataUri();
+      if (bytes != null) {
+        return Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, _, _) => _buildFallback(),
+        );
+      }
+    }
+
+    if (photo.isNetworkImage && allowNetworkPhotos) {
+      return Image.network(
+        photo.resolvedUrl,
+        fit: BoxFit.cover,
+        alignment: Alignment.topCenter,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => _buildFallback(),
+      );
+    }
+
+    return Image.asset(
+      photo.assetPath,
+      fit: BoxFit.cover,
+      alignment: Alignment.topCenter,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (_, _, _) => _buildFallback(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+        child: _buildImage(),
+      ),
     );
   }
 }

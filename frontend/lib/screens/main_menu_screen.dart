@@ -14,10 +14,8 @@ import '../theme/app_theme.dart';
 import '../widgets/account_action_button.dart';
 import '../widgets/custom_route_builder_dialog.dart';
 import '../widgets/desktop_home_content.dart';
-import '../widgets/home_background_path.dart';
 import '../widgets/home_editorial_sections.dart';
 import '../widgets/nearby_places_dialog.dart';
-import '../widgets/place_symbol.dart';
 import '../widgets/smooth_scroll_view.dart';
 import 'map_home_screen.dart';
 
@@ -58,6 +56,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
   bool _isLoadingPlaces = true;
   String? _placesError;
   bool _wasMapOpen = false;
+  bool _isLocationsExpanded = false;
 
   @override
   void initState() {
@@ -258,21 +257,8 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     );
   }
 
-  void _openPlacesDirectory(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => _PlacesDirectoryDialog(
-        apiService: widget.apiService,
-        onSelectPlace: (place) {
-          Navigator.of(dialogContext).pop();
-          _openMap(
-            context,
-            initialShowRoute: true,
-            initialPlaceId: place.id,
-          );
-        },
-      ),
-    );
+  void _openPlacesDirectory() {
+    setState(() => _isLocationsExpanded = !_isLocationsExpanded);
   }
 
 
@@ -301,7 +287,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
               autoSelectFirstStop: true,
             ),
             onCreateRoute: () => _openCustomRouteBuilder(context),
-            onOpenDirectory: () => _openPlacesDirectory(context),
+            onOpenDirectory: _openPlacesDirectory,
             authController: widget.authController,
           ),
 
@@ -313,28 +299,56 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                 builder: (context, viewportConstraints) {
                   return SmoothWheelScrollView(
                     controller: _scrollController,
-                    child: HomeBackgroundPathLayer(
-                      isWide: isWide,
-                      startY: isWide ? 428.0 : 386.0,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          DesktopHomeContent(
-                            isWide: isWide,
-                            places: _homePlaces,
-                            isLoadingPlaces: _isLoadingPlaces,
-                            placesError: _placesError,
-                            allowNetworkPhotos: widget.enableNetworkTiles,
-                            onRetryLoadPlaces: _loadHomePlaces,
-                            onOpenMap: () => _openMap(context),
-                            onExploreNearby: () => _openNearbyPlaces(context),
-                            onSelectPlace: (place) => _openMap(
-                              context,
-                              initialShowRoute: true,
-                              initialPlaceId: place.id,
-                            ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DesktopHomeContent(
+                          isWide: isWide,
+                          places: _homePlaces,
+                          isLoadingPlaces: _isLoadingPlaces,
+                          placesError: _placesError,
+                          allowNetworkPhotos: widget.enableNetworkTiles,
+                          scrollController: _scrollController,
+                          isLocationsExpanded: _isLocationsExpanded,
+                          onLocationsExpandedChanged: (expanded) {
+                            if (_isLocationsExpanded != expanded) {
+                              setState(() => _isLocationsExpanded = expanded);
+                            }
+                          },
+                          onRetryLoadPlaces: _loadHomePlaces,
+                          onOpenMap: () => _openMap(context),
+                          onExploreNearby: () => _openNearbyPlaces(context),
+                          onSelectPlace: (place) => _openMap(
+                            context,
+                            initialShowRoute: true,
+                            initialPlaceId: place.id,
                           ),
-                          HomeEditorialContent(
+                        ),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(
+                            end: _isLocationsExpanded ? 0.0 : 1.0,
+                          ),
+                          duration: const Duration(milliseconds: 560),
+                          curve: Curves.easeInOutCubic,
+                          builder: (context, visibility, child) {
+                            if (visibility <= 0.001) {
+                              return const SizedBox.shrink();
+                            }
+                            if (visibility >= 0.999) {
+                              return child!;
+                            }
+                            return ClipRect(
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                heightFactor: visibility,
+                                child: Opacity(
+                                  opacity: visibility,
+                                  child: IgnorePointer(child: child),
+                                ),
+                              ),
+                            );
+                          },
+                          child: HomeEditorialContent(
                             isWide: isWide,
                             showHero: false,
                             heroViewportHeight: viewportConstraints.maxHeight,
@@ -353,16 +367,14 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                               initialShowRoute: true,
                               autoSelectFirstStop: true,
                             ),
-                            onCreateRoute: () =>
-                                _openCustomRouteBuilder(context),
+                            onCreateRoute: () => _openCustomRouteBuilder(context),
                             onOpenSavedRoute: (ids) => _openMap(
                               context,
                               initialShowRoute: true,
                               autoSelectFirstStop: true,
                               customRoutePlaceIds: ids,
                             ),
-                            onOpenDirectory: () =>
-                                _openPlacesDirectory(context),
+                            onOpenDirectory: _openPlacesDirectory,
                             onSelectPlace: (place) => _openMap(
                               context,
                               initialShowRoute: true,
@@ -370,8 +382,8 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                             ),
                             onAboutTap: () => _openAboutDialog(context),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   );
                 },
@@ -830,219 +842,6 @@ class _ExpandableNavItem extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-
-/// Menüden "Tarihî Duraklar" seçildiğinde sunucudaki durakları listeleyen pencere.
-class _PlacesDirectoryDialog extends StatefulWidget {
-  const _PlacesDirectoryDialog({
-    required this.apiService,
-    required this.onSelectPlace,
-  });
-
-  final PlacesApiService? apiService;
-  final ValueChanged<HistoricalPlace> onSelectPlace;
-
-  @override
-  State<_PlacesDirectoryDialog> createState() => _PlacesDirectoryDialogState();
-}
-
-class _PlacesDirectoryDialogState extends State<_PlacesDirectoryDialog> {
-  late final PlacesApiService _service;
-  late final bool _ownsService;
-
-  List<HistoricalPlace> _places = const [];
-  bool _isLoading = true;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _ownsService = widget.apiService == null;
-    _service = widget.apiService ?? PlacesApiService();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    if (_ownsService) {
-      _service.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-    try {
-      final result = await _service.fetchPlaces();
-      if (!mounted) return;
-      setState(() {
-        _places = result;
-        _isLoading = false;
-      });
-    } on PlacesApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _isLoading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Durak listesi yüklenirken bir hata oluştu.';
-        _isLoading = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Dialog(
-      backgroundColor: palette.cardSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: palette.border),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 560),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.location_city_rounded,
-                    color: palette.primary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Tarihî Duraklar',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: palette.heading,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                    tooltip: 'Kapat',
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: palette.border),
-            Flexible(
-              child: _isLoading
-                  ? Padding(
-                      padding: const EdgeInsets.all(36),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircularProgressIndicator(
-                            color: palette.primary,
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            'Duraklar sunucudan yükleniyor...',
-                            style: TextStyle(color: palette.mutedInk),
-                          ),
-                        ],
-                      ),
-                    )
-                  : _error != null
-                      ? Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.cloud_off_rounded,
-                                size: 36,
-                                color: palette.errorColor,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                _error!,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  color: palette.mutedInk,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              FilledButton.icon(
-                                onPressed: _load,
-                                icon: const Icon(
-                                  Icons.refresh_rounded,
-                                  size: 18,
-                                ),
-                                label: const Text('Tekrar Dene'),
-                              ),
-                            ],
-                          ),
-                        )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          itemCount: _places.length,
-                          separatorBuilder: (_, _) => Divider(
-                            height: 1,
-                            indent: 72,
-                            color: palette.border,
-                          ),
-                          itemBuilder: (context, index) {
-                            final place = _places[index];
-                            return ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 4,
-                              ),
-                              leading: CircleAvatar(
-                                radius: 22,
-                                backgroundColor: place.category.color,
-                                child: PlaceSymbol(
-                                  type: place.symbolType,
-                                  size: 22,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              title: Text(
-                                '${place.stopNumber}. ${place.name}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: palette.ink,
-                                ),
-                              ),
-                              subtitle: Text(
-                                '${place.category.label} • ${place.yearLabel}',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: palette.mutedInk,
-                                ),
-                              ),
-                              trailing: Icon(
-                                Icons.chevron_right_rounded,
-                                color: palette.primary,
-                              ),
-                              onTap: () => widget.onSelectPlace(place),
-                            );
-                          },
-                        ),
-            ),
-          ],
         ),
       ),
     );

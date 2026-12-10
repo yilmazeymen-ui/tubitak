@@ -7,7 +7,6 @@ import '../../services/custom_route_storage.dart';
 import '../../services/theme_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/custom_route_builder_dialog.dart';
-import '../../widgets/home_background_path.dart';
 import '../../widgets/home_editorial_sections.dart';
 
 /// Telefon ekranları için Keşfet (Ana Sayfa) sekmesi.
@@ -340,31 +339,27 @@ class _MobileDiscoverTabState extends State<MobileDiscoverTab>
                             lockedAxisGetter: () => _lockedAxis,
                             parent: const AlwaysScrollableScrollPhysics(),
                           ),
-                          child: HomeBackgroundPathLayer(
+                          child: HomeEditorialContent(
                             isWide: false,
-                            startY: viewportConstraints.maxHeight + 20.0,
-                            child: HomeEditorialContent(
-                              isWide: false,
-                              heroViewportHeight: viewportConstraints.maxHeight,
-                              snapSectionsToViewport: true,
-                              scrollController: _scrollController,
-                              entranceController: _entranceController,
-                              places: widget.places,
-                              isLoadingPlaces: widget.isLoading,
-                              placesError: widget.errorMessage,
-                              allowNetworkPhotos: widget.enableNetworkTiles,
-                              savedCustomRouteIds: _savedCustomRouteIds,
-                              onRetryLoadPlaces: widget.onRefresh,
-                              onOpenMap: widget.onOpenMap,
-                              onExploreNearby: widget.onOpenNearby,
-                              onStartGuidedRoute: widget.onStartRoute,
-                              onCreateRoute: () =>
-                                  _openCustomRouteBuilder(context),
-                              onOpenSavedRoute: _openSavedCustomRoute,
-                              onOpenDirectory: widget.onOpenAllPlaces,
-                              onSelectPlace: widget.onSelectPlace,
-                              onAboutTap: () => showAboutProjectDialog(context),
-                            ),
+                            heroViewportHeight: viewportConstraints.maxHeight,
+                            snapSectionsToViewport: true,
+                            scrollController: _scrollController,
+                            entranceController: _entranceController,
+                            places: widget.places,
+                            isLoadingPlaces: widget.isLoading,
+                            placesError: widget.errorMessage,
+                            allowNetworkPhotos: widget.enableNetworkTiles,
+                            savedCustomRouteIds: _savedCustomRouteIds,
+                            onRetryLoadPlaces: widget.onRefresh,
+                            onOpenMap: widget.onOpenMap,
+                            onExploreNearby: widget.onOpenNearby,
+                            onStartGuidedRoute: widget.onStartRoute,
+                            onCreateRoute: () =>
+                                _openCustomRouteBuilder(context),
+                            onOpenSavedRoute: _openSavedCustomRoute,
+                            onOpenDirectory: widget.onOpenAllPlaces,
+                            onSelectPlace: widget.onSelectPlace,
+                            onAboutTap: () => showAboutProjectDialog(context),
                           ),
                         ),
                       ),

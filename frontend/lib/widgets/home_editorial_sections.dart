@@ -336,8 +336,8 @@ class HomeEditorialContent extends StatelessWidget {
           Container(
             width: double.infinity,
             color: palette.isDark
-                ? palette.pageBg.withValues(alpha: 0.45)
-                : AppColors.softSky.withValues(alpha: 0.45),
+                ? palette.pageBg
+                : AppColors.softSky.withValues(alpha: 0.55),
             alignment: fillViewport ? Alignment.center : null,
             padding: EdgeInsets.symmetric(
               vertical: fillViewport ? 12 : (isWide ? 56 : 36),
@@ -1649,7 +1649,7 @@ class _EditorialHeritageSplitBandState
     final palette = context.palette;
     final isWide = widget.isWide;
     final accent = palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
-    const bandBg = Colors.transparent;
+    final bandBg = palette.scaffoldBg;
 
     final photoPane = isWide
         ? _buildHoneycombPane(palette, accent)
@@ -2265,8 +2265,8 @@ class _EditorialCustomRouteBand extends StatelessWidget {
     const rightCard = _CustomRouteMapGraphic();
 
     final bandBg = palette.isDark
-        ? palette.pageBg.withValues(alpha: 0.45)
-        : AppColors.softSky.withValues(alpha: 0.45);
+        ? palette.pageBg
+        : AppColors.softSky.withValues(alpha: 0.55);
 
     return Container(
       key: const ValueKey('main_menu_custom_route_band'),
@@ -2567,9 +2567,9 @@ class _EditorialFeaturePlaceholderBand extends StatelessWidget {
     final accent = palette.isDark ? palette.skyAccent : AppColors.primaryBlue;
     final bandBg = tintedBackground
         ? (palette.isDark
-            ? palette.pageBg.withValues(alpha: 0.45)
-            : AppColors.softSky.withValues(alpha: 0.45))
-        : Colors.transparent;
+            ? palette.pageBg
+            : AppColors.softSky.withValues(alpha: 0.55))
+        : palette.scaffoldBg;
 
     final actionButton = useFilledButton
         ? FilledButton.icon(
@@ -3971,7 +3971,7 @@ class _EditorialSchoolSectionState extends State<_EditorialSchoolSection> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: cardBg,
         border: widget.fillAvailableHeight
             ? null
             : Border(
@@ -4022,7 +4022,7 @@ class _EditorialFooter extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: palette.isDark
-            ? palette.pageBg.withValues(alpha: 0.48)
+            ? palette.pageBg
             : AppColors.softSky.withValues(alpha: 0.45),
         border: Border(
           top: BorderSide(color: palette.border, width: 1),
