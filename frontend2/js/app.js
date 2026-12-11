@@ -11,9 +11,11 @@
  */
 
 import { placesRepo } from './api.js';
+import { initDevPalette } from './devPalette.js';
 import { routeStore } from './routeStore.js';
 import { brandLogoImg, refreshIcons, showToast } from './ui.js';
 import { mountDetailView } from './views/detailView.js';
+import { mountDevView } from './views/devView.js';
 import { mountHomeView } from './views/homeView.js';
 import { mountMapView } from './views/mapView.js';
 import { mountNearbyView } from './views/nearbyView.js';
@@ -128,6 +130,7 @@ function renderFooter(visible) {
           <a href="#/cevremi-kesfet">Çevremi Keşfet</a>
           <a href="#/rota-olustur">Rota Oluştur</a>
           <a href="#/rota">Rotam</a>
+          <button type="button" class="footer-link-btn" data-open-about>Hakkında</button>
         </nav>
       </div>
 
@@ -234,6 +237,13 @@ function navigate() {
     renderFooter(true);
     unmountCurrentView = mountDetailView(main, placeId);
     window.scrollTo({ top: 0, behavior: 'instant' });
+  } else if (normalized === '/dev' || normalized === '/gelistirici') {
+    currentSection = 'dev';
+    document.title = 'Geliştirici Menüsü — Adım Adım Çanakkale';
+    renderHeader();
+    renderFooter(true);
+    unmountCurrentView = mountDevView(main);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   } else if (normalized === '/rota-olustur') {
     currentSection = 'route-builder';
     document.title = 'Rota Oluştur — Adım Adım Çanakkale';
@@ -257,7 +267,69 @@ function navigate() {
   }
 }
 
+function openAboutModal() {
+  if (document.getElementById('about-project-modal')) return;
+  const host = document.createElement('div');
+  host.id = 'about-project-modal';
+  host.className = 'modal-backdrop';
+  host.setAttribute('role', 'dialog');
+  host.setAttribute('aria-modal', 'true');
+  host.setAttribute('aria-label', 'Proje Hakkında');
+
+  host.innerHTML = `
+    <div class="modal-card" style="max-width:520px;">
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <img src="./assets/images/app_icon.png" alt="Adım Adım Çanakkale" style="width:34px;height:34px;object-fit:contain;">
+          <div>
+            <h2 class="heading-card" style="font-size:1.15rem;">Adım Adım Çanakkale</h2>
+            <span style="font-size:0.76rem;font-weight:600;color:var(--brand-emerald);">TÜBİTAK 2204 · Tarih ve Sosyal Kültür</span>
+          </div>
+        </div>
+        <button type="button" class="btn-icon" data-close-about aria-label="Kapat">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="modal-body" style="gap:14px;font-size:0.9rem;color:var(--text-secondary);">
+        <div>
+          <h3 style="margin:0 0 6px;font-family:var(--font-display);font-size:0.95rem;color:var(--text-primary);">Projenin Amacı</h3>
+          <p style="margin:0;line-height:1.6;">
+            Çanakkale'nin tarihî ve kültürel mirasını etkileşimli harita üzerinde fotoğraflar,
+            tarihçe metinleri ve adım adım yürüyüş rotalarıyla herkes için erişilebilir ve
+            akılda kalıcı biçimde sunmak.
+          </p>
+        </div>
+        <div>
+          <h3 style="margin:0 0 6px;font-family:var(--font-display);font-size:0.95rem;color:var(--text-primary);">Nasıl Kullanılır?</h3>
+          <ul style="margin:0;padding-left:18px;line-height:1.65;">
+            <li>Haritada uydu ve sokak görünümü arasında geçiş yapıp duraklara tıklayabilirsiniz.</li>
+            <li><strong>Çevremi Keşfet</strong> ile konumunuza en yakın tarihî noktaları mesafesine göre görebilirsiniz.</li>
+            <li><strong>Rota Oluştur</strong> ile görmek istediğiniz durakları sıralayıp kendi yürüyüş planınızı kaydedebilirsiniz.</li>
+          </ul>
+        </div>
+        <div style="display:flex;justify-content:flex-end;padding-top:6px;">
+          <button type="button" class="btn btn-primary btn-sm" data-close-about>Kapat</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(host);
+  refreshIcons(host);
+
+  const close = () => host.remove();
+  host.addEventListener('click', (e) => {
+    if (e.target === host || e.target.closest('[data-close-about]')) close();
+  });
+}
+
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-open-about]')) {
+    e.preventDefault();
+    openAboutModal();
+    return;
+  }
+
   const toggleBtn = e.target.closest('[data-toggle-route]');
   if (toggleBtn) {
     e.preventDefault();
@@ -288,5 +360,6 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeMobileDrawer();
 });
 
+initDevPalette();
 placesRepo.ensureLoaded();
 navigate();

@@ -1,96 +1,140 @@
 /**
- * 1. Ana Sayfa — Scroll-Koreografili İnteraktif Deneyim (Adım Adım Çanakkale)
+ * 1. Ana Sayfa — Sinematik Hero + Kenardan Sarılarak Dönen Saat Kulesi Tiyatrosu
  *
- * 4 Bölüm:
- * - Bölüm 1: Sabitli Sinematik Hero & Portal Geçişi
- * - Bölüm 2: Kaydırmayla Yatay Akan Durak Galerisi (kart ölçekleme + iç parallax)
- * - Bölüm 3: Sabitli 3 Adımlı Hikâye Sahnesi (maskeli görsel geçişleri)
- * - Bölüm 4: Büyüyen Çanakkale Final Sahnesi
+ * Koreografi (Masaüstü):
+ * - Bölüm 1 (Kule en sağda +38vw): Görseller kulenin içinden çıkar -> hep birlikte kuleye geri girer.
+ * - Geçiş 1->2: Kule ortadan geçmeden sağ kenardan çıkar, sol kenardan girer (-38vw).
+ * - Bölüm 2 (Kule en solda -38vw): Çevremi Keşfet metni sağda; görseller kuleden sağa çıkar -> geri girer.
+ * - Geçiş 2->3: Kule sol kenardan çıkar, sağ kenardan girer (+38vw).
+ * - Bölüm 3 (Kule en sağda +38vw): Rehberli Rota metni solda; görseller kuleden çıkar -> geri girer.
+ * - Final (Bölüm 4): Kule sağdan çıkıp tam ortadan aşağıdan yukarıya doğru fışkırır!
  */
 
 import { placesRepo } from '../api.js';
+import { loadDevPalette } from '../devPalette.js';
+import { routeStore } from '../routeStore.js';
 import { clamp01, createScrollChoreography, lerp } from '../scrollChoreography.js';
-import {
-  esc,
-  refreshIcons,
-  renderErrorState,
-  renderLoadingState,
-  renderPlaceImage,
-} from '../ui.js';
+import { esc, observeReveals, refreshIcons } from '../ui.js';
+
+function smoothstep(t) {
+  const x = clamp01(t);
+  return x * x * (3 - 2 * x);
+}
+
+function easeOutCubic(t) {
+  const x = clamp01(t);
+  return 1 - Math.pow(1 - x, 3);
+}
+
+function renderAdventureTrailsSvg() {
+  const w = 1440;
+  const h = 900;
+  const paths = [
+    'M 150 0 C 120 140, 40 220, 95 360 C 150 500, 260 540, 215 690 C 180 795, 165 845, 150 900',
+    'M 440 0 C 495 110, 560 190, 480 320 C 400 450, 330 530, 395 675 C 445 785, 425 840, 440 900',
+    'M 740 0 C 710 150, 845 230, 825 385 C 805 540, 665 600, 705 745 C 730 830, 745 865, 740 900',
+    'M 1050 0 C 1110 130, 1185 250, 1105 390 C 1025 530, 960 615, 1020 760 C 1055 835, 1045 865, 1050 900',
+    'M 1310 0 C 1255 160, 1390 270, 1345 430 C 1300 590, 1220 675, 1280 800 C 1305 850, 1312 875, 1310 900',
+  ];
+
+  return `
+    <div class="home-lines-layer" aria-hidden="true">
+      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none">
+        ${paths.map((d) => `<path class="trail-dashed" d="${d}" />`).join('')}
+      </svg>
+    </div>
+  `;
+}
+
+function renderHomeBackgroundSvg(mode) {
+  if (mode === 'none') return '';
+  if (mode === 'adventure-trails') return renderAdventureTrailsSvg();
+
+  const count = 38;
+  const w = 1440;
+  const h = 900;
+  const lines = [];
+
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const baseX = t * w;
+    const centerDist = t - 0.46;
+    const pinch = Math.exp(-(centerDist * centerDist) / 0.022) * -56;
+    const bend = (t < 0.46 ? -1 : 1) * 28;
+
+    const x0 = baseX.toFixed(1);
+    const x1 = (baseX + bend + pinch).toFixed(1);
+    const x2 = (baseX - bend * 0.7 - pinch * 0.55).toFixed(1);
+    const x3 = baseX.toFixed(1);
+
+    const y1 = (h * (0.3 + (t - 0.5) * 0.06)).toFixed(1);
+    const y2 = (h * (0.7 - (t - 0.5) * 0.06)).toFixed(1);
+
+    lines.push(
+      `<polyline points="${x0},0 ${x1},${y1} ${x2},${y2} ${x3},${h}" />`
+    );
+  }
+
+  return `
+    <div class="home-lines-layer" aria-hidden="true">
+      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none">
+        ${lines.join('')}
+      </svg>
+    </div>
+  `;
+}
+
+const FALLBACK_PHOTOS = [
+  './assets/images/cimenlik_kalesi/2.jpg',
+  './assets/images/saat_kulesi/2.jpg',
+  './assets/images/truva_ati/1.jpg',
+  './assets/images/yali_camii/1.jpg',
+  './assets/images/aynali_carsi/1.jpg',
+  './assets/images/cimenlik_kalesi/1.jpg',
+  './assets/images/saat_kulesi/1.jpg',
+  './assets/images/truva_ati/2.jpg',
+  './assets/images/yali_camii/2.jpg',
+];
 
 export function mountHomeView(container) {
   let choreography = null;
   let pointerCleanup = () => {};
+  let coverflowCleanup = () => {};
+  let revealCleanup = () => {};
+
+  function getPhotos9() {
+    const apiUrls = placesRepo.places
+      .filter((p) => p.photos && p.photos.length > 0)
+      .slice(0, 9)
+      .map((p) => ({ url: p.photos[0].url, name: p.name }));
+
+    const result = [];
+    for (let i = 0; i < 9; i++) {
+      result.push(
+        apiUrls[i] || { url: FALLBACK_PHOTOS[i % FALLBACK_PHOTOS.length], name: 'Çanakkale' }
+      );
+    }
+    return result;
+  }
 
   function render() {
     choreography?.destroy();
     choreography = null;
     pointerCleanup();
+    coverflowCleanup();
+    revealCleanup();
 
+    const photos = getPhotos9();
+    const bgSvg = renderHomeBackgroundSvg(loadDevPalette().backgroundMode);
     const totalPlaces = placesRepo.places.length;
-    const galleryPlaces = placesRepo.places.slice(0, 6);
-
-    let galleryContentHtml = '';
-    if (placesRepo.loading && totalPlaces === 0) {
-      galleryContentHtml = `<div class="container">${renderLoadingState()}</div>`;
-    } else if (placesRepo.error && totalPlaces === 0) {
-      galleryContentHtml = `<div class="container">${renderErrorState(placesRepo.error)}</div>`;
-    } else if (galleryPlaces.length > 0) {
-      galleryContentHtml = `
-        <div class="gallery-viewport">
-          <div id="gallery-rail" class="gallery-rail">
-            ${galleryPlaces
-              .map((place, idx) => {
-                const photo = place.photos[0] || null;
-                return `
-                  <a
-                    class="gallery-card"
-                    data-gallery-card="${idx}"
-                    href="#/durak/${encodeURIComponent(place.id)}"
-                  >
-                    <div class="gallery-card-media">
-                      <div class="gallery-card-img-wrap" data-gallery-img="${idx}">
-                        ${renderPlaceImage(photo, place.name)}
-                      </div>
-                      <span class="gallery-card-index">${String(idx + 1).padStart(2, '0')}</span>
-                    </div>
-                    <div class="gallery-card-body">
-                      <div>
-                        <div class="showcase-cat">${esc(place.categoryLabel)}</div>
-                        <h3 class="gallery-card-title">${esc(place.name)}</h3>
-                        <p class="gallery-card-desc">${esc(place.summary || place.subtitle)}</p>
-                      </div>
-                      <span class="showcase-arrow" aria-hidden="true">
-                        <i data-lucide="arrow-up-right" style="width:18px;height:18px;"></i>
-                      </span>
-                    </div>
-                  </a>
-                `;
-              })
-              .join('')}
-          </div>
-        </div>
-      `;
-    }
+    const firstPlaceId = placesRepo.places[0]?.id || '';
+    const guidedHref = firstPlaceId
+      ? `#/harita?yer=${encodeURIComponent(firstPlaceId)}`
+      : '#/harita';
+    const savedCount = routeStore.count;
 
     container.innerHTML = `
-      <!-- Sağ Kenar Bölüm Takip Göstergesi (Desktop) -->
-      <nav class="chapter-rail" aria-label="Sayfa bölümleri">
-        <button type="button" class="chapter-dot is-active" data-jump-chapter="chapter-hero" title="01 Giriş">
-          <span>01</span>
-        </button>
-        <button type="button" class="chapter-dot" data-jump-chapter="chapter-gallery" title="02 Duraklar">
-          <span>02</span>
-        </button>
-        <button type="button" class="chapter-dot" data-jump-chapter="chapter-story" title="03 Deneyim">
-          <span>03</span>
-        </button>
-        <button type="button" class="chapter-dot" data-jump-chapter="chapter-finale" title="04 Başla">
-          <span>04</span>
-        </button>
-      </nav>
-
-      <!-- BÖLÜM 1: Sabitli Sinematik Hero & Portal Kapanışı -->
+      <!-- 00 · SİNEMATİK HERO -->
       <section id="chapter-hero" class="scroll-track hero-scroll-track" aria-label="Adım Adım Çanakkale giriş">
         <div class="sticky-stage hero-sticky-stage">
           <div id="hero-portal-frame" class="hero-portal-frame">
@@ -122,6 +166,12 @@ export function mountHomeView(container) {
                       <i data-lucide="locate-fixed"></i>
                       <span>Çevremi Keşfet</span>
                     </a>
+                    <a
+                      class="dev-secret-trigger"
+                      href="#/dev"
+                      aria-label="Geliştirici Menüsü"
+                      tabindex="-1"
+                    ></a>
                   </div>
                 </div>
               </div>
@@ -130,162 +180,197 @@ export function mountHomeView(container) {
         </div>
       </section>
 
-      <!-- BÖLÜM 2: Kaydırmayla Yatay Akan Durak Galerisi -->
-      <section id="chapter-gallery" class="scroll-track gallery-scroll-track" aria-labelledby="gallery-heading">
-        <div class="sticky-stage gallery-sticky-stage">
-          <div class="container gallery-stage-head">
-            <div>
-              <span class="eyebrow">ÇANAKKALE DURAKLARI</span>
-              <h2 id="gallery-heading" class="heading-section" style="margin-top:8px;">
-                Şehrin öne çıkan noktaları
-              </h2>
-            </div>
-            <div class="gallery-head-right">
-              ${
-                galleryPlaces.length > 0
-                  ? `<span id="gallery-counter" class="gallery-counter">01 / ${String(galleryPlaces.length).padStart(2, '0')}</span>`
-                  : ''
-              }
-              <a class="text-link" href="#/harita">
-                <span>Tüm duraklar${totalPlaces > 0 ? ` (${totalPlaces})` : ''}</span>
-                <i data-lucide="arrow-right"></i>
-              </a>
-            </div>
-          </div>
+      <!-- SAAT KULESİ TİYATRO SAHNESİ (640vh scroll track -> tek 100vh sticky sahne) -->
+      <div id="tower-theater-track" class="tower-theater-track">
+        <div class="tower-theater-stage">
+          ${bgSvg}
 
-          ${galleryContentHtml}
-
-          ${
-            galleryPlaces.length > 0
-              ? `
-                <div class="container gallery-progress-wrap">
-                  <div class="gallery-progress-track">
-                    <div id="gallery-progress-fill" class="gallery-progress-fill"></div>
-                  </div>
-                </div>
-              `
-              : ''
-          }
-        </div>
-      </section>
-
-      <!-- BÖLÜM 3: Sabitli 3 Adımlı İnteraktif Hikâye Sahnesi -->
-      <section id="chapter-story" class="scroll-track story-scroll-track" aria-labelledby="story-heading">
-        <div class="sticky-stage story-sticky-stage">
-          <div class="container story-grid">
-            <!-- Sol: Maskeli Geçişli Görsel Sahne -->
-            <div class="story-visual-stage" aria-hidden="true">
-              <div class="story-layer is-base" data-story-layer="0">
-                <img src="./assets/images/cimenlik_kalesi/1.jpg" alt="Çimenlik Kalesi ve Çanakkale haritası">
-                <div class="story-layer-scrim"></div>
-                <div class="story-float-badge">
-                  <i data-lucide="map"></i>
-                  <span>${totalPlaces > 0 ? `${totalPlaces} onaylı durak` : 'Etkileşimli Harita'}</span>
-                </div>
-              </div>
-
-              <div class="story-layer" data-story-layer="1">
-                <img src="./assets/images/truva_ati/1.jpg" alt="Çanakkale Truva Atı ve sahil şeridi">
-                <div class="story-layer-scrim"></div>
-                <div class="story-float-badge">
-                  <i data-lucide="locate-fixed"></i>
-                  <span>Konumuna en yakın duraklar</span>
-                </div>
-              </div>
-
-              <div class="story-layer" data-story-layer="2">
-                <img src="./assets/images/saat_kulesi/2.jpg" alt="Çanakkale Saat Kulesi yürüyüş rotası">
-                <div class="story-layer-scrim"></div>
-                <div class="story-float-badge">
-                  <i data-lucide="route"></i>
-                  <span>Gerçek yürüyüş rotası</span>
-                </div>
-              </div>
+          <!-- Kuleden çıkıp kuleye geri dönen görsel katmanı (kulenin hemen arkasında) -->
+          <div class="tower-burst-layer" aria-hidden="true">
+            <!-- Sahne 1 görselleri (Sağdaki kuleden sola doğru çıkar) -->
+            <div class="burst-group" data-burst-group="0" data-burst-dir="from-right">
+              <figure class="burst-photo" data-burst-card="0"><img src="${esc(photos[0].url)}" alt="${esc(photos[0].name)}" loading="lazy"></figure>
+              <figure class="burst-photo" data-burst-card="1"><img src="${esc(photos[1].url)}" alt="${esc(photos[1].name)}" loading="lazy"></figure>
+              <figure class="burst-photo" data-burst-card="2"><img src="${esc(photos[2].url)}" alt="${esc(photos[2].name)}" loading="lazy"></figure>
             </div>
 
-            <!-- Sağ: Aktifleşen 3 Hikâye Adımı -->
-            <div class="story-steps-col">
-              <div style="margin-bottom:28px;">
-                <span class="eyebrow">ETKİLEŞİMLİ DENEYİM</span>
-                <h2 id="story-heading" class="heading-section" style="margin-top:8px;">
-                  Keşfetmenin üç yolu
-                </h2>
-              </div>
+            <!-- Sahne 2 görselleri (Soldaki kuleden sağa doğru çıkar) -->
+            <div class="burst-group" data-burst-group="1" data-burst-dir="from-left">
+              <figure class="burst-photo" data-burst-card="0"><img src="${esc(photos[3].url)}" alt="${esc(photos[3].name)}" loading="lazy"></figure>
+              <figure class="burst-photo" data-burst-card="1"><img src="${esc(photos[4].url)}" alt="${esc(photos[4].name)}" loading="lazy"></figure>
+              <figure class="burst-photo" data-burst-card="2"><img src="${esc(photos[5].url)}" alt="${esc(photos[5].name)}" loading="lazy"></figure>
+            </div>
 
-              <div class="story-steps-list">
-                <div class="story-step is-active" data-story-step="0">
-                  <div class="story-step-line"><span></span></div>
-                  <div class="story-step-body">
-                    <span class="story-step-num">01</span>
-                    <h3>Etkileşimli Harita</h3>
-                    <p>Çanakkale'nin tüm tarihî duraklarını harita üzerinde ara, kategoriye göre filtrele ve detaylarını incele.</p>
-                    <a class="story-step-cta" href="#/harita">
-                      <span>Haritayı Aç</span>
-                      <i data-lucide="arrow-right"></i>
-                    </a>
-                  </div>
-                </div>
-
-                <div class="story-step" data-story-step="1">
-                  <div class="story-step-line"><span></span></div>
-                  <div class="story-step-body">
-                    <span class="story-step-num">02</span>
-                    <h3>Çevremi Keşfet</h3>
-                    <p>Bulunduğun konuma en yakın tarihî noktaları gerçek mesafe ve tahmini yürüyüş süresiyle sırayla gör.</p>
-                    <a class="story-step-cta" href="#/cevremi-kesfet">
-                      <span>Yakınımdakileri Gör</span>
-                      <i data-lucide="arrow-right"></i>
-                    </a>
-                  </div>
-                </div>
-
-                <div class="story-step" data-story-step="2">
-                  <div class="story-step-line"><span></span></div>
-                  <div class="story-step-body">
-                    <span class="story-step-num">03</span>
-                    <h3>Kişisel Gezi Rotası</h3>
-                    <p>Beğendiğin durakları listene ekle, sırasını sürükleyerek düzenle ve gerçek yaya yolları üzerinde planını çıkar.</p>
-                    <a class="story-step-cta" href="#/rota-olustur">
-                      <span>Rota Oluştur</span>
-                      <i data-lucide="arrow-right"></i>
-                    </a>
-                  </div>
-                </div>
-              </div>
+            <!-- Sahne 3 görselleri (Sağdaki kuleden sola doğru çıkar) -->
+            <div class="burst-group" data-burst-group="2" data-burst-dir="from-right">
+              <figure class="burst-photo" data-burst-card="0"><img src="${esc(photos[6].url)}" alt="${esc(photos[6].name)}" loading="lazy"></figure>
+              <figure class="burst-photo" data-burst-card="1"><img src="${esc(photos[7].url)}" alt="${esc(photos[7].name)}" loading="lazy"></figure>
+              <figure class="burst-photo" data-burst-card="2"><img src="${esc(photos[8].url)}" alt="${esc(photos[8].name)}" loading="lazy"></figure>
             </div>
           </div>
-        </div>
-      </section>
 
-      <!-- BÖLÜM 4: Büyüyen Final Sahnesi -->
-      <section id="chapter-finale" class="finale-section" aria-labelledby="finale-heading">
-        <div class="container">
-          <div id="finale-portal" class="finale-portal">
+          <!-- Çanakkale Saat Kulesi SVG Aktörü (kenarlardan sararak hareket eder, finalde ortadan fışkırır) -->
+          <div id="clock-tower-actor" class="clock-tower-actor" aria-hidden="true">
             <img
-              class="finale-portal-bg"
-              src="./assets/images/aynali_carsi/1.jpg"
-              alt="Çanakkale Aynalı Çarşı"
+              class="clock-tower-svg"
+              src="./assets/images/canakkale_saat_kulesi.svg"
+              alt="Çanakkale Saat Kulesi"
             >
-            <div class="finale-portal-scrim" aria-hidden="true"></div>
-            <div class="finale-portal-body">
-              <span class="eyebrow">YOLCULUĞA HAZIR MISIN?</span>
-              <h2 id="finale-heading" class="finale-headline">
-                Kendi Çanakkale <span class="serif-accent">rotanı</span> çiz.
-              </h2>
-              <p class="finale-desc">
-                İster haritada özgürce dolaş, ister çevrendeki en yakın durakla hemen yürüyüşe başla.
-              </p>
-              <div class="hero-actions" style="justify-content:center;">
-                <a class="btn btn-light" href="#/harita">
-                  <i data-lucide="map"></i>
-                  <span>Haritayı Keşfet</span>
-                  <i data-lucide="arrow-right" class="arrow-shift"></i>
-                </a>
-                <a class="btn btn-outline-light" href="#/rota-olustur">
-                  <i data-lucide="route"></i>
-                  <span>Rota Oluştur</span>
-                </a>
+          </div>
+
+          <!-- 4 Sahne Metin Katmanı -->
+          <div class="container theater-scenes-layer">
+            <!-- Sahne 1: Solda metin (Kule en sağda) -->
+            <section class="theater-scene theater-scene--left is-active" data-theater-scene="0" aria-labelledby="ts1-title">
+              <div class="tower-copy-box is-theater">
+                <span class="eyebrow">01 · ETKİLEŞİMLİ HARİTA</span>
+                <h2 id="ts1-title" class="heading-section tower-title">
+                  Çanakkale'yi <span class="serif-accent">haritada</span> keşfedin.
+                </h2>
+                <p class="tower-desc">
+                  Uydu ve sokak görünümü arasında geçiş yapın; her tarihî durağa tıklayıp
+                  fotoğraf galerisine ve tarihçesine harita üzerinden anında ulaşın.
+                </p>
+                <div class="tower-actions">
+                  <a class="btn btn-light" href="#/harita">
+                    <i data-lucide="map"></i>
+                    <span>Haritayı Aç${totalPlaces > 0 ? ` (${totalPlaces} durak)` : ''}</span>
+                    <i data-lucide="arrow-right" class="arrow-shift"></i>
+                  </a>
+                </div>
               </div>
+            </section>
+
+            <!-- Sahne 2: Sağda metin (Kule en solda) -->
+            <section class="theater-scene theater-scene--right" data-theater-scene="1" aria-labelledby="ts2-title">
+              <div class="tower-copy-box is-theater">
+                <span class="eyebrow">02 · KONUM TABANLI KEŞİF</span>
+                <h2 id="ts2-title" class="heading-section tower-title">
+                  Çevrenizi <span class="serif-accent">anında</span> keşfedin.
+                </h2>
+                <p class="tower-desc">
+                  Bulunduğunuz konuma en yakın tarihî yapıları gerçek mesafesi ve
+                  tahmini yürüyüş süresiyle sırayla görün, dilediğiniz noktaya hemen geçin.
+                </p>
+                <div class="tower-actions">
+                  <a class="btn btn-light" href="#/cevremi-kesfet">
+                    <i data-lucide="locate-fixed"></i>
+                    <span>Yakınımdakileri Keşfet</span>
+                    <i data-lucide="arrow-right" class="arrow-shift"></i>
+                  </a>
+                </div>
+              </div>
+            </section>
+
+            <!-- Sahne 3: Solda metin (Kule en sağda) -->
+            <section class="theater-scene theater-scene--left" data-theater-scene="2" aria-labelledby="ts3-title">
+              <div class="tower-copy-box is-theater">
+                <span class="eyebrow">03 · REHBERLİ YÜRÜYÜŞ ROTASI</span>
+                <h2 id="ts3-title" class="heading-section tower-title">
+                  Adım adım <span class="serif-accent">tarihî</span> rota.
+                </h2>
+                <p class="tower-desc">
+                  Özenle sıralanmış tarihî durakları sırasıyla takip edin; Çanakkale'nin
+                  merkezindeki kültürel mirası başından sonuna eksiksiz deneyimleyin.
+                </p>
+                <div class="tower-actions">
+                  <a class="btn btn-light" href="${guidedHref}">
+                    <i data-lucide="footprints"></i>
+                    <span>Rotaya Başla</span>
+                    <i data-lucide="arrow-right" class="arrow-shift"></i>
+                  </a>
+                </div>
+              </div>
+            </section>
+
+            <!-- Sahne 4: Kutusuz üst başlık + Etkileşimli Tarihî Yerler Vitrini (Saat Kulesi gizli) -->
+            <section class="theater-scene theater-scene--finale" data-theater-scene="3" aria-labelledby="ts4-title">
+              <div class="finale-showcase-layout">
+                <div class="finale-top-copy">
+                  <span class="eyebrow">04 · KİŞİSEL ROTA OLUŞTURUCU</span>
+                  <h2 id="ts4-title" class="heading-section tower-title" style="font-size:clamp(1.85rem,3vw,2.65rem);">
+                    Nereleri görmek <span class="serif-accent">istiyorsun?</span>
+                  </h2>
+                  <p class="tower-desc" style="margin:10px auto 18px;max-width:560px;font-size:0.94rem;">
+                    Görmek istediğin durakları seç, sırasını düzenle ve kendi Çanakkale yürüyüş planını oluştur.
+                  </p>
+                  <div class="tower-actions" style="justify-content:center;">
+                    <a class="btn btn-light btn-sm" href="#/rota-olustur">
+                      <i data-lucide="route"></i>
+                      <span>Rota Oluştur</span>
+                      <i data-lucide="arrow-right" class="arrow-shift"></i>
+                    </a>
+                    ${
+                      savedCount > 0
+                        ? `
+                          <a class="btn btn-outline-light btn-sm" href="#/rota">
+                            <i data-lucide="bookmark"></i>
+                            <span>Kayıtlı Rotam (${savedCount})</span>
+                          </a>
+                        `
+                        : `
+                          <button type="button" class="btn btn-outline-light btn-sm" data-open-about>
+                            <i data-lucide="info"></i>
+                            <span>Proje Hakkında</span>
+                          </button>
+                        `
+                    }
+                  </div>
+                </div>
+
+                <!-- Örnek görseldeki gibi ortada geniş fotoğraf + iki yanda kademeli daralan şerit vitrin -->
+                <div class="heritage-coverflow" id="heritage-coverflow">
+                  <button type="button" class="coverflow-nav" id="cf-prev" aria-label="Önceki durak">
+                    <i data-lucide="chevron-left"></i>
+                  </button>
+                  <div class="coverflow-stage" id="cf-stage"></div>
+                  <button type="button" class="coverflow-nav" id="cf-next" aria-label="Sonraki durak">
+                    <i data-lucide="chevron-right"></i>
+                  </button>
+                </div>
+                <div class="coverflow-caption" id="cf-caption"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- 05 · KURUMUMUZ -->
+      <section class="institution-section" aria-labelledby="institution-title">
+        <div class="institution-bg-media" aria-hidden="true">
+          <img
+            src="./assets/images/canakkale_aihl.jpg?v=2"
+            alt=""
+            loading="lazy"
+          >
+        </div>
+        <div class="institution-scrim" aria-hidden="true"></div>
+
+        <div class="container institution-inner">
+          <div class="institution-copy" data-reveal>
+            <span class="eyebrow">05 · KURUMUMUZ</span>
+            <h2 id="institution-title" class="heading-section institution-title">
+              Çanakkale Anadolu <span class="serif-accent">İmam Hatip Lisesi</span>
+            </h2>
+            <p class="institution-desc">
+              Köklerinden aldığı güçle geleceği inşa eden, araştıran, sorgulayan ve üreten
+              nesillerin merkezi. Okulumuz, akademik ve kültürel başarılarının yanı sıra
+              TÜBİTAK projeleriyle bölgesinde öne çıkmaktadır.
+            </p>
+            <div class="institution-actions">
+              <a
+                class="btn btn-light"
+                href="https://canakkaleihl.meb.k12.tr/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>Resmî Siteyi Ziyaret Et</span>
+                <i data-lucide="arrow-up-right" class="arrow-shift"></i>
+              </a>
+              <button type="button" class="btn btn-outline-light" data-open-about>
+                <i data-lucide="info"></i>
+                <span>Proje Hakkında</span>
+              </button>
             </div>
           </div>
         </div>
@@ -293,38 +378,296 @@ export function mountHomeView(container) {
     `;
 
     refreshIcons(container);
-    setupChoreography(galleryPlaces.length);
+    revealCleanup = observeReveals(container);
+    setupCoverflow();
+    setupChoreography();
     setupPointerParallax();
-    bindChapterNav();
   }
 
-  function setupChoreography(galleryCount) {
+  function setupCoverflow() {
+    const stage = container.querySelector('#cf-stage');
+    const captionEl = container.querySelector('#cf-caption');
+    const prevBtn = container.querySelector('#cf-prev');
+    const nextBtn = container.querySelector('#cf-next');
+    if (!stage) return;
+
+    const apiPlaces = placesRepo.places
+      .filter((p) => p.photos && p.photos.length > 0)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        url: p.photos[0].url,
+      }));
+
+    const items =
+      apiPlaces.length >= 5
+        ? apiPlaces
+        : FALLBACK_PHOTOS.map((url, idx) => ({
+            id: '',
+            name: `Çanakkale Durağı ${idx + 1}`,
+            url,
+          }));
+
+    const n = items.length;
+
+    // Tüm kartları bir kez DOM'a yerleştir -> gerçek 60fps akıcı animasyon!
+    stage.innerHTML = items
+      .map(
+        (item, idx) => `
+          <div class="cf-item" data-cf-idx="${idx}" role="button" tabindex="0" aria-label="${esc(item.name)}">
+            <img src="${esc(item.url)}" alt="${esc(item.name)}" draggable="false" loading="lazy">
+          </div>
+        `
+      )
+      .join('');
+
+    const cardEls = Array.from(stage.querySelectorAll('.cf-item'));
+
+    let currentPos = 0;
+    let targetPos = 0;
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartTarget = 0;
+    let totalDragDist = 0;
+    let lastVelocity = 0;
+    let lastDragX = 0;
+    let lastCaptionIdx = -1;
+    let rafId = null;
+    let disposed = false;
+
+    function wrapDiff(index, center) {
+      let d = index - center;
+      while (d > n / 2) d -= n;
+      while (d < -n / 2) d += n;
+      return d;
+    }
+
+    function updateCaption(centerFloat) {
+      const snapped = ((Math.round(centerFloat) % n) + n) % n;
+      if (snapped === lastCaptionIdx) return;
+      lastCaptionIdx = snapped;
+      if (!captionEl) return;
+      const item = items[snapped];
+      const href = item.id ? `#/durak/${encodeURIComponent(item.id)}` : '#/harita';
+      captionEl.innerHTML = `<a href="${href}">${esc(item.name)}</a>`;
+    }
+
+    function layoutCards(pos) {
+      const mobile = window.innerWidth < 1024;
+      const centerW = mobile ? Math.min(window.innerWidth * 0.72, 330) : 430;
+      const centerH = mobile ? 205 : 292;
+      const baseSideW = mobile ? 42 : 70;
+      const sideGap = mobile ? 10 : 12;
+      const maxVisible = mobile ? 2.4 : 4.6;
+
+      const widthAt = (abs) => {
+        const focus = clamp01(1 - abs);
+        const sideW = Math.max(28, baseSideW - Math.max(0, abs - 1) * 12);
+        return lerp(sideW, centerW, smoothstep(focus));
+      };
+
+      // 0, 1, 2, 3, 4, 5 tam adımlarındaki tam X merkezleri (monoton, kesintisiz)
+      const slotX = [0];
+      for (let k = 1; k <= 6; k++) {
+        const prevW = widthAt(k - 1);
+        const currW = widthAt(k);
+        slotX.push(slotX[k - 1] + prevW / 2 + sideGap + currW / 2);
+      }
+
+      const xAt = (d) => {
+        const abs = Math.abs(d);
+        const k = Math.min(5, Math.floor(abs));
+        const frac = abs - k;
+        const mag = lerp(slotX[k], slotX[k + 1], frac);
+        return d < 0 ? -mag : mag;
+      };
+
+      for (let idx = 0; idx < n; idx++) {
+        const el = cardEls[idx];
+        const d = wrapDiff(idx, pos);
+        const abs = Math.abs(d);
+
+        if (abs > maxVisible) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          continue;
+        }
+
+        const focus = clamp01(1 - abs);
+        const w = widthAt(abs);
+        const h = Math.max(122, centerH - abs * 36);
+        const x = xAt(d);
+        const opacity =
+          clamp01(1 - Math.max(0, abs - (maxVisible - 1.0)) / 1.0) *
+          lerp(0.88, 1.0, focus);
+        const brightness = lerp(0.62, 1.0, focus);
+        const isCenter = abs < 0.35;
+
+        el.style.width = `${w.toFixed(1)}px`;
+        el.style.height = `${h.toFixed(1)}px`;
+        el.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`;
+        el.style.opacity = opacity.toFixed(3);
+        el.style.zIndex = String(Math.round(50 - abs * 8));
+        el.style.filter = `brightness(${brightness.toFixed(2)})`;
+        el.style.pointerEvents = 'auto';
+        el.classList.toggle('is-center', isCenter);
+      }
+
+      updateCaption(pos);
+    }
+
+    function tick() {
+      rafId = null;
+      if (disposed) return;
+
+      const diff = targetPos - currentPos;
+      if (Math.abs(diff) > 0.0008 || isDragging) {
+        currentPos += diff * (isDragging ? 0.32 : 0.14);
+        layoutCards(currentPos);
+        rafId = requestAnimationFrame(tick);
+      } else {
+        currentPos = targetPos;
+        layoutCards(currentPos);
+      }
+    }
+
+    function startAnim() {
+      if (rafId === null && !disposed) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function stepBy(delta) {
+      targetPos = Math.round(targetPos) + delta;
+      startAnim();
+    }
+
+    // Fare / Dokunmatik sürükleme
+    const onPointerDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      isDragging = true;
+      dragStartX = e.clientX;
+      lastDragX = e.clientX;
+      dragStartTarget = targetPos;
+      totalDragDist = 0;
+      lastVelocity = 0;
+      stage.classList.add('is-dragging');
+      stage.setPointerCapture?.(e.pointerId);
+      startAnim();
+    };
+
+    const onPointerMove = (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - dragStartX;
+      totalDragDist = Math.max(totalDragDist, Math.abs(dx));
+      lastVelocity = e.clientX - lastDragX;
+      lastDragX = e.clientX;
+      // 160px sürükleme = 1 kart geçişi
+      targetPos = dragStartTarget - dx / 160;
+      startAnim();
+    };
+
+    const onPointerUp = (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      stage.classList.remove('is-dragging');
+      try {
+        stage.releasePointerCapture?.(e.pointerId);
+      } catch {}
+
+      // Hafif ivme ekleyip en yakın karta yumuşakça oturt
+      const momentum = -lastVelocity * 0.025;
+      targetPos = Math.round(targetPos + momentum);
+      startAnim();
+    };
+
+    // Karta tıklama (sürükleme yapılmadıysa)
+    const onStageClick = (e) => {
+      if (totalDragDist > 8) {
+        totalDragDist = 0;
+        return;
+      }
+      const card = e.target.closest('.cf-item');
+      if (!card) return;
+      const idx = Number(card.getAttribute('data-cf-idx'));
+      const d = wrapDiff(idx, Math.round(targetPos));
+      if (Math.abs(d) < 0.2) {
+        const item = items[idx];
+        if (item?.id) {
+          window.location.hash = `#/durak/${encodeURIComponent(item.id)}`;
+        }
+      } else {
+        targetPos = Math.round(targetPos) + d;
+        startAnim();
+      }
+    };
+
+    // Klavye ok tuşları (Sahne 4 aktifken)
+    const onKeyDown = (e) => {
+      const finaleScene = container.querySelector('[data-theater-scene="3"]');
+      if (!finaleScene || !finaleScene.classList.contains('is-active')) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepBy(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepBy(-1);
+      }
+    };
+
+    const onResize = () => layoutCards(currentPos);
+
+    prevBtn?.addEventListener('click', () => stepBy(-1));
+    nextBtn?.addEventListener('click', () => stepBy(1));
+    stage.addEventListener('pointerdown', onPointerDown);
+    stage.addEventListener('pointermove', onPointerMove);
+    stage.addEventListener('pointerup', onPointerUp);
+    stage.addEventListener('pointercancel', onPointerUp);
+    stage.addEventListener('click', onStageClick);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+
+    layoutCards(currentPos);
+
+    coverflowCleanup = () => {
+      disposed = true;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      stage.removeEventListener('pointerdown', onPointerDown);
+      stage.removeEventListener('pointermove', onPointerMove);
+      stage.removeEventListener('pointerup', onPointerUp);
+      stage.removeEventListener('pointercancel', onPointerUp);
+      stage.removeEventListener('click', onStageClick);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }
+
+  /**
+   * Eşik tetikli tam animasyon: belirli aralığa girildiğinde 3 görsel peş peşe
+   * tam yerine oturur ve sabit kalır; aralıktan çıkıldığında hepsi tek seferde
+   * kuleye geri girer (yarıda asılı kalma olmaz).
+   */
+  function syncBurstGroup(groupEl, isOpen) {
+    if (!groupEl) return;
+    groupEl.classList.toggle('is-open', isOpen);
+  }
+
+  function setupChoreography() {
     const heroTrack = container.querySelector('#chapter-hero');
-    const heroFrame = container.querySelector('#hero-portal-frame');
     const heroBg = container.querySelector('#hero-parallax-layer');
     const heroCopy = container.querySelector('#hero-copy-layer');
 
-    const galleryTrack = container.querySelector('#chapter-gallery');
-    const galleryRail = container.querySelector('#gallery-rail');
-    const galleryFill = container.querySelector('#gallery-progress-fill');
-    const galleryCounter = container.querySelector('#gallery-counter');
-    const galleryCards = Array.from(container.querySelectorAll('[data-gallery-card]'));
-    const galleryImgs = Array.from(container.querySelectorAll('[data-gallery-img]'));
-
-    const storyTrack = container.querySelector('#chapter-story');
-    const storyLayers = Array.from(container.querySelectorAll('[data-story-layer]'));
-    const storySteps = Array.from(container.querySelectorAll('[data-story-step]'));
-
-    const finaleTrack = container.querySelector('#chapter-finale');
-    const finalePortal = container.querySelector('#finale-portal');
-    const chapterDots = Array.from(container.querySelectorAll('.chapter-dot'));
+    const theaterTrack = container.querySelector('#tower-theater-track');
+    const tower = container.querySelector('#clock-tower-actor');
+    const scenes = Array.from(container.querySelectorAll('[data-theater-scene]'));
+    const burst0 = container.querySelector('[data-burst-group="0"]');
+    const burst1 = container.querySelector('[data-burst-group="1"]');
+    const burst2 = container.querySelector('[data-burst-group="2"]');
 
     choreography = createScrollChoreography({
-      onActiveChapter(idx) {
-        chapterDots.forEach((dot, i) => dot.classList.toggle('is-active', i === idx));
-      },
+      damping: 0.14,
       tracks: [
-        // 1. Hero: Takılma olmadan anında iner; görsel daha yavaş parallax ile kayar, yazılar yukarı silinir
+        // 00 · Hero yavaş parallax
         {
           el: heroTrack,
           onUpdate({ desktop }) {
@@ -339,121 +682,100 @@ export function mountHomeView(container) {
             const y = Math.min(window.scrollY, vh * 1.15);
             const p = clamp01(y / (vh * 0.72));
 
-            heroBg.style.transform = `translate3d(0, ${(y * 0.42).toFixed(1)}px, 0)`;
+            heroBg.style.transform = `translate3d(0, ${(y * 0.68).toFixed(1)}px, 0)`;
             heroCopy.style.transform = `translate3d(0, ${(-p * 56).toFixed(1)}px, 0)`;
             heroCopy.style.opacity = clamp01(1 - p * 1.25).toFixed(3);
           },
         },
 
-        // 2. Yatay Kayan Durak Galerisi
+        // 01–04 · Kenardan Sararak Dönen Saat Kulesi + Görsel Çıkış/Geri Giriş + Ortadan Fışkırma
         {
-          el: galleryTrack,
+          el: theaterTrack,
           onUpdate({ progress, desktop }) {
-            if (!galleryRail || galleryCount === 0) return;
+            if (!tower) return;
             if (!desktop) {
-              galleryRail.style.transform = '';
-              galleryCards.forEach((c) => {
-                c.style.transform = '';
-                c.style.opacity = '';
-              });
-              galleryImgs.forEach((img) => {
-                img.style.transform = '';
-              });
+              tower.style.transform = '';
+              tower.style.opacity = '';
+              scenes.forEach((s) => s.classList.add('is-active'));
               return;
             }
 
-            const viewportW = galleryRail.parentElement?.clientWidth || window.innerWidth;
-            const maxShift = Math.max(0, galleryRail.scrollWidth - viewportW + 80);
-            const shiftX = -progress * maxShift;
-            galleryRail.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
+            let xVw = 38;
+            let yVh = 6;
+            let op = 1;
 
-            if (galleryFill) {
-              galleryFill.style.transform = `scaleX(${Math.max(0.06, progress).toFixed(4)})`;
+            if (progress < 0.24) {
+              // BÖLÜM 1: Kule en sağda (+38vw), çatı ve saat kadranı görünür
+              const t = progress / 0.24;
+              xVw = 38;
+              yVh = lerp(12, -32, t);
+              op = 1;
+            } else if (progress < 0.28) {
+              // GEÇİŞ 1->2a: Kule daha da sağa gidip ekranın sağından çıkar
+              const t = smoothstep((progress - 0.24) / 0.04);
+              xVw = lerp(38, 68, t);
+              yVh = -32;
+              op = 1 - t;
+            } else if (progress < 0.32) {
+              // GEÇİŞ 1->2b: Ortadan geçmeden sol kenardan ekrana girer (-68vw -> -38vw)
+              const t = smoothstep((progress - 0.28) / 0.04);
+              xVw = lerp(-68, -38, t);
+              yVh = -68;
+              op = t;
+            } else if (progress < 0.52) {
+              // BÖLÜM 2: Kule en solda (-38vw), gövde aşağı doğru ilerler
+              const t = (progress - 0.32) / 0.20;
+              xVw = -38;
+              yVh = lerp(-68, -118, t);
+              op = 1;
+            } else if (progress < 0.56) {
+              // GEÇİŞ 2->3a: Kule daha da sola gidip ekranın solundan çıkar
+              const t = smoothstep((progress - 0.52) / 0.04);
+              xVw = lerp(-38, -68, t);
+              yVh = -118;
+              op = 1 - t;
+            } else if (progress < 0.60) {
+              // GEÇİŞ 2->3b: Ortadan geçmeden sağ kenardan ekrana girer (+68vw -> +38vw)
+              const t = smoothstep((progress - 0.56) / 0.04);
+              xVw = lerp(68, 38, t);
+              yVh = -132;
+              op = t;
+            } else if (progress < 0.78) {
+              // BÖLÜM 3: Kule en sağda (+38vw), alt gövde görünür
+              const t = (progress - 0.60) / 0.18;
+              xVw = 38;
+              yVh = lerp(-132, -172, t);
+              op = 1;
+            } else if (progress < 0.82) {
+              // GEÇİŞ 3->4: Kule sağ kenardan çıkıp kaybolur (Bölüm 4'te ortadan çıkmaz)
+              const t = smoothstep((progress - 0.78) / 0.04);
+              xVw = lerp(38, 68, t);
+              yVh = -172;
+              op = 1 - t;
+            } else {
+              // BÖLÜM 4: Saat Kulesi görünmez, sahne tamamen vitrin ve rota bölümüne kalır
+              xVw = 68;
+              yVh = -172;
+              op = 0;
             }
 
-            const activeCardIdx = Math.min(
-              galleryCount - 1,
-              Math.round(progress * (galleryCount - 1))
-            );
-            if (galleryCounter) {
-              galleryCounter.textContent =
-                `${String(activeCardIdx + 1).padStart(2, '0')} / ${String(galleryCount).padStart(2, '0')}`;
-            }
+            tower.style.transform = `translate3d(${xVw.toFixed(2)}vw, ${yVh.toFixed(2)}vh, 0)`;
+            tower.style.opacity = op.toFixed(3);
 
-            // Kart ölçekleme ve iç görsel karşı-parallax
-            const stepPos = progress * Math.max(1, galleryCount - 1);
-            galleryCards.forEach((card, i) => {
-              const dist = Math.abs(i - stepPos);
-              const focus = clamp01(1 - dist * 0.55);
-              const cardScale = lerp(0.92, 1.0, focus);
-              const cardOpacity = lerp(0.68, 1.0, focus);
-              card.style.transform = `scale(${cardScale.toFixed(4)})`;
-              card.style.opacity = cardOpacity.toFixed(3);
+            // Eşik tetikli görsel çıkış/geri giriş: tetiklenince animasyon sonuna kadar oynar ve sabit kalır
+            syncBurstGroup(burst0, progress >= 0.05 && progress < 0.21);
+            syncBurstGroup(burst1, progress >= 0.34 && progress < 0.49);
+            syncBurstGroup(burst2, progress >= 0.62 && progress < 0.75);
 
-              const imgWrap = galleryImgs[i];
-              if (imgWrap) {
-                const imgShift = Math.max(-24, Math.min(24, (i - stepPos) * 16));
-                imgWrap.style.transform = `translate3d(${imgShift.toFixed(1)}px, 0, 0) scale(1.1)`;
-              }
+            // Aktif sahne metni
+            let activeScene = 0;
+            if (progress >= 0.82) activeScene = 3;
+            else if (progress >= 0.56) activeScene = 2;
+            else if (progress >= 0.28) activeScene = 1;
+
+            scenes.forEach((el, i) => {
+              el.classList.toggle('is-active', i === activeScene);
             });
-          },
-        },
-
-        // 3. Sabitli 3 Adımlı Maskeli Hikâye Sahnesi
-        {
-          el: storyTrack,
-          onUpdate({ progress, desktop }) {
-            if (!storyLayers.length || !storySteps.length) return;
-            if (!desktop) {
-              storyLayers.forEach((layer, i) => {
-                layer.style.clipPath = i === 0 ? 'inset(0% 0 0 0)' : 'inset(100% 0 0 0)';
-                layer.style.transform = '';
-              });
-              storySteps.forEach((s) => s.classList.add('is-active'));
-              return;
-            }
-
-            // 0..0.5 -> katman 1 açılır, 0.5..1.0 -> katman 2 açılır
-            const p1 = clamp01((progress - 0.12) / 0.36);
-            const p2 = clamp01((progress - 0.54) / 0.36);
-
-            if (storyLayers[0]) {
-              const s0 = lerp(1.0, 1.07, p1);
-              storyLayers[0].style.transform = `scale(${s0.toFixed(4)})`;
-            }
-            if (storyLayers[1]) {
-              const inset1 = lerp(100, 0, p1);
-              const s1 = lerp(1.08, 1.0, p1);
-              storyLayers[1].style.clipPath = `inset(${inset1.toFixed(2)}% 0 0 0)`;
-              storyLayers[1].style.transform = `scale(${s1.toFixed(4)})`;
-            }
-            if (storyLayers[2]) {
-              const inset2 = lerp(100, 0, p2);
-              const s2 = lerp(1.08, 1.0, p2);
-              storyLayers[2].style.clipPath = `inset(${inset2.toFixed(2)}% 0 0 0)`;
-              storyLayers[2].style.transform = `scale(${s2.toFixed(4)})`;
-            }
-
-            const activeStep = progress < 0.34 ? 0 : progress < 0.68 ? 1 : 2;
-            storySteps.forEach((stepEl, i) => {
-              stepEl.classList.toggle('is-active', i === activeStep);
-            });
-          },
-        },
-
-        // 4. Büyüyen Final Sahnesi
-        {
-          el: finaleTrack,
-          onUpdate({ enter, desktop }) {
-            if (!finalePortal) return;
-            if (!desktop) {
-              finalePortal.style.transform = '';
-              return;
-            }
-            const scale = lerp(0.88, 1.0, enter);
-            const radius = lerp(30, 18, enter);
-            finalePortal.style.transform = `scale(${scale.toFixed(4)})`;
-            finalePortal.style.borderRadius = `${radius.toFixed(1)}px`;
           },
         },
       ],
@@ -476,40 +798,16 @@ export function mountHomeView(container) {
     pointerCleanup = () => heroStage.removeEventListener('pointermove', onMove);
   }
 
-  function bindChapterNav() {
-    container.querySelectorAll('[data-jump-chapter]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const targetId = btn.getAttribute('data-jump-chapter');
-        const targetEl = container.querySelector(`#${targetId}`);
-        targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-    });
-
-    // Hikâye adımlarına tıklanınca ilgili scroll noktasına yumuşak geçiş
-    const storyTrack = container.querySelector('#chapter-story');
-    container.querySelectorAll('[data-story-step]').forEach((stepEl) => {
-      stepEl.addEventListener('click', (e) => {
-        if (e.target.closest('a')) return;
-        if (!storyTrack || window.innerWidth < 1024) return;
-        const idx = Number(stepEl.getAttribute('data-story-step')) || 0;
-        const rect = storyTrack.getBoundingClientRect();
-        const trackTop = window.scrollY + rect.top;
-        const scrollable = Math.max(1, rect.height - window.innerHeight);
-        const ratios = [0.05, 0.5, 0.94];
-        window.scrollTo({
-          top: trackTop + scrollable * ratios[idx],
-          behavior: 'smooth',
-        });
-      });
-    });
-  }
-
   render();
   const unsubPlaces = placesRepo.subscribe(() => render());
+  const unsubRoute = routeStore.subscribe(() => render());
 
   return () => {
     unsubPlaces();
+    unsubRoute();
     choreography?.destroy();
     pointerCleanup();
+    coverflowCleanup();
+    revealCleanup();
   };
 }

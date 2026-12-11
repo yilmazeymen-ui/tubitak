@@ -6,6 +6,12 @@
   /* Palette harmonized with official Adım Adım Çanakkale logo */
   --bg-dark: #0B1211;
   --bg-dark-elevated: #121D1B;
+  --home-bg: #091B1A;
+  --home-bg-alt: #0C2323;
+  --home-card-bg: #102B2A;
+  --home-accent: #34D399;
+  --home-lines-stroke: rgba(145, 198, 184, 0.11);
+  --home-header-scrolled: rgba(9, 27, 26, 0.88);
   --bg-page: #F6F6F2;
   --bg-surface: #FFFFFF;
   --bg-subtle: #ECEEEB;
@@ -423,7 +429,7 @@ button {
 }
 
 .site-header.is-hero-overlay.is-scrolled {
-  background-color: rgba(9, 27, 26, 0.88);
+  background-color: var(--home-header-scrolled);
   border-bottom-color: rgba(110, 231, 183, 0.14);
 }
 
@@ -638,8 +644,17 @@ button {
   color: var(--text-on-dark-muted);
 }
 
-.footer-nav a:hover {
+.footer-nav a:hover,
+.footer-link-btn:hover {
   color: #FFFFFF;
+}
+
+.footer-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
 }
 
 .footer-bottom {
@@ -658,7 +673,7 @@ button {
 
 .scroll-track {
   position: relative;
-  background: #091B1A;
+  background: var(--home-bg);
 }
 
 .sticky-stage {
@@ -720,7 +735,7 @@ button {
   height: 100svh;
   min-height: 580px;
   overflow: hidden;
-  background: #091B1A;
+  background: var(--home-bg);
 }
 
 .hero-sticky-stage {
@@ -737,13 +752,13 @@ button {
   display: flex;
   align-items: flex-end;
   overflow: hidden;
-  background-color: #091B1A;
+  background-color: var(--home-bg);
   will-change: transform, border-radius;
 }
 
 .hero-bg-media {
   position: absolute;
-  inset: -12% 0;
+  inset: -26% 0;
   z-index: 0;
   will-change: transform;
   pointer-events: none;
@@ -793,7 +808,7 @@ button {
 
 .hero-headline .serif-accent {
   font-weight: 400;
-  color: #6EE7B7;
+  color: var(--home-accent);
 }
 
 .hero-sub {
@@ -812,10 +827,825 @@ button {
   animation: heroRevealUp 820ms var(--ease-out-expo) 290ms both;
 }
 
+/* ==========================================================================
+   SAAT KULESİ TİYATRO SAHNESİ (KENARDAN SARMA + GÖRSEL ÇIKIŞ/GERİ GİRİŞ + FİNAL FIŞKIRMA)
+   ========================================================================== */
+
+.tower-theater-track {
+  position: relative;
+  height: 620vh;
+  background: linear-gradient(180deg, var(--home-bg) 0%, var(--home-bg-alt) 55%, var(--home-bg) 100%);
+  color: #F2F7F6;
+}
+
+.tower-theater-stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clock-tower-actor {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -21vh;
+  z-index: 3;
+  height: 295vh;
+  width: auto;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.clock-tower-svg {
+  height: 100%;
+  width: auto;
+  display: block;
+  filter: drop-shadow(0 0 18px rgba(52, 211, 153, 0.16));
+}
+
+/* Kuleden çıkıp kuleye geri dönen görseller — eşik tetikli, yarıda kalmayan tam animasyonlar */
+.tower-burst-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.burst-group {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.burst-photo {
+  position: absolute;
+  margin: 0;
+  width: 210px;
+  aspect-ratio: 4 / 3;
+  border-radius: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 20px 44px rgba(2, 10, 10, 0.48);
+  opacity: 0;
+  will-change: transform, opacity;
+  /* Geri girişte hepsi tek seferde aynı anda (delay: 0ms) kuleye döner */
+  transition:
+    transform 420ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,
+    opacity 320ms ease 0ms;
+}
+
+/* Başlangıç (kapalı) pozisyonları: kulenin içinde gizli */
+.burst-group[data-burst-dir="from-right"] .burst-photo {
+  transform: translate3d(37vw, 0, 0) scale(0.42) rotate(0deg);
+}
+
+.burst-group[data-burst-dir="from-left"] .burst-photo {
+  transform: translate3d(-37vw, 0, 0) scale(0.42) rotate(0deg);
+}
+
+/* Açık durum: tak diye peş peşe çıkıp tam yerine oturur, yarıda kalmaz */
+.burst-group.is-open .burst-photo {
+  opacity: 1;
+  transition:
+    transform 560ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 320ms ease;
+}
+
+.burst-group.is-open .burst-photo[data-burst-card="0"] { transition-delay: 0ms, 0ms; }
+.burst-group.is-open .burst-photo[data-burst-card="1"] { transition-delay: 95ms, 95ms; }
+.burst-group.is-open .burst-photo[data-burst-card="2"] { transition-delay: 190ms, 190ms; }
+
+/* Sağdaki kuleden sola çıkan hedefler */
+.burst-group[data-burst-dir="from-right"].is-open .burst-photo[data-burst-card="0"] {
+  transform: translate3d(11vw, -22vh, 0) scale(1) rotate(-2.2deg);
+}
+.burst-group[data-burst-dir="from-right"].is-open .burst-photo[data-burst-card="1"] {
+  transform: translate3d(16vw, 2vh, 0) scale(1) rotate(1.4deg);
+}
+.burst-group[data-burst-dir="from-right"].is-open .burst-photo[data-burst-card="2"] {
+  transform: translate3d(10vw, 25vh, 0) scale(1) rotate(-1.2deg);
+}
+
+/* Soldaki kuleden sağa çıkan hedefler */
+.burst-group[data-burst-dir="from-left"].is-open .burst-photo[data-burst-card="0"] {
+  transform: translate3d(-11vw, -22vh, 0) scale(1) rotate(2.2deg);
+}
+.burst-group[data-burst-dir="from-left"].is-open .burst-photo[data-burst-card="1"] {
+  transform: translate3d(-16vw, 2vh, 0) scale(1) rotate(-1.4deg);
+}
+.burst-group[data-burst-dir="from-left"].is-open .burst-photo[data-burst-card="2"] {
+  transform: translate3d(-10vw, 25vh, 0) scale(1) rotate(1.2deg);
+}
+
+.burst-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.92) contrast(1.04);
+}
+
+/* 4 Sahne Metin Katmanı */
+.theater-scenes-layer {
+  position: relative;
+  z-index: 4;
+  height: 100%;
+  pointer-events: none;
+}
+
+.theater-scene {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-top: var(--header-height);
+  opacity: 0;
+  transform: translateY(24px);
+  pointer-events: none;
+  transition: opacity 420ms var(--ease-out-expo), transform 460ms var(--ease-out-expo);
+}
+
+.theater-scene.is-active {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.theater-scene--left {
+  justify-content: flex-start;
+}
+
+.theater-scene--right {
+  justify-content: flex-end;
+}
+
+.theater-scene--finale {
+  justify-content: center;
+  align-items: flex-end;
+  padding-top: var(--header-height);
+  padding-bottom: clamp(84px, 10vh, 120px);
+}
+
+.finale-showcase-layout {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.finale-top-copy {
+  max-width: 640px;
+  margin-bottom: clamp(72px, 9vh, 112px);
+}
+
+.finale-top-copy .eyebrow {
+  color: var(--home-accent);
+}
+
+/* Sürüklenebilir, 60fps akıcı animasyonlu Coverflow vitrin */
+.heritage-coverflow {
+  width: 100%;
+  max-width: 1200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.coverflow-nav {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color var(--transition), border-color var(--transition), transform var(--transition);
+}
+
+.coverflow-nav:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.55);
+  transform: scale(1.06);
+}
+
+.coverflow-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 306px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.coverflow-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.cf-item {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  translate: -50% -50%;
+  background: #081515;
+  overflow: hidden;
+  border-radius: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  will-change: transform, width, height, opacity;
+  transition: border-color 220ms ease, box-shadow 260ms ease;
+}
+
+.cf-item.is-center {
+  border: 2px solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.cf-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.coverflow-caption {
+  margin-top: 16px;
+  min-height: 28px;
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #FFFFFF;
+}
+
+.coverflow-caption a:hover {
+  color: var(--home-accent);
+}
+
+.tower-copy-box.is-theater {
+  max-width: 440px;
+  opacity: 1;
+  transform: none;
+}
+
+.tower-copy-box--center.is-theater {
+  max-width: 580px;
+}
+
+/* Çizim hazır olana kadar mimari kat rehberli temiz Saat Kulesi yer tutucusu */
+.clock-tower-placeholder {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 22% 24% 28% 26%;
+  background: linear-gradient(180deg, rgba(16, 43, 42, 0.92) 0%, rgba(12, 34, 33, 0.96) 100%);
+  border: 1.5px dashed rgba(110, 231, 183, 0.36);
+  box-shadow: 0 28px 64px rgba(3, 10, 10, 0.45);
+}
+
+.tower-floor {
+  position: relative;
+  padding: 22px 18px;
+  border-bottom: 1px dashed rgba(110, 231, 183, 0.22);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  text-align: center;
+}
+
+.tower-floor:last-child {
+  border-bottom: none;
+}
+
+.tower-floor-tag {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--home-accent);
+}
+
+.tower-floor-hint {
+  font-size: 0.78rem;
+  color: rgba(230, 242, 238, 0.56);
+}
+
+.tower-dial-guide {
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(110, 231, 183, 0.34);
+  margin-top: 12px;
+}
+
+/* Akan 4 Menü Bölümü */
+.tower-chapters-flow {
+  position: relative;
+  z-index: 3;
+  margin-top: -100vh;
+}
+
+.tower-chapter {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  padding: calc(var(--header-height) + 48px) 0 64px;
+  position: relative;
+}
+
+.tower-chapter-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px;
+  align-items: center;
+}
+
+.tower-copy-box {
+  max-width: 470px;
+  opacity: 0.35;
+  transform: translateY(20px);
+  transition: opacity 560ms var(--ease-out-expo), transform 560ms var(--ease-out-expo);
+}
+
+.tower-chapter.is-in-view .tower-copy-box {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.tower-chapter--right .tower-copy-box {
+  justify-self: end;
+}
+
+.tower-copy-box .eyebrow {
+  color: var(--home-accent);
+}
+
+.tower-title {
+  margin-top: 12px;
+  color: #F4F8F7;
+  font-size: clamp(2rem, 3.6vw, 3.15rem);
+  line-height: 1.06;
+}
+
+.tower-title .serif-accent {
+  color: var(--home-accent);
+}
+
+.tower-desc {
+  margin: 18px 0 28px;
+  font-size: 1rem;
+  color: rgba(226, 240, 236, 0.78);
+  line-height: 1.62;
+}
+
+.tower-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Kenardan parallax ile süzülen keskin köşeli Çanakkale fotoğrafları */
+.tower-floats {
+  position: relative;
+  height: 440px;
+  pointer-events: none;
+}
+
+.tower-float-photo {
+  position: absolute;
+  margin: 0;
+  border-radius: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 44px rgba(2, 10, 10, 0.42);
+  will-change: transform;
+}
+
+.tower-float-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.88) contrast(1.04);
+}
+
+.tf-a {
+  width: 220px;
+  aspect-ratio: 4 / 3;
+  top: 6px;
+  right: 0;
+}
+
+.tf-b {
+  width: 190px;
+  aspect-ratio: 4 / 3;
+  bottom: 10px;
+  right: 26px;
+}
+
+.tf-c {
+  width: 220px;
+  aspect-ratio: 4 / 3;
+  top: 10px;
+  left: 0;
+}
+
+.tf-d {
+  width: 190px;
+  aspect-ratio: 4 / 3;
+  bottom: 8px;
+  left: 24px;
+}
+
+/* Bölüm 4: Merkezli Final Düzeni */
+.tower-center-wrap {
+  position: relative;
+  display: grid;
+  grid-template-columns: 200px 1fr 200px;
+  gap: 32px;
+  align-items: center;
+}
+
+.tower-copy-box--center {
+  max-width: 600px;
+  margin-inline: auto;
+  text-align: center;
+  padding: 36px 32px;
+  background: rgba(9, 27, 26, 0.72);
+  border: 1px solid rgba(110, 231, 183, 0.18);
+  backdrop-filter: blur(10px);
+}
+
+.tf-side-left,
+.tf-side-right {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+}
+
+/* BÖLÜM 2: Haritada Adım Adım İlerleyen Yolculuk Sahnesi */
+.journey-scroll-track {
+  height: 240vh;
+  background: linear-gradient(180deg, var(--home-bg) 0%, var(--home-bg-alt) 100%);
+  color: #F2F7F6;
+}
+
+.journey-sticky-stage {
+  padding-top: var(--header-height);
+}
+
+.journey-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  gap: 52px;
+  align-items: center;
+}
+
+.journey-copy-col .eyebrow {
+  color: var(--home-accent);
+}
+
+.journey-title {
+  margin-top: 10px;
+  color: #F4F8F7;
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  line-height: 1.08;
+}
+
+.journey-title .serif-accent {
+  color: var(--home-accent);
+}
+
+.journey-desc {
+  margin: 18px 0 26px;
+  max-width: 420px;
+  font-size: 1rem;
+  color: rgba(226, 240, 236, 0.76);
+  line-height: 1.6;
+}
+
+.journey-active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--home-card-bg);
+  border: 1px solid rgba(110, 231, 183, 0.22);
+  min-width: 260px;
+  max-width: 100%;
+}
+
+.journey-pill-num {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--home-accent);
+  color: #061313;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.journey-pill-cat {
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--home-accent);
+}
+
+.journey-pill-name {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sağ Harita Sahnesi — Kutusuz, doğrudan sayfa zemininde */
+.journey-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 0.78fr 1.22fr;
+  gap: 44px;
+  align-items: center;
+}
+
+.journey-map-stage {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 28px;
+  align-items: center;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+}
+
+.journey-rail-col {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  align-items: stretch;
+  min-height: 480px;
+}
+
+.journey-route-svg {
+  width: 108px;
+  height: 480px;
+  display: block;
+  overflow: visible;
+}
+
+.journey-labels-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 28px 0 30px;
+}
+
+.journey-stop-label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 4px;
+  color: rgba(236, 245, 242, 0.44);
+  transition: color 260ms ease, transform 260ms var(--ease-out-expo);
+}
+
+.journey-stop-label:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.journey-stop-label.is-reached {
+  color: rgba(236, 245, 242, 0.74);
+}
+
+.journey-stop-label.is-current {
+  color: #FFFFFF;
+  transform: translateX(6px);
+}
+
+.journey-stop-idx {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--home-accent);
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+.journey-stop-label.is-current .journey-stop-idx {
+  opacity: 1;
+}
+
+.journey-stop-text {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Sağ görsel alanı — tepede beyaz çizgi ve çizgiden aşağı açılan perde geçişi */
+.journey-visual-col {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 4.6;
+  display: flex;
+  flex-direction: column;
+}
+
+.journey-top-bar {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  height: 2.5px;
+  background: rgba(255, 255, 255, 0.92);
+  transform-origin: left center;
+}
+
+.journey-top-bar.is-sweeping {
+  animation: journeyBarSweep 580ms var(--ease-out-expo) both;
+}
+
+@keyframes journeyBarSweep {
+  0% {
+    transform: scaleX(0.12);
+    opacity: 0.45;
+  }
+  45% {
+    transform: scaleX(1);
+    opacity: 1;
+    box-shadow: 0 0 14px rgba(255, 255, 255, 0.65);
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.92;
+    box-shadow: none;
+  }
+}
+
+.journey-photo-viewport {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  overflow: hidden;
+  background: #081515;
+}
+
+.journey-photo-frame {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border-radius: 0;
+  overflow: hidden;
+  z-index: 0;
+  clip-path: inset(0 0 100% 0);
+  pointer-events: none;
+}
+
+.journey-photo-frame.is-prev {
+  z-index: 1;
+  clip-path: inset(0 0 0% 0);
+}
+
+.journey-photo-frame.is-active {
+  z-index: 2;
+  animation: journeyCurtainDrop 600ms var(--ease-out-expo) both;
+}
+
+.journey-photo-frame.is-active img {
+  animation: journeyImgGlide 640ms var(--ease-out-expo) both;
+}
+
+@keyframes journeyCurtainDrop {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0% 0);
+  }
+}
+
+@keyframes journeyImgGlide {
+  from {
+    transform: translateY(-22px) scale(1.08);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.journey-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.94) contrast(1.03);
+}
+
+.journey-path-base {
+  stroke: rgba(200, 230, 222, 0.26);
+  stroke-width: 2.2;
+  stroke-dasharray: 6 9;
+  stroke-linecap: round;
+}
+
+.journey-path-active {
+  stroke: var(--home-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.4));
+}
+
+.journey-node-halo {
+  fill: transparent;
+  stroke: var(--home-accent);
+  stroke-width: 1.4;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0.7);
+  transition: opacity 300ms ease, transform 340ms var(--ease-out-expo);
+}
+
+.journey-node-ring {
+  fill: var(--home-bg);
+  stroke: rgba(210, 236, 228, 0.45);
+  stroke-width: 2.2;
+  transition: stroke 260ms ease, fill 260ms ease;
+}
+
+.journey-node-core {
+  fill: rgba(210, 236, 228, 0.45);
+  transition: fill 260ms ease;
+}
+
+.journey-node-svg.is-reached .journey-node-ring {
+  stroke: var(--home-accent);
+}
+
+.journey-node-svg.is-reached .journey-node-core {
+  fill: var(--home-accent);
+}
+
+.journey-node-svg.is-current .journey-node-halo {
+  opacity: 0.55;
+  transform: scale(1);
+}
+
+.journey-node-svg.is-current .journey-node-ring {
+  fill: var(--home-accent);
+  stroke: #FFFFFF;
+}
+
+.journey-node-svg.is-current .journey-node-core {
+  fill: #061313;
+}
+
+.journey-traveler .traveler-pulse {
+  fill: rgba(52, 211, 153, 0.28);
+}
+
+.journey-traveler .traveler-dot {
+  fill: #FFFFFF;
+  stroke: var(--home-accent);
+  stroke-width: 2.5;
+}
+
 /* BÖLÜM 2: Yatay Kayan Durak Galerisi */
 .gallery-scroll-track {
   height: 270vh;
-  background: linear-gradient(180deg, #091B1A 0%, #0C2323 100%);
+  background: linear-gradient(180deg, var(--home-bg) 0%, var(--home-bg-alt) 100%);
   color: #F2F7F6;
 }
 
@@ -834,7 +1664,7 @@ button {
 .gallery-stage-head .eyebrow,
 .story-steps-col .eyebrow,
 .finale-portal-body .eyebrow {
-  color: #34D399;
+  color: var(--home-accent);
 }
 
 .gallery-stage-head .heading-section,
@@ -876,7 +1706,7 @@ button {
   flex: 0 0 430px;
   display: flex;
   flex-direction: column;
-  background: #102B2A;
+  background: var(--home-card-bg);
   border: 1px solid rgba(110, 231, 183, 0.16);
   border-radius: 18px;
   overflow: hidden;
@@ -957,7 +1787,7 @@ button {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #34D399;
+  color: var(--home-accent);
   margin-bottom: 6px;
 }
 
@@ -997,7 +1827,7 @@ button {
 .gallery-progress-fill {
   width: 100%;
   height: 100%;
-  background: #34D399;
+  background: var(--home-accent);
   transform-origin: left center;
   transform: scaleX(0.06);
   will-change: transform;
@@ -1006,7 +1836,7 @@ button {
 /* BÖLÜM 3: Sabitli 3 Adımlı Maskeli Hikâye Sahnesi */
 .story-scroll-track {
   height: 260vh;
-  background: linear-gradient(180deg, #0C2323 0%, #081819 100%);
+  background: linear-gradient(180deg, var(--home-bg-alt) 0%, var(--home-bg) 100%);
   color: #F2F7F6;
 }
 
@@ -1019,7 +1849,6 @@ button {
   grid-template-columns: 1.05fr 1fr;
   gap: 56px;
   align-items: center;
-  padding-right: 56px;
 }
 
 .story-visual-stage {
@@ -1176,10 +2005,261 @@ button {
   transform: translateX(4px);
 }
 
+/* Arka plan rengi üzerinde sakin, kırık paralel çizgi dokusu */
+.home-lines-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.home-lines-layer svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.home-lines-layer polyline {
+  stroke: var(--home-lines-stroke);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.home-lines-layer .trail-dashed {
+  stroke: var(--home-lines-stroke);
+  stroke-width: 1.8;
+  stroke-dasharray: 10 10;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.gallery-stage-head,
+.gallery-viewport,
+.gallery-progress-wrap,
+.story-grid,
+.finale-section > .container {
+  position: relative;
+  z-index: 1;
+}
+
 /* BÖLÜM 4: Büyüyen Final Sahnesi */
 .finale-section {
+  position: relative;
+  overflow: hidden;
   padding: 56px 0 96px;
-  background: #081819;
+  background: var(--home-bg);
+}
+
+/* 05 · KURUMUMUZ BÖLÜMÜ (Tam Genişlik Fotoğraf + Üstten Gradyan Geçiş) */
+.institution-section {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: var(--home-bg);
+  color: #F2F7F6;
+  padding: 96px 0 clamp(280px, 38vw, 560px);
+}
+
+.institution-bg-media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.institution-bg-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 48%;
+}
+
+.institution-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    var(--home-bg) 0%,
+    var(--home-bg) 16%,
+    color-mix(in srgb, var(--home-bg) 92%, transparent) 32%,
+    color-mix(in srgb, var(--home-bg) 62%, transparent) 48%,
+    color-mix(in srgb, var(--home-bg) 18%, transparent) 64%,
+    transparent 78%,
+    rgba(6, 19, 19, 0.3) 100%
+  );
+}
+
+.institution-inner {
+  position: relative;
+  z-index: 2;
+}
+
+.institution-copy {
+  max-width: 640px;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.institution-copy .eyebrow {
+  color: var(--home-accent);
+}
+
+.institution-title {
+  margin-top: 14px;
+  color: #F4F8F7;
+  font-size: clamp(2rem, 3.6vw, 3.1rem);
+  line-height: 1.08;
+}
+
+.institution-title .serif-accent {
+  color: var(--home-accent);
+}
+
+.institution-desc {
+  margin: 18px auto 30px;
+  max-width: 560px;
+  font-size: 0.98rem;
+  color: rgba(234, 245, 242, 0.84);
+  line-height: 1.66;
+}
+
+.institution-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* Gizli Geliştirici Menüsü Tetikleyicisi (Çevremi Keşfet'in hemen sağında görünmez alan) */
+.dev-secret-trigger {
+  display: inline-block;
+  width: 52px;
+  height: 44px;
+  opacity: 0;
+  background: transparent;
+  border: none;
+  cursor: default;
+}
+
+/* Geliştirici Menüsü Sayfası (#/dev) */
+.dev-page {
+  padding: 44px 0 84px;
+}
+
+.dev-presets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.dev-preset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  text-align: left;
+  transition: border-color var(--transition), transform var(--transition);
+}
+
+.dev-preset-card:hover {
+  border-color: var(--brand-primary);
+  transform: translateY(-2px);
+}
+
+.dev-swatches {
+  display: flex;
+  gap: 6px;
+}
+
+.dev-swatches span {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.dev-preset-name {
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dev-color-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.dev-color-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.dev-color-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dev-color-label {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dev-color-var {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.dev-color-inputs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dev-color-picker {
+  width: 44px;
+  height: 38px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.dev-hex-input {
+  padding: 8px 10px;
+  font-family: monospace;
+  font-size: 0.85rem;
+}
+
+.dev-preview-box {
+  background: linear-gradient(180deg, var(--home-bg) 0%, var(--home-bg-alt) 100%);
+  border-radius: 16px;
+  padding: 28px;
+  border: 1px solid rgba(110, 231, 183, 0.16);
+}
+
+.dev-preview-card {
+  background: var(--home-card-bg);
+  border: 1px solid rgba(110, 231, 183, 0.18);
+  border-radius: 12px;
+  padding: 16px 18px;
 }
 
 .finale-portal {
@@ -2645,11 +3725,150 @@ button {
     display: none;
   }
 
+  .tower-theater-track {
+    height: auto;
+  }
+
+  .tower-theater-stage {
+    position: relative;
+    height: auto;
+    overflow: visible;
+    display: block;
+    padding: 40px 0 64px;
+  }
+
+  .clock-tower-actor,
+  .tower-burst-layer {
+    display: none;
+  }
+
+  .theater-scenes-layer {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+  }
+
+  .theater-scene {
+    position: relative;
+    inset: auto;
+    padding-top: 0;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    justify-content: flex-start;
+  }
+
+  .tower-copy-box.is-theater,
+  .tower-copy-box--center.is-theater {
+    max-width: 100%;
+    text-align: left;
+  }
+
+  .cf-dist-2,
+  .cf-dist-3,
+  .cf-dist-4 {
+    display: none;
+  }
+
+  .cf-center {
+    width: min(74vw, 340px);
+    height: 210px;
+  }
+
+  .cf-dist-1 {
+    width: 34px;
+    height: 168px;
+  }
+
+  .coverflow-stage {
+    height: 224px;
+  }
+
+  .institution-section {
+    padding: 64px 0 clamp(200px, 46vw, 320px);
+  }
+
+  .institution-copy {
+    max-width: 100%;
+  }
+
+  .tower-stage-overlay {
+    display: none;
+  }
+
+  .tower-chapters-flow {
+    margin-top: 0;
+  }
+
+  .tower-chapter {
+    min-height: auto;
+    padding: 56px 0;
+  }
+
+  .tower-chapter-grid,
+  .tower-center-wrap {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .tower-copy-box,
+  .tower-chapter--right .tower-copy-box {
+    max-width: 100%;
+    justify-self: start;
+    opacity: 1;
+    transform: none;
+  }
+
+  .tower-floats {
+    height: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .tower-float-photo,
+  .tf-a,
+  .tf-b,
+  .tf-c,
+  .tf-d,
+  .tf-side-left,
+  .tf-side-right {
+    position: relative;
+    width: 100%;
+    inset: auto;
+    aspect-ratio: 4 / 3;
+  }
+
+  .tf-side-left,
+  .tf-side-right {
+    display: none;
+  }
+
   .scroll-track,
   .hero-scroll-track,
+  .journey-scroll-track,
   .gallery-scroll-track,
   .story-scroll-track {
     height: auto;
+  }
+
+  .journey-sticky-stage {
+    padding: 56px 0 64px;
+  }
+
+  .journey-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .journey-map-stage {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .journey-visual-col {
+    aspect-ratio: 16 / 10;
   }
 
   .sticky-stage {

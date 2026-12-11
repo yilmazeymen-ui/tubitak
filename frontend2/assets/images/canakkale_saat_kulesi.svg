@@ -1,0 +1,380 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 600 4200"
+     width="600"
+     height="4200"
+     fill="none"
+     role="img"
+     aria-label="Çanakkale Saat Kulesi — Stilistik Mimari Çizim">
+  <title>Çanakkale Saat Kulesi</title>
+  <desc>Çanakkale Saat Kulesi'nin transparan, yalnızca dış ve mimari hatlardan oluşan uzun stilistik vektör çizimi.</desc>
+  <style>
+    svg {
+      color: #91C6B8;
+    }
+    .main {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .mid {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0.9;
+    }
+    .detail {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.25;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0.65;
+    }
+    .faint {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.0;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0.42;
+    }
+  </style>
+
+  <g id="dome-and-finial">
+    <line x1="300" y1="38" x2="300" y2="108" class="main"/>
+    <circle cx="300" cy="74" r="5.5" class="mid"/>
+    <circle cx="300" cy="95" r="8.5" class="mid"/>
+    <line x1="293" y1="108" x2="307" y2="108" class="mid"/>
+    <path d="M 300 108 C 295 148, 272 170, 232 204 C 202 230, 188 260, 184 292 L 416 292 C 412 260, 398 230, 368 204 C 328 170, 305 148, 300 108 Z" class="main"/>
+    <path d="M 300 108 C 297 150, 282 178, 260 212 C 246 234, 240 262, 238 292" class="detail"/>
+    <path d="M 300 108 C 303 150, 318 178, 340 212 C 354 234, 360 262, 362 292" class="detail"/>
+    <line x1="188" y1="282" x2="412" y2="282" class="detail"/>
+    <polygon points="174,292 426,292 420,306 180,306" class="main"/>
+    <polygon points="184,306 416,306 406,322 194,322" class="mid"/>
+    <line x1="238" y1="292" x2="244" y2="322" class="detail"/>
+    <line x1="362" y1="292" x2="356" y2="322" class="detail"/>
+  </g>
+  <g id="octagonal-belfry">
+    <line x1="196" y1="322" x2="196" y2="616" class="main"/>
+    <line x1="404" y1="322" x2="404" y2="616" class="main"/>
+    <line x1="246" y1="322" x2="246" y2="616" class="mid"/>
+    <line x1="354" y1="322" x2="354" y2="616" class="mid"/>
+    <line x1="196" y1="346" x2="404" y2="346" class="detail"/>
+    <line x1="196" y1="594" x2="404" y2="594" class="detail"/>
+    <rect x="266" y="370" width="68" height="198" class="mid"/>
+    <rect x="274" y="378" width="52" height="182" class="detail"/>
+    <line x1="260" y1="366" x2="340" y2="366" class="mid"/>
+    <line x1="258" y1="572" x2="342" y2="572" class="mid"/>
+    <line x1="274" y1="444" x2="326" y2="444" class="detail"/>
+    <line x1="300" y1="378" x2="300" y2="560" class="detail"/>
+    <rect x="208" y="374" width="26" height="190" class="mid"/>
+    <rect x="213" y="382" width="16" height="174" class="detail"/>
+    <line x1="204" y1="568" x2="238" y2="568" class="detail"/>
+    <rect x="366" y="374" width="26" height="190" class="mid"/>
+    <rect x="371" y="382" width="16" height="174" class="detail"/>
+    <line x1="362" y1="568" x2="396" y2="568" class="detail"/>
+    <polygon points="190,616 410,616 418,636 182,636" class="mid"/>
+    <line x1="246" y1="616" x2="246" y2="636" class="detail"/>
+    <line x1="354" y1="616" x2="354" y2="636" class="detail"/>
+  </g>
+  <g id="clock-tier">
+    <polygon points="152,636 448,636 442,654 158,654" class="main"/>
+    <polygon points="158,654 442,654 432,676 168,676" class="mid"/>
+    <rect x="174" y="676" width="252" height="22" class="mid"/>
+    <rect x="182" y="680" width="6" height="10" class="detail"/>
+    <rect x="196" y="680" width="6" height="10" class="detail"/>
+    <rect x="210" y="680" width="6" height="10" class="detail"/>
+    <rect x="224" y="680" width="6" height="10" class="detail"/>
+    <rect x="238" y="680" width="6" height="10" class="detail"/>
+    <rect x="252" y="680" width="6" height="10" class="detail"/>
+    <rect x="266" y="680" width="6" height="10" class="detail"/>
+    <rect x="280" y="680" width="6" height="10" class="detail"/>
+    <rect x="294" y="680" width="6" height="10" class="detail"/>
+    <rect x="308" y="680" width="6" height="10" class="detail"/>
+    <rect x="322" y="680" width="6" height="10" class="detail"/>
+    <rect x="336" y="680" width="6" height="10" class="detail"/>
+    <rect x="350" y="680" width="6" height="10" class="detail"/>
+    <rect x="364" y="680" width="6" height="10" class="detail"/>
+    <rect x="378" y="680" width="6" height="10" class="detail"/>
+    <rect x="392" y="680" width="6" height="10" class="detail"/>
+    <rect x="406" y="680" width="6" height="10" class="detail"/>
+    <line x1="176" y1="698" x2="176" y2="1196" class="main"/>
+    <line x1="424" y1="698" x2="424" y2="1196" class="main"/>
+    <rect x="173" y="698" width="30" height="14" class="mid"/>
+    <rect x="176" y="712" width="24" height="16" class="mid"/>
+    <rect x="178" y="728" width="20" height="428" class="mid"/>
+    <line x1="188" y1="738" x2="188" y2="1146" class="detail"/>
+    <rect x="176" y="1156" width="24" height="18" class="mid"/>
+    <rect x="173" y="1174" width="30" height="22" class="mid"/>
+    <rect x="397" y="698" width="30" height="14" class="mid"/>
+    <rect x="400" y="712" width="24" height="16" class="mid"/>
+    <rect x="402" y="728" width="20" height="428" class="mid"/>
+    <line x1="412" y1="738" x2="412" y2="1146" class="detail"/>
+    <rect x="400" y="1156" width="24" height="18" class="mid"/>
+    <rect x="397" y="1174" width="30" height="22" class="mid"/>
+    <polygon points="288,698 312,698 308,730 292,730" class="mid"/>
+    <circle cx="300" cy="714" r="4.5" class="detail"/>
+    <circle cx="300" cy="946" r="100" class="main"/>
+    <circle cx="300" cy="946" r="89" class="mid"/>
+    <circle cx="300" cy="946" r="80" class="mid"/>
+    <circle cx="300" cy="946" r="56" class="detail"/>
+    <line x1="300" y1="888" x2="300" y2="869" class="mid"/>
+    <line x1="332" y1="890.57" x2="338.5" y2="879.32" class="detail"/>
+    <line x1="355.43" y1="914" x2="366.68" y2="907.5" class="detail"/>
+    <line x1="358" y1="946" x2="377" y2="946" class="mid"/>
+    <line x1="355.43" y1="978" x2="366.68" y2="984.5" class="detail"/>
+    <line x1="332" y1="1001.43" x2="338.5" y2="1012.68" class="detail"/>
+    <line x1="300" y1="1004" x2="300" y2="1023" class="mid"/>
+    <line x1="268" y1="1001.43" x2="261.5" y2="1012.68" class="detail"/>
+    <line x1="244.57" y1="978" x2="233.32" y2="984.5" class="detail"/>
+    <line x1="242" y1="946" x2="223" y2="946" class="mid"/>
+    <line x1="244.57" y1="914" x2="233.32" y2="907.5" class="detail"/>
+    <line x1="268" y1="890.57" x2="261.5" y2="879.32" class="detail"/>
+    <line x1="300" y1="946" x2="265.6" y2="921.91" class="main"/>
+    <line x1="300" y1="946" x2="353.69" y2="915" class="main"/>
+    <circle cx="300" cy="946" r="5.5" class="main"/>
+    <line x1="206" y1="1170" x2="394" y2="1170" class="detail"/>
+    <polygon points="158,1196 442,1196 448,1214 152,1214" class="main"/>
+    <polygon points="152,1214 448,1214 438,1236 162,1236" class="mid"/>
+    <line x1="166" y1="1236" x2="434" y2="1236" class="mid"/>
+    <line x1="166" y1="1264" x2="434" y2="1264" class="mid"/>
+    <rect x="174" y="1242" width="6" height="16" class="detail"/>
+    <rect x="188" y="1242" width="6" height="16" class="detail"/>
+    <rect x="202" y="1242" width="6" height="16" class="detail"/>
+    <rect x="216" y="1242" width="6" height="16" class="detail"/>
+    <rect x="230" y="1242" width="6" height="16" class="detail"/>
+    <rect x="244" y="1242" width="6" height="16" class="detail"/>
+    <rect x="258" y="1242" width="6" height="16" class="detail"/>
+    <rect x="272" y="1242" width="6" height="16" class="detail"/>
+    <rect x="286" y="1242" width="6" height="16" class="detail"/>
+    <rect x="300" y="1242" width="6" height="16" class="detail"/>
+    <rect x="314" y="1242" width="6" height="16" class="detail"/>
+    <rect x="328" y="1242" width="6" height="16" class="detail"/>
+    <rect x="342" y="1242" width="6" height="16" class="detail"/>
+    <rect x="356" y="1242" width="6" height="16" class="detail"/>
+    <rect x="370" y="1242" width="6" height="16" class="detail"/>
+    <rect x="384" y="1242" width="6" height="16" class="detail"/>
+    <rect x="398" y="1242" width="6" height="16" class="detail"/>
+    <rect x="412" y="1242" width="6" height="16" class="detail"/>
+    <line x1="168" y1="1280" x2="432" y2="1280" class="mid"/>
+  </g>
+  <g id="pointed-window-tier">
+    <line x1="168" y1="1280" x2="160" y2="1936" class="main"/>
+    <line x1="432" y1="1280" x2="440" y2="1936" class="main"/>
+    <polyline points="167.8,1300 195.8,1300 195.11,1356 167.11,1356" class="detail"/>
+    <polyline points="432.2,1300 404.2,1300 404.89,1356 432.89,1356" class="detail"/>
+    <polyline points="167.11,1356 183.11,1356 182.42,1412 166.42,1412" class="detail"/>
+    <polyline points="432.89,1356 416.89,1356 417.58,1412 433.58,1412" class="detail"/>
+    <polyline points="166.42,1412 194.42,1412 193.73,1468 165.73,1468" class="detail"/>
+    <polyline points="433.58,1412 405.58,1412 406.27,1468 434.27,1468" class="detail"/>
+    <polyline points="165.73,1468 181.73,1468 181.04,1524 165.04,1524" class="detail"/>
+    <polyline points="434.27,1468 418.27,1468 418.96,1524 434.96,1524" class="detail"/>
+    <polyline points="165.04,1524 193.04,1524 192.35,1580 164.35,1580" class="detail"/>
+    <polyline points="434.96,1524 406.96,1524 407.65,1580 435.65,1580" class="detail"/>
+    <polyline points="164.35,1580 180.35,1580 179.65,1636 163.65,1636" class="detail"/>
+    <polyline points="435.65,1580 419.65,1580 420.35,1636 436.35,1636" class="detail"/>
+    <polyline points="163.65,1636 191.65,1636 190.96,1692 162.96,1692" class="detail"/>
+    <polyline points="436.35,1636 408.35,1636 409.04,1692 437.04,1692" class="detail"/>
+    <polyline points="162.96,1692 178.96,1692 178.27,1748 162.27,1748" class="detail"/>
+    <polyline points="437.04,1692 421.04,1692 421.73,1748 437.73,1748" class="detail"/>
+    <polyline points="162.27,1748 190.27,1748 189.58,1804 161.58,1804" class="detail"/>
+    <polyline points="437.73,1748 409.73,1748 410.42,1804 438.42,1804" class="detail"/>
+    <polyline points="161.58,1804 177.58,1804 176.89,1860 160.89,1860" class="detail"/>
+    <polyline points="438.42,1804 422.42,1804 423.11,1860 439.11,1860" class="detail"/>
+    <polyline points="160.89,1860 188.89,1860 188.2,1916 160.2,1916" class="detail"/>
+    <polyline points="439.11,1860 411.11,1860 411.8,1916 439.8,1916" class="detail"/>
+    <line x1="196" y1="1365" x2="404" y2="1365" class="faint"/>
+    <line x1="192" y1="1855" x2="408" y2="1855" class="faint"/>
+    <path d="M 256 1770 L 256 1538 Q 256 1472, 300 1438 Q 344 1472, 344 1538 L 344 1770 Z" class="main"/>
+    <path d="M 268 1762 L 268 1542 Q 268 1486, 300 1456 Q 332 1486, 332 1542 L 332 1762 Z" class="mid"/>
+    <line x1="268" y1="1554" x2="332" y2="1554" class="detail"/>
+    <line x1="268" y1="1628" x2="332" y2="1628" class="detail"/>
+    <line x1="268" y1="1700" x2="332" y2="1700" class="detail"/>
+    <line x1="300" y1="1554" x2="300" y2="1762" class="detail"/>
+    <rect x="246" y="1770" width="108" height="16" class="mid"/>
+    <line x1="252" y1="1794" x2="348" y2="1794" class="detail"/>
+    <polygon points="124,1936 476,1936 466,1958 134,1958" class="main"/>
+    <polygon points="134,1958 466,1958 452,1978 148,1978" class="mid"/>
+    <polygon points="156,1978 176,1978 174,2024 158,2024" class="mid"/>
+    <line x1="157" y1="2002" x2="175" y2="2002" class="detail"/>
+    <polygon points="223,1978 243,1978 241,2024 225,2024" class="mid"/>
+    <line x1="224" y1="2002" x2="242" y2="2002" class="detail"/>
+    <polygon points="290,1978 310,1978 308,2024 292,2024" class="mid"/>
+    <line x1="291" y1="2002" x2="309" y2="2002" class="detail"/>
+    <polygon points="357,1978 377,1978 375,2024 359,2024" class="mid"/>
+    <line x1="358" y1="2002" x2="376" y2="2002" class="detail"/>
+    <polygon points="424,1978 444,1978 442,2024 426,2024" class="mid"/>
+    <line x1="425" y1="2002" x2="443" y2="2002" class="detail"/>
+    <line x1="148" y1="2024" x2="452" y2="2024" class="mid"/>
+    <line x1="146" y1="2046" x2="454" y2="2046" class="mid"/>
+  </g>
+  <g id="balcony-tier">
+    <line x1="148" y1="2046" x2="140" y2="2776" class="main"/>
+    <line x1="452" y1="2046" x2="460" y2="2776" class="main"/>
+    <polyline points="147.8,2066 179.8,2066 179.13,2126.22 147.13,2126.22" class="detail"/>
+    <polyline points="452.2,2066 420.2,2066 420.87,2126.22 452.87,2126.22" class="detail"/>
+    <polyline points="147.13,2126.22 165.13,2126.22 164.47,2186.44 146.47,2186.44" class="detail"/>
+    <polyline points="452.87,2126.22 434.87,2126.22 435.53,2186.44 453.53,2186.44" class="detail"/>
+    <polyline points="146.47,2186.44 178.47,2186.44 177.8,2246.67 145.8,2246.67" class="detail"/>
+    <polyline points="453.53,2186.44 421.53,2186.44 422.2,2246.67 454.2,2246.67" class="detail"/>
+    <polyline points="145.8,2246.67 163.8,2246.67 163.13,2306.89 145.13,2306.89" class="detail"/>
+    <polyline points="454.2,2246.67 436.2,2246.67 436.87,2306.89 454.87,2306.89" class="detail"/>
+    <polyline points="145.13,2306.89 177.13,2306.89 176.47,2367.11 144.47,2367.11" class="detail"/>
+    <polyline points="454.87,2306.89 422.87,2306.89 423.53,2367.11 455.53,2367.11" class="detail"/>
+    <polyline points="144.47,2367.11 162.47,2367.11 161.8,2427.33 143.8,2427.33" class="detail"/>
+    <polyline points="455.53,2367.11 437.53,2367.11 438.2,2427.33 456.2,2427.33" class="detail"/>
+    <polyline points="143.8,2427.33 175.8,2427.33 175.13,2487.56 143.13,2487.56" class="detail"/>
+    <polyline points="456.2,2427.33 424.2,2427.33 424.87,2487.56 456.87,2487.56" class="detail"/>
+    <polyline points="143.13,2487.56 161.13,2487.56 160.47,2547.78 142.47,2547.78" class="detail"/>
+    <polyline points="456.87,2487.56 438.87,2487.56 439.53,2547.78 457.53,2547.78" class="detail"/>
+    <polyline points="142.47,2547.78 174.47,2547.78 173.8,2608 141.8,2608" class="detail"/>
+    <polyline points="457.53,2547.78 425.53,2547.78 426.2,2608 458.2,2608" class="detail"/>
+    <path d="M 216 2776 L 216 2310 A 84 84 0 0 1 384 2310 L 384 2776" class="main"/>
+    <path d="M 232 2776 L 232 2310 A 68 68 0 0 1 368 2310 L 368 2776" class="mid"/>
+    <path d="M 254 2776 L 254 2318 A 46 46 0 0 1 346 2318 L 346 2776" class="mid"/>
+    <line x1="254" y1="2326" x2="346" y2="2326" class="detail"/>
+    <line x1="254" y1="2406" x2="346" y2="2406" class="detail"/>
+    <line x1="254" y1="2486" x2="346" y2="2486" class="detail"/>
+    <line x1="254" y1="2566" x2="346" y2="2566" class="detail"/>
+    <line x1="300" y1="2326" x2="300" y2="2776" class="detail"/>
+    <line x1="300" y1="2326" x2="300" y2="2272" class="detail"/>
+    <line x1="300" y1="2326" x2="268" y2="2292" class="detail"/>
+    <line x1="300" y1="2326" x2="332" y2="2292" class="detail"/>
+    <g id="balcony-railing">
+    <line x1="74" y1="2608" x2="526" y2="2608" class="main"/>
+    <line x1="74" y1="2622" x2="526" y2="2622" class="detail"/>
+    <line x1="74" y1="2762" x2="526" y2="2762" class="detail"/>
+    <line x1="74" y1="2776" x2="526" y2="2776" class="main"/>
+    <line x1="74" y1="2594" x2="74" y2="2776" class="main"/>
+    <circle cx="74" cy="2590" r="4.5" class="mid"/>
+    <line x1="526" y1="2594" x2="526" y2="2776" class="main"/>
+    <circle cx="526" cy="2590" r="4.5" class="mid"/>
+    <line x1="140" y1="2608" x2="140" y2="2776" class="mid"/>
+    <line x1="220" y1="2608" x2="220" y2="2776" class="mid"/>
+    <line x1="380" y1="2608" x2="380" y2="2776" class="mid"/>
+    <line x1="460" y1="2608" x2="460" y2="2776" class="mid"/>
+    <line x1="90" y1="2622" x2="90" y2="2762" class="faint"/>
+    <line x1="106" y1="2622" x2="106" y2="2762" class="faint"/>
+    <line x1="122" y1="2622" x2="122" y2="2762" class="faint"/>
+    <line x1="138" y1="2622" x2="138" y2="2762" class="faint"/>
+    <line x1="154" y1="2622" x2="154" y2="2762" class="faint"/>
+    <line x1="170" y1="2622" x2="170" y2="2762" class="faint"/>
+    <line x1="186" y1="2622" x2="186" y2="2762" class="faint"/>
+    <line x1="202" y1="2622" x2="202" y2="2762" class="faint"/>
+    <line x1="218" y1="2622" x2="218" y2="2762" class="faint"/>
+    <line x1="234" y1="2622" x2="234" y2="2762" class="faint"/>
+    <line x1="250" y1="2622" x2="250" y2="2762" class="faint"/>
+    <line x1="266" y1="2622" x2="266" y2="2762" class="faint"/>
+    <line x1="282" y1="2622" x2="282" y2="2762" class="faint"/>
+    <line x1="298" y1="2622" x2="298" y2="2762" class="faint"/>
+    <line x1="314" y1="2622" x2="314" y2="2762" class="faint"/>
+    <line x1="330" y1="2622" x2="330" y2="2762" class="faint"/>
+    <line x1="346" y1="2622" x2="346" y2="2762" class="faint"/>
+    <line x1="362" y1="2622" x2="362" y2="2762" class="faint"/>
+    <line x1="378" y1="2622" x2="378" y2="2762" class="faint"/>
+    <line x1="394" y1="2622" x2="394" y2="2762" class="faint"/>
+    <line x1="410" y1="2622" x2="410" y2="2762" class="faint"/>
+    <line x1="426" y1="2622" x2="426" y2="2762" class="faint"/>
+    <line x1="442" y1="2622" x2="442" y2="2762" class="faint"/>
+    <line x1="458" y1="2622" x2="458" y2="2762" class="faint"/>
+    <line x1="474" y1="2622" x2="474" y2="2762" class="faint"/>
+    <line x1="490" y1="2622" x2="490" y2="2762" class="faint"/>
+    <line x1="506" y1="2622" x2="506" y2="2762" class="faint"/>
+    <circle cx="90" cy="2615" r="4" class="faint"/>
+    <circle cx="122" cy="2615" r="4" class="faint"/>
+    <circle cx="154" cy="2615" r="4" class="faint"/>
+    <circle cx="186" cy="2615" r="4" class="faint"/>
+    <circle cx="218" cy="2615" r="4" class="faint"/>
+    <circle cx="250" cy="2615" r="4" class="faint"/>
+    <circle cx="282" cy="2615" r="4" class="faint"/>
+    <circle cx="314" cy="2615" r="4" class="faint"/>
+    <circle cx="346" cy="2615" r="4" class="faint"/>
+    <circle cx="378" cy="2615" r="4" class="faint"/>
+    <circle cx="410" cy="2615" r="4" class="faint"/>
+    <circle cx="442" cy="2615" r="4" class="faint"/>
+    <circle cx="474" cy="2615" r="4" class="faint"/>
+    <circle cx="506" cy="2615" r="4" class="faint"/>
+    </g>
+    <polygon points="60,2776 540,2776 530,2800 70,2800" class="main"/>
+    <polygon points="70,2800 530,2800 512,2822 88,2822" class="mid"/>
+    <polygon points="102,2822 130,2822 127,2868 123,2896 109,2896 105,2868" class="mid"/>
+    <line x1="105" y1="2852" x2="127" y2="2852" class="detail"/>
+    <polygon points="175,2822 203,2822 200,2868 196,2896 182,2896 178,2868" class="mid"/>
+    <line x1="178" y1="2852" x2="200" y2="2852" class="detail"/>
+    <polygon points="249,2822 277,2822 274,2868 270,2896 256,2896 252,2868" class="mid"/>
+    <line x1="252" y1="2852" x2="274" y2="2852" class="detail"/>
+    <polygon points="323,2822 351,2822 348,2868 344,2896 330,2896 326,2868" class="mid"/>
+    <line x1="326" y1="2852" x2="348" y2="2852" class="detail"/>
+    <polygon points="397,2822 425,2822 422,2868 418,2896 404,2896 400,2868" class="mid"/>
+    <line x1="400" y1="2852" x2="422" y2="2852" class="detail"/>
+    <polygon points="470,2822 498,2822 495,2868 491,2896 477,2896 473,2868" class="mid"/>
+    <line x1="473" y1="2852" x2="495" y2="2852" class="detail"/>
+    <polygon points="98,2896 502,2896 488,2924 112,2924" class="main"/>
+  </g>
+  <g id="base-fountain-tier">
+    <line x1="114" y1="2924" x2="100" y2="4046" class="main"/>
+    <line x1="486" y1="2924" x2="500" y2="4046" class="main"/>
+    <polyline points="113.6,2952 155.6,2952 154.65,3028.14 112.65,3028.14" class="detail"/>
+    <polyline points="486.4,2952 444.4,2952 445.35,3028.14 487.35,3028.14" class="detail"/>
+    <polyline points="112.65,3028.14 136.65,3028.14 135.7,3104.29 111.7,3104.29" class="detail"/>
+    <polyline points="487.35,3028.14 463.35,3028.14 464.3,3104.29 488.3,3104.29" class="detail"/>
+    <polyline points="111.7,3104.29 153.7,3104.29 152.75,3180.43 110.75,3180.43" class="detail"/>
+    <polyline points="488.3,3104.29 446.3,3104.29 447.25,3180.43 489.25,3180.43" class="detail"/>
+    <polyline points="110.75,3180.43 134.75,3180.43 133.8,3256.57 109.8,3256.57" class="detail"/>
+    <polyline points="489.25,3180.43 465.25,3180.43 466.2,3256.57 490.2,3256.57" class="detail"/>
+    <polyline points="109.8,3256.57 151.8,3256.57 150.85,3332.71 108.85,3332.71" class="detail"/>
+    <polyline points="490.2,3256.57 448.2,3256.57 449.15,3332.71 491.15,3332.71" class="detail"/>
+    <polyline points="108.85,3332.71 132.85,3332.71 131.9,3408.86 107.9,3408.86" class="detail"/>
+    <polyline points="491.15,3332.71 467.15,3332.71 468.1,3408.86 492.1,3408.86" class="detail"/>
+    <polyline points="107.9,3408.86 149.9,3408.86 148.95,3485 106.95,3485" class="detail"/>
+    <polyline points="492.1,3408.86 450.1,3408.86 451.05,3485 493.05,3485" class="detail"/>
+    <polyline points="106.95,3485 130.95,3485 130,3561.14 106,3561.14" class="detail"/>
+    <polyline points="493.05,3485 469.05,3485 470,3561.14 494,3561.14" class="detail"/>
+    <polyline points="106,3561.14 148,3561.14 147.05,3637.29 105.05,3637.29" class="detail"/>
+    <polyline points="494,3561.14 452,3561.14 452.95,3637.29 494.95,3637.29" class="detail"/>
+    <polyline points="105.05,3637.29 129.05,3637.29 128.1,3713.43 104.1,3713.43" class="detail"/>
+    <polyline points="494.95,3637.29 470.95,3637.29 471.9,3713.43 495.9,3713.43" class="detail"/>
+    <polyline points="104.1,3713.43 146.1,3713.43 145.15,3789.57 103.15,3789.57" class="detail"/>
+    <polyline points="495.9,3713.43 453.9,3713.43 454.85,3789.57 496.85,3789.57" class="detail"/>
+    <polyline points="103.15,3789.57 127.15,3789.57 126.2,3865.71 102.2,3865.71" class="detail"/>
+    <polyline points="496.85,3789.57 472.85,3789.57 473.8,3865.71 497.8,3865.71" class="detail"/>
+    <polyline points="102.2,3865.71 144.2,3865.71 143.25,3941.86 101.25,3941.86" class="detail"/>
+    <polyline points="497.8,3865.71 455.8,3865.71 456.75,3941.86 498.75,3941.86" class="detail"/>
+    <polyline points="101.25,3941.86 125.25,3941.86 124.3,4018 100.3,4018" class="detail"/>
+    <polyline points="498.75,3941.86 474.75,3941.86 475.7,4018 499.7,4018" class="detail"/>
+    <line x1="156" y1="3040" x2="444" y2="3040" class="faint"/>
+    <line x1="154" y1="3156" x2="446" y2="3156" class="faint"/>
+    <path d="M 164 3948 L 164 3420 A 136 136 0 0 1 436 3420 L 436 3948" class="main"/>
+    <path d="M 182 3948 L 182 3420 A 118 118 0 0 1 418 3420 L 418 3948" class="mid"/>
+    <path d="M 204 3948 L 204 3420 A 96 96 0 0 1 396 3420 L 396 3948" class="mid"/>
+    <line x1="204" y1="3530" x2="396" y2="3530" class="mid"/>
+    <circle cx="300" cy="3388" r="22" class="detail"/>
+    <path d="M 288 3392 Q 300 3372, 312 3392" class="detail"/>
+    <line x1="294" y1="3398" x2="306" y2="3398" class="detail"/>
+    <line x1="236" y1="3440" x2="364" y2="3440" class="faint"/>
+    <line x1="228" y1="3466" x2="372" y2="3466" class="faint"/>
+    <line x1="236" y1="3492" x2="364" y2="3492" class="faint"/>
+    <rect x="222" y="3554" width="156" height="386" class="mid"/>
+    <rect x="236" y="3570" width="128" height="270" class="detail"/>
+    <path d="M 252 3826 L 252 3656 Q 252 3600, 300 3588 Q 348 3600, 348 3656 L 348 3826" class="faint"/>
+    <circle cx="300" cy="3882" r="16" class="mid"/>
+    <circle cx="300" cy="3882" r="6" class="detail"/>
+    <path d="M 300 3888 L 300 3908 Q 300 3918, 294 3922" class="mid"/>
+    <rect x="222" y="3966" width="156" height="80" class="mid"/>
+    <line x1="222" y1="3984" x2="378" y2="3984" class="detail"/>
+    <rect x="144" y="3948" width="78" height="22" class="mid"/>
+    <rect x="152" y="3970" width="64" height="76" class="mid"/>
+    <rect x="378" y="3948" width="78" height="22" class="mid"/>
+    <rect x="384" y="3970" width="64" height="76" class="mid"/>
+    <rect x="84" y="4046" width="432" height="36" class="main"/>
+    <rect x="62" y="4082" width="476" height="42" class="main"/>
+    <line x1="62" y1="4103" x2="538" y2="4103" class="detail"/>
+    <line x1="20" y1="4124" x2="580" y2="4124" class="main"/>
+    <line x1="44" y1="4144" x2="556" y2="4144" class="faint"/>
+  </g>
+</svg>
