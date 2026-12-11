@@ -13,6 +13,7 @@
 import { placesRepo } from './api.js';
 import { initDevPalette } from './devPalette.js';
 import { routeStore } from './routeStore.js';
+import { themeStore } from './themeStore.js';
 import { brandLogoImg, refreshIcons, showToast } from './ui.js';
 import { mountDetailView } from './views/detailView.js';
 import { mountDevView } from './views/devView.js';
@@ -33,8 +34,71 @@ function parseHash() {
   return { path, params };
 }
 
-function isHeroHeaderDark() {
-  return currentSection === 'home';
+function isHeaderUsingDarkSurface() {
+  if (currentSection === 'home') {
+    const isScrolled = window.scrollY >= 80;
+    return !isScrolled || themeStore.isDark;
+  }
+  return themeStore.isDark;
+}
+
+function getLogoSrc(dark) {
+  return dark
+    ? './assets/images/adim_adim_canakkale_logo_dark.png'
+    : './assets/images/adim_adim_canakkale_logo.png';
+}
+
+function renderThemeToggleIcons() {
+  return `
+    <span class="theme-toggle-icons" aria-hidden="true">
+      <svg class="theme-icon theme-icon--sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2"></path>
+        <path d="M12 20v2"></path>
+        <path d="m4.93 4.93 1.41 1.41"></path>
+        <path d="m17.66 17.66 1.41 1.41"></path>
+        <path d="M2 12h2"></path>
+        <path d="M20 12h2"></path>
+        <path d="m6.34 17.66-1.41 1.41"></path>
+        <path d="m19.07 4.93-1.41 1.41"></path>
+      </svg>
+      <svg class="theme-icon theme-icon--moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+      </svg>
+    </span>
+  `;
+}
+
+function syncThemeControls() {
+  const isDark = themeStore.isDark;
+  const label = isDark ? 'Aydınlık temaya geç' : 'Karanlık temaya geç';
+
+  const headerBtn = document.getElementById('theme-toggle-btn');
+  if (headerBtn) {
+    headerBtn.setAttribute('aria-label', label);
+    headerBtn.setAttribute('title', label);
+    headerBtn.setAttribute('aria-pressed', String(isDark));
+  }
+
+  const headerLogo = document.querySelector('#site-header .brand-logo');
+  if (headerLogo) {
+    headerLogo.setAttribute('src', getLogoSrc(isHeaderUsingDarkSurface()));
+  }
+
+  const footerLogo = document.querySelector('#site-footer .brand-logo');
+  if (footerLogo) {
+    footerLogo.setAttribute('src', getLogoSrc(isDark));
+  }
+
+  const drawerLogo = document.querySelector('#mobile-drawer .brand-logo');
+  if (drawerLogo) {
+    drawerLogo.setAttribute('src', getLogoSrc(isDark));
+  }
+
+  const mobilePill = document.querySelector('#mobile-theme-toggle .mobile-theme-pill');
+  if (mobilePill) {
+    mobilePill.textContent = isDark ? 'Karanlık' : 'Aydınlık';
+  }
 }
 
 function syncHeaderScrollState() {
@@ -43,21 +107,30 @@ function syncHeaderScrollState() {
   const isHome = currentSection === 'home';
   header.classList.toggle('is-hero-overlay', isHome);
   header.classList.toggle('is-scrolled', isHome && window.scrollY >= 80);
+
+  const headerLogo = header.querySelector('.brand-logo');
+  if (headerLogo) {
+    headerLogo.setAttribute('src', getLogoSrc(isHeaderUsingDarkSurface()));
+  }
 }
 
 function renderHeader() {
   const header = document.getElementById('site-header');
   if (!header) return;
   const count = routeStore.count;
-  const darkHeader = isHeroHeaderDark();
+  const isHome = currentSection === 'home';
+  const isScrolled = isHome && window.scrollY >= 80;
+  const darkLogo = isHeaderUsingDarkSurface();
+  const isDark = themeStore.isDark;
+  const themeLabel = isDark ? 'Aydınlık temaya geç' : 'Karanlık temaya geç';
 
-  header.classList.toggle('is-hero-overlay', currentSection === 'home');
-  header.classList.toggle('is-scrolled', currentSection === 'home' && !darkHeader);
+  header.classList.toggle('is-hero-overlay', isHome);
+  header.classList.toggle('is-scrolled', isScrolled);
 
   header.innerHTML = `
     <div class="container header-inner">
       <a class="brand-link" href="#/" aria-label="Adım Adım Çanakkale Ana Sayfa">
-        ${brandLogoImg({ dark: darkHeader })}
+        ${brandLogoImg({ dark: darkLogo })}
       </a>
 
       <nav class="header-nav" aria-label="Ana navigasyon">
@@ -72,7 +145,17 @@ function renderHeader() {
       </nav>
 
       <div class="header-actions">
-        <a class="btn ${darkHeader ? 'btn-light' : 'btn-primary'} btn-sm desktop-cta" href="#/harita">
+        <button
+          type="button"
+          id="theme-toggle-btn"
+          class="btn-icon theme-toggle-btn"
+          aria-label="${themeLabel}"
+          title="${themeLabel}"
+          aria-pressed="${isDark}"
+        >
+          ${renderThemeToggleIcons()}
+        </button>
+        <a class="btn ${isHome ? 'btn-light' : 'btn-primary'} btn-sm desktop-cta" href="#/harita">
           <i data-lucide="map"></i>
           <span>Haritayı Aç</span>
         </a>
@@ -100,6 +183,9 @@ function renderHeader() {
   `;
 
   refreshIcons(header);
+  header.querySelector('#theme-toggle-btn')?.addEventListener('click', (e) => {
+    themeStore.toggle(e.currentTarget);
+  });
   header.querySelector('#open-mobile-drawer')?.addEventListener('click', () => {
     openMobileDrawer();
   });
@@ -116,7 +202,7 @@ function renderFooter(visible) {
       <div class="footer-top">
         <div>
           <a class="brand-link" href="#/" aria-label="Adım Adım Çanakkale">
-            ${brandLogoImg({ dark: true, height: 42 })}
+            ${brandLogoImg({ dark: themeStore.isDark, height: 42 })}
           </a>
           <p class="footer-desc">
             Çanakkale'nin tarihî ve kültürel duraklarını harita üzerinden keşfetmenizi,
@@ -146,12 +232,13 @@ function openMobileDrawer() {
   const drawer = document.getElementById('mobile-drawer');
   if (!drawer) return;
   const count = routeStore.count;
+  const isDark = themeStore.isDark;
 
   drawer.innerHTML = `
     <div class="mobile-drawer-backdrop" data-close-drawer></div>
     <nav class="mobile-drawer-panel" aria-label="Mobil navigasyon">
       <div class="mobile-drawer-head">
-        ${brandLogoImg({ dark: false, height: 34 })}
+        ${brandLogoImg({ dark: isDark, height: 34 })}
         <button type="button" class="btn-icon" data-close-drawer aria-label="Menüyü kapat">
           <i data-lucide="x"></i>
         </button>
@@ -175,6 +262,13 @@ function openMobileDrawer() {
       </a>
 
       <div style="margin-top:auto;padding-top:16px;border-top:1px solid var(--border);">
+        <button type="button" id="mobile-theme-toggle" class="mobile-theme-btn">
+          <span class="mobile-theme-btn-left">
+            ${renderThemeToggleIcons()}
+            <span>Tema</span>
+          </span>
+          <span class="mobile-theme-pill">${isDark ? 'Karanlık' : 'Aydınlık'}</span>
+        </button>
         <a class="btn btn-primary" style="width:100%;" href="#/harita" data-close-drawer>
           <i data-lucide="map"></i>
           <span>Haritayı Aç</span>
@@ -187,6 +281,9 @@ function openMobileDrawer() {
   drawer.setAttribute('aria-hidden', 'false');
   drawer.classList.add('is-open');
 
+  drawer.querySelector('#mobile-theme-toggle')?.addEventListener('click', (e) => {
+    themeStore.toggle(e.currentTarget);
+  });
   drawer.querySelectorAll('[data-close-drawer]').forEach((el) => {
     el.addEventListener('click', closeMobileDrawer);
   });
@@ -352,6 +449,10 @@ document.addEventListener('click', (e) => {
 
 routeStore.subscribe(() => {
   renderHeader();
+});
+
+themeStore.subscribe(() => {
+  syncThemeControls();
 });
 
 window.addEventListener('scroll', syncHeaderScrollState, { passive: true });

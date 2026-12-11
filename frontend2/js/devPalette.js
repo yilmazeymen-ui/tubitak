@@ -23,15 +23,15 @@ export const HOME_BACKGROUNDS = [
 ];
 
 export const DEFAULT_PALETTE = {
-  homeBg: '#091B1A',
-  homeBgAlt: '#0C2323',
-  homeCardBg: '#102B2A',
+  homeBg: '#000A0A',
+  homeBgAlt: '#020F0E',
+  homeCardBg: '#071413',
   homeAccent: '#34D399',
   brandPrimary: '#0B3D2E',
   brandEmerald: '#059669',
   bgPage: '#F6F6F2',
   linesColor: '#91C6B8',
-  linesOpacity: 0.11,
+  linesOpacity: 0.08,
   backgroundMode: 'faceted-lines',
 };
 
@@ -104,19 +104,54 @@ export function loadDevPalette() {
   }
 }
 
+const STYLE_EL_ID = 'adim-dev-palette-style';
+
+function getOrCreateStyleEl() {
+  let el = document.getElementById(STYLE_EL_ID);
+  if (!el) {
+    el = document.createElement('style');
+    el.id = STYLE_EL_ID;
+    document.head.appendChild(el);
+  }
+  return el;
+}
+
+export function clearDevPaletteOverrides() {
+  const root = document.documentElement;
+  const vars = [
+    '--home-bg',
+    '--home-bg-alt',
+    '--home-card-bg',
+    '--home-accent',
+    '--brand-primary',
+    '--brand-emerald',
+    '--accent',
+    '--bg-page',
+    '--home-lines-stroke',
+    '--home-header-scrolled',
+  ];
+  for (const v of vars) {
+    root.style.removeProperty(v);
+  }
+  const styleEl = document.getElementById(STYLE_EL_ID);
+  if (styleEl) styleEl.remove();
+}
+
 export function applyDevPalette(palette) {
   const p = { ...DEFAULT_PALETTE, ...palette };
-  const root = document.documentElement;
-  root.style.setProperty('--home-bg', p.homeBg);
-  root.style.setProperty('--home-bg-alt', p.homeBgAlt);
-  root.style.setProperty('--home-card-bg', p.homeCardBg);
-  root.style.setProperty('--home-accent', p.homeAccent);
-  root.style.setProperty('--brand-primary', p.brandPrimary);
-  root.style.setProperty('--brand-emerald', p.brandEmerald);
-  root.style.setProperty('--accent', p.brandEmerald);
-  root.style.setProperty('--bg-page', p.bgPage);
-  root.style.setProperty('--home-lines-stroke', hexToRgba(p.linesColor, p.linesOpacity));
-  root.style.setProperty('--home-header-scrolled', hexToRgba(p.homeBg, 0.88));
+  clearDevPaletteOverrides();
+
+  const styleEl = getOrCreateStyleEl();
+  styleEl.textContent = `
+[data-theme="dark"] {
+  --home-bg: ${p.homeBg};
+  --home-bg-alt: ${p.homeBgAlt};
+  --home-card-bg: ${p.homeCardBg};
+  --home-accent: ${p.homeAccent};
+  --home-lines-stroke: ${hexToRgba(p.linesColor, p.linesOpacity)};
+  --home-header-scrolled: ${hexToRgba(p.homeBg, 0.88)};
+}
+`;
 }
 
 export function saveDevPalette(palette) {
@@ -132,10 +167,22 @@ export function resetDevPalette() {
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {}
-  applyDevPalette(DEFAULT_PALETTE);
+  clearDevPaletteOverrides();
   return { ...DEFAULT_PALETTE };
 }
 
 export function initDevPalette() {
+  clearDevPaletteOverrides();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    const isOldDefault =
+      (!parsed.homeBg || parsed.homeBg.toUpperCase() === '#091B1A') &&
+      (!parsed.homeBgAlt || parsed.homeBgAlt.toUpperCase() === '#0C2323');
+    if (isOldDefault) return;
+  } catch {
+    return;
+  }
   applyDevPalette(loadDevPalette());
 }
