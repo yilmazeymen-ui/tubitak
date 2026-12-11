@@ -1,0 +1,292 @@
+/**
+ * Adım Adım Çanakkale — Ana Uygulama & İstemci Yönlendiricisi
+ *
+ * Desteklenen rotalar:
+ * - #/                  -> Ana Sayfa (Sinematik Hero + Vitrin + 3 Deneyim)
+ * - #/harita            -> Harita ve Keşif (?q=..., &kategori=..., &yer=...)
+ * - #/cevremi-kesfet    -> Çevremi Keşfet (Konuma göre yakındaki duraklar)
+ * - #/durak/:id         -> Durak Detay Sayfası
+ * - #/rota-olustur      -> Rota Oluşturma
+ * - #/rota              -> Rota Görüntüleme
+ */
+
+import { placesRepo } from './api.js';
+import { routeStore } from './routeStore.js';
+import { brandLogoImg, refreshIcons, showToast } from './ui.js';
+import { mountDetailView } from './views/detailView.js';
+import { mountHomeView } from './views/homeView.js';
+import { mountMapView } from './views/mapView.js';
+import { mountNearbyView } from './views/nearbyView.js';
+import { mountRouteBuilderView } from './views/routeBuilderView.js';
+import { mountRouteView } from './views/routeView.js';
+
+let unmountCurrentView = null;
+let currentSection = 'home';
+
+function parseHash() {
+  const raw = window.location.hash.replace(/^#/, '') || '/';
+  const [pathPart, queryPart = ''] = raw.split('?');
+  const path = pathPart.startsWith('/') ? pathPart : `/${pathPart}`;
+  const params = new URLSearchParams(queryPart);
+  return { path, params };
+}
+
+function isHeroHeaderDark() {
+  return currentSection === 'home';
+}
+
+function syncHeaderScrollState() {
+  const header = document.getElementById('site-header');
+  if (!header) return;
+  const isHome = currentSection === 'home';
+  header.classList.toggle('is-hero-overlay', isHome);
+  header.classList.toggle('is-scrolled', isHome && window.scrollY >= 80);
+}
+
+function renderHeader() {
+  const header = document.getElementById('site-header');
+  if (!header) return;
+  const count = routeStore.count;
+  const darkHeader = isHeroHeaderDark();
+
+  header.classList.toggle('is-hero-overlay', currentSection === 'home');
+  header.classList.toggle('is-scrolled', currentSection === 'home' && !darkHeader);
+
+  header.innerHTML = `
+    <div class="container header-inner">
+      <a class="brand-link" href="#/" aria-label="Adım Adım Çanakkale Ana Sayfa">
+        ${brandLogoImg({ dark: darkHeader })}
+      </a>
+
+      <nav class="header-nav" aria-label="Ana navigasyon">
+        <a class="nav-link ${currentSection === 'home' ? 'is-active' : ''}" href="#/">Ana Sayfa</a>
+        <a class="nav-link ${currentSection === 'map' ? 'is-active' : ''}" href="#/harita">Harita</a>
+        <a class="nav-link ${currentSection === 'nearby' ? 'is-active' : ''}" href="#/cevremi-kesfet">Çevremi Keşfet</a>
+        <a class="nav-link ${currentSection === 'route-builder' ? 'is-active' : ''}" href="#/rota-olustur">Rota Oluştur</a>
+        <a class="nav-link ${currentSection === 'route-view' ? 'is-active' : ''}" href="#/rota">
+          <span>Rotam</span>
+          ${count > 0 ? `<span class="nav-badge">${count}</span>` : ''}
+        </a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="btn ${darkHeader ? 'btn-light' : 'btn-primary'} btn-sm desktop-cta" href="#/harita">
+          <i data-lucide="map"></i>
+          <span>Haritayı Aç</span>
+        </a>
+        ${
+          count > 0
+            ? `
+              <a class="btn btn-sm btn-route-active mobile-menu-btn" href="#/rota" aria-label="Rotam (${count} durak)">
+                <i data-lucide="route"></i>
+                <span>${count}</span>
+              </a>
+            `
+            : ''
+        }
+        <button
+          type="button"
+          id="open-mobile-drawer"
+          class="btn-icon mobile-menu-btn"
+          aria-label="Menüyü aç"
+          aria-expanded="false"
+        >
+          <i data-lucide="menu"></i>
+        </button>
+      </div>
+    </div>
+  `;
+
+  refreshIcons(header);
+  header.querySelector('#open-mobile-drawer')?.addEventListener('click', () => {
+    openMobileDrawer();
+  });
+}
+
+function renderFooter(visible) {
+  const footer = document.getElementById('site-footer');
+  if (!footer) return;
+  footer.classList.toggle('is-hidden', !visible);
+  if (!visible) return;
+
+  footer.innerHTML = `
+    <div class="container">
+      <div class="footer-top">
+        <div>
+          <a class="brand-link" href="#/" aria-label="Adım Adım Çanakkale">
+            ${brandLogoImg({ dark: true, height: 42 })}
+          </a>
+          <p class="footer-desc">
+            Çanakkale'nin tarihî ve kültürel duraklarını harita üzerinden keşfetmenizi,
+            çevrenizdeki noktaları görmenizi ve kendi yürüyüş rotanızı oluşturmanızı sağlayan şehir rehberi.
+          </p>
+        </div>
+
+        <nav class="footer-nav" aria-label="Alt navigasyon">
+          <a href="#/">Ana Sayfa</a>
+          <a href="#/harita">Harita</a>
+          <a href="#/cevremi-kesfet">Çevremi Keşfet</a>
+          <a href="#/rota-olustur">Rota Oluştur</a>
+          <a href="#/rota">Rotam</a>
+        </nav>
+      </div>
+
+      <div class="footer-bottom">
+        <span>Adım Adım Çanakkale</span>
+        <span>Çanakkale Kültür ve Rota Rehberi</span>
+      </div>
+    </div>
+  `;
+}
+
+function openMobileDrawer() {
+  const drawer = document.getElementById('mobile-drawer');
+  if (!drawer) return;
+  const count = routeStore.count;
+
+  drawer.innerHTML = `
+    <div class="mobile-drawer-backdrop" data-close-drawer></div>
+    <nav class="mobile-drawer-panel" aria-label="Mobil navigasyon">
+      <div class="mobile-drawer-head">
+        ${brandLogoImg({ dark: false, height: 34 })}
+        <button type="button" class="btn-icon" data-close-drawer aria-label="Menüyü kapat">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <a class="mobile-nav-link ${currentSection === 'home' ? 'is-active' : ''}" href="#/" data-close-drawer>
+        <span>Ana Sayfa</span>
+      </a>
+      <a class="mobile-nav-link ${currentSection === 'map' ? 'is-active' : ''}" href="#/harita" data-close-drawer>
+        <span>Harita</span>
+      </a>
+      <a class="mobile-nav-link ${currentSection === 'nearby' ? 'is-active' : ''}" href="#/cevremi-kesfet" data-close-drawer>
+        <span>Çevremi Keşfet</span>
+      </a>
+      <a class="mobile-nav-link ${currentSection === 'route-builder' ? 'is-active' : ''}" href="#/rota-olustur" data-close-drawer>
+        <span>Rota Oluştur</span>
+      </a>
+      <a class="mobile-nav-link ${currentSection === 'route-view' ? 'is-active' : ''}" href="#/rota" data-close-drawer>
+        <span>Rotam</span>
+        ${count > 0 ? `<span class="nav-badge">${count}</span>` : ''}
+      </a>
+
+      <div style="margin-top:auto;padding-top:16px;border-top:1px solid var(--border);">
+        <a class="btn btn-primary" style="width:100%;" href="#/harita" data-close-drawer>
+          <i data-lucide="map"></i>
+          <span>Haritayı Aç</span>
+        </a>
+      </div>
+    </nav>
+  `;
+
+  refreshIcons(drawer);
+  drawer.setAttribute('aria-hidden', 'false');
+  drawer.classList.add('is-open');
+
+  drawer.querySelectorAll('[data-close-drawer]').forEach((el) => {
+    el.addEventListener('click', closeMobileDrawer);
+  });
+}
+
+function closeMobileDrawer() {
+  const drawer = document.getElementById('mobile-drawer');
+  if (!drawer) return;
+  drawer.classList.remove('is-open');
+  drawer.setAttribute('aria-hidden', 'true');
+}
+
+function navigate() {
+  closeMobileDrawer();
+
+  if (typeof unmountCurrentView === 'function') {
+    unmountCurrentView();
+    unmountCurrentView = null;
+  }
+
+  const main = document.getElementById('main-content');
+  if (!main) return;
+
+  const { path, params } = parseHash();
+  const normalized = path.toLowerCase();
+
+  if (normalized === '/harita' || normalized === '/map') {
+    currentSection = 'map';
+    document.title = 'Harita — Adım Adım Çanakkale';
+    renderHeader();
+    renderFooter(false);
+    unmountCurrentView = mountMapView(main, params);
+  } else if (normalized === '/cevremi-kesfet' || normalized === '/yakin') {
+    currentSection = 'nearby';
+    document.title = 'Çevremi Keşfet — Adım Adım Çanakkale';
+    renderHeader();
+    renderFooter(true);
+    unmountCurrentView = mountNearbyView(main);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  } else if (normalized.startsWith('/durak/')) {
+    const placeId = decodeURIComponent(path.slice('/durak/'.length));
+    currentSection = 'detail';
+    const found = placesRepo.findById(placeId);
+    document.title = found
+      ? `${found.name} — Adım Adım Çanakkale`
+      : 'Durak Detayı — Adım Adım Çanakkale';
+    renderHeader();
+    renderFooter(true);
+    unmountCurrentView = mountDetailView(main, placeId);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  } else if (normalized === '/rota-olustur') {
+    currentSection = 'route-builder';
+    document.title = 'Rota Oluştur — Adım Adım Çanakkale';
+    renderHeader();
+    renderFooter(false);
+    unmountCurrentView = mountRouteBuilderView(main);
+  } else if (normalized === '/rota') {
+    currentSection = 'route-view';
+    document.title = `${routeStore.title} — Adım Adım Çanakkale`;
+    renderHeader();
+    renderFooter(true);
+    unmountCurrentView = mountRouteView(main);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  } else {
+    currentSection = 'home';
+    document.title = 'Adım Adım Çanakkale';
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    renderHeader();
+    renderFooter(true);
+    unmountCurrentView = mountHomeView(main);
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const toggleBtn = e.target.closest('[data-toggle-route]');
+  if (toggleBtn) {
+    e.preventDefault();
+    const id = toggleBtn.getAttribute('data-toggle-route');
+    const place = placesRepo.findById(id);
+    const added = routeStore.toggle(id);
+    if (place) {
+      showToast(
+        added ? `${place.name} rotanıza eklendi.` : `${place.name} rotanızdan çıkarıldı.`,
+        added ? { label: 'Rotayı Gör', href: '#/rota-olustur' } : null
+      );
+    }
+    return;
+  }
+
+  if (e.target.closest('[data-retry-places]')) {
+    placesRepo.load(true);
+  }
+});
+
+routeStore.subscribe(() => {
+  renderHeader();
+});
+
+window.addEventListener('scroll', syncHeaderScrollState, { passive: true });
+window.addEventListener('hashchange', navigate);
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeMobileDrawer();
+});
+
+placesRepo.ensureLoaded();
+navigate();

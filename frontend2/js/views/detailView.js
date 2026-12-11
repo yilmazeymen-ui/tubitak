@@ -1,0 +1,364 @@
+/**
+ * 3. Durak Detay Sayfası Görünümü (Destination Detail View)
+ *
+ * Yalnızca backend'in sunduğu gerçek alanları gösterir (fotoğraflar, videolar,
+ * tarihçe, kültürel not, sesli rehber, kaynakça, adres, koordinat ve gerçek
+ * koordinatlarla hesaplanan yakındaki duraklar).
+ */
+
+import { formatShortDistance, placesRepo } from '../api.js';
+import { routeStore } from '../routeStore.js';
+import {
+  createBaseTileLayer,
+  esc,
+  refreshIcons,
+  renderDestinationCard,
+  renderEmptyState,
+  renderErrorState,
+  renderLoadingState,
+  renderPlaceImage,
+} from '../ui.js';
+
+export function mountDetailView(container, placeId) {
+  let miniMap = null;
+  let activePhotoIndex = 0;
+
+  function cleanupMap() {
+    if (miniMap) {
+      miniMap.remove();
+      miniMap = null;
+    }
+  }
+
+  function render() {
+    cleanupMap();
+
+    if (placesRepo.loading && placesRepo.places.length === 0) {
+      container.innerHTML = `<div class="container detail-page">${renderLoadingState()}</div>`;
+      return;
+    }
+    if (placesRepo.error && placesRepo.places.length === 0) {
+      container.innerHTML = `<div class="container detail-page">${renderErrorState(placesRepo.error)}</div>`;
+      refreshIcons(container);
+      return;
+    }
+
+    const place = placesRepo.findById(placeId);
+    if (!place) {
+      container.innerHTML = `
+        <div class="container detail-page">
+          ${renderEmptyState({
+            icon: 'map-pin-off',
+            title: 'Durak bulunamadı',
+            subtitle: 'Aradığınız turistik durak mevcut değil veya kaldırılmış olabilir.',
+            actionHtml: `<a class="btn btn-primary" href="#/harita">Haritaya Dön</a>`,
+          })}
+        </div>
+      `;
+      refreshIcons(container);
+      return;
+    }
+
+    const inRoute = routeStore.contains(place.id);
+    const routeOrder = routeStore.indexOf(place.id) + 1;
+    const photos = place.photos;
+    if (activePhotoIndex >= photos.length) activePhotoIndex = 0;
+    const mainPhoto = photos[activePhotoIndex] || null;
+    const nearby = placesRepo.getNearby(place, 3);
+
+    const paragraphs = (text) =>
+      String(text || '')
+        .split(/\n+/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => `<p>${esc(line)}</p>`)
+        .join('');
+
+    container.innerHTML = `
+      <div class="container detail-page">
+        <nav class="breadcrumb" aria-label="Sayfa yolu">
+          <a href="#/">Ana Sayfa</a>
+          <span>/</span>
+          <a href="#/harita">Harita</a>
+          <span>/</span>
+          <span aria-current="page" style="color:var(--text-primary);font-weight:500;">${esc(place.name)}</span>
+        </nav>
+
+        <article class="detail-hero">
+          <div class="detail-hero-media">
+            ${renderPlaceImage(mainPhoto, place.name)}
+          </div>
+          ${
+            mainPhoto?.caption
+              ? `<div class="detail-hero-caption">${esc(mainPhoto.caption)}</div>`
+              : ''
+          }
+          <div class="detail-hero-body">
+            <div class="detail-tags">
+              <span class="detail-tag">${esc(place.categoryLabel)}</span>
+              ${place.eraLabel ? `<span class="detail-tag" style="background:var(--bg-page);">${esc(place.eraLabel)}</span>` : ''}
+              ${place.yearLabel ? `<span class="detail-tag" style="background:var(--bg-page);">${esc(place.yearLabel)}</span>` : ''}
+            </div>
+            <h1 class="heading-display detail-title">${esc(place.name)}</h1>
+            ${
+              place.subtitle || place.summary
+                ? `<p class="detail-subtitle">${esc(place.subtitle || place.summary)}</p>`
+                : ''
+            }
+          </div>
+        </article>
+
+        <div class="detail-columns">
+          <!-- Sol Sütun: Editoryal içerik -->
+          <div class="detail-article">
+            ${
+              place.summary && place.subtitle
+                ? `
+                  <section class="content-card">
+                    <h2>Genel Bakış</h2>
+                    ${paragraphs(place.summary)}
+                  </section>
+                `
+                : ''
+            }
+
+            ${
+              place.history
+                ? `
+                  <section class="content-card">
+                    <h2>Tarihçe</h2>
+                    ${paragraphs(place.history)}
+                  </section>
+                `
+                : ''
+            }
+
+            ${
+              place.culturalNote
+                ? `
+                  <section class="content-card">
+                    <h2>Kültürel Not</h2>
+                    ${paragraphs(place.culturalNote)}
+                  </section>
+                `
+                : ''
+            }
+
+            ${
+              place.arAudioTrack?.url
+                ? `
+                  <section class="content-card">
+                    <h2>Sesli Rehber</h2>
+                    <p style="margin-bottom:12px;color:var(--text-secondary);">${esc(place.arAudioTrack.title)}</p>
+                    <audio controls style="width:100%;" src="${esc(place.arAudioTrack.url)}"></audio>
+                  </section>
+                `
+                : ''
+            }
+
+            ${
+              photos.length > 1
+                ? `
+                  <section class="content-card">
+                    <h2>Fotoğraf Galerisi</h2>
+                    <div class="gallery-grid">
+                      ${photos
+                        .map(
+                          (ph, idx) => `
+                            <button
+                              type="button"
+                              class="gallery-item ${idx === activePhotoIndex ? 'is-active' : ''}"
+                              data-select-photo="${idx}"
+                            >
+                              <img src="${esc(ph.url)}" alt="${esc(ph.caption || place.name)}" loading="lazy">
+                              ${
+                                ph.caption
+                                  ? `<div class="gallery-item-cap">${esc(ph.caption)}</div>`
+                                  : ''
+                              }
+                            </button>
+                          `
+                        )
+                        .join('')}
+                    </div>
+                  </section>
+                `
+                : ''
+            }
+
+            ${
+              place.videos.length > 0
+                ? `
+                  <section class="content-card">
+                    <h2>Video</h2>
+                    ${place.videos
+                      .map(
+                        (v) => `
+                          <div style="margin-top:12px;">
+                            ${v.title ? `<p style="font-weight:600;margin-bottom:8px;">${esc(v.title)}</p>` : ''}
+                            <video controls preload="metadata" style="width:100%;border-radius:6px;background:#111;" src="${esc(v.url)}"></video>
+                            ${v.caption ? `<p style="font-size:0.84rem;color:var(--text-secondary);margin-top:6px;">${esc(v.caption)}</p>` : ''}
+                          </div>
+                        `
+                      )
+                      .join('')}
+                  </section>
+                `
+                : ''
+            }
+
+            ${
+              place.sources.length > 0
+                ? `
+                  <section class="content-card">
+                    <h2>Kaynakça</h2>
+                    <ul class="sources-list">
+                      ${place.sources.map((s) => `<li>${esc(s)}</li>`).join('')}
+                    </ul>
+                  </section>
+                `
+                : ''
+            }
+          </div>
+
+          <!-- Sağ Sütun: Konum & Rota Aksiyonları -->
+          <aside class="detail-aside">
+            <div class="content-card" style="padding:20px;">
+              <div class="mini-map-box">
+                <div id="detail-mini-map" aria-label="${esc(place.name)} konumu"></div>
+              </div>
+
+              <div class="meta-list">
+                ${
+                  place.address
+                    ? `
+                      <div class="meta-row">
+                        <i data-lucide="map-pin"></i>
+                        <div>
+                          <span class="meta-label">Konum</span>
+                          <span>${esc(place.address)}</span>
+                        </div>
+                      </div>
+                    `
+                    : ''
+                }
+                ${
+                  place.cityName
+                    ? `
+                      <div class="meta-row">
+                        <i data-lucide="compass"></i>
+                        <div>
+                          <span class="meta-label">Şehir</span>
+                          <span>${esc(place.cityName)}</span>
+                        </div>
+                      </div>
+                    `
+                    : ''
+                }
+                <div class="meta-row">
+                  <i data-lucide="globe"></i>
+                  <div>
+                    <span class="meta-label">Koordinatlar</span>
+                    <span>${place.lat.toFixed(5)}° N, ${place.lng.toFixed(5)}° E</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <button
+                  type="button"
+                  class="btn ${inRoute ? 'btn-route-active' : 'btn-accent'}"
+                  data-toggle-route="${esc(place.id)}"
+                >
+                  <i data-lucide="${inRoute ? 'check' : 'plus'}"></i>
+                  <span>${inRoute ? `Rotada (${routeOrder}. durak) — Çıkar` : 'Rotama Ekle'}</span>
+                </button>
+                <a class="btn btn-secondary" href="#/harita?yer=${encodeURIComponent(place.id)}">
+                  <i data-lucide="map"></i>
+                  <span>Haritada Göster</span>
+                </a>
+                ${
+                  inRoute
+                    ? `
+                      <a class="btn btn-ghost" href="#/rota-olustur">
+                        <i data-lucide="route"></i>
+                        <span>Rotamı Düzenle</span>
+                      </a>
+                    `
+                    : ''
+                }
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        ${
+          nearby.length > 0
+            ? `
+              <section class="nearby-section" aria-labelledby="nearby-heading">
+                <div class="section-header">
+                  <div>
+                    <span class="eyebrow">YAKIN ÇEVRE</span>
+                    <h2 id="nearby-heading" class="heading-section" style="margin-top:6px;">
+                      Yakındaki diğer duraklar
+                    </h2>
+                  </div>
+                </div>
+                <div class="editorial-grid">
+                  ${nearby
+                    .map((item) =>
+                      renderDestinationCard(item.place, {
+                        distanceLabel: formatShortDistance(item.distanceMeters),
+                      })
+                    )
+                    .join('')}
+                </div>
+              </section>
+            `
+            : ''
+        }
+      </div>
+    `;
+
+    refreshIcons(container);
+    initMiniMap(place);
+
+    container.querySelectorAll('[data-select-photo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activePhotoIndex = Number(btn.getAttribute('data-select-photo')) || 0;
+        render();
+      });
+    });
+  }
+
+  function initMiniMap(place) {
+    const el = container.querySelector('#detail-mini-map');
+    if (!el || typeof L === 'undefined') return;
+
+    miniMap = L.map(el, {
+      center: [place.lat, place.lng],
+      zoom: 16,
+      zoomControl: false,
+      attributionControl: false,
+    });
+    createBaseTileLayer(false).addTo(miniMap);
+
+    const icon = L.divIcon({
+      html: `<div class="atlas-marker-pin is-selected" style="width:28px;height:28px;"></div>`,
+      className: '',
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+    });
+    L.marker([place.lat, place.lng], { icon }).addTo(miniMap);
+  }
+
+  render();
+  const unsubPlaces = placesRepo.subscribe(() => render());
+  const unsubRoute = routeStore.subscribe(() => render());
+
+  return () => {
+    unsubPlaces();
+    unsubRoute();
+    cleanupMap();
+  };
+}
