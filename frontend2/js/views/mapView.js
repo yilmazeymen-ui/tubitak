@@ -35,6 +35,8 @@ export function mountMapView(container, queryParams) {
   let clusterGroup = null;
   let markersById = new Map();
   let hasInitialFit = false;
+  let onContainerClick = null;
+  let onContainerKeydown = null;
 
   container.innerHTML = `
     <div class="map-workspace">
@@ -505,7 +507,7 @@ export function mountMapView(container, queryParams) {
     container.querySelector('#map-search-input')?.addEventListener('input', (e) => syncSearch(e.target.value));
     container.querySelector('#mobile-map-search')?.addEventListener('input', (e) => syncSearch(e.target.value));
 
-    container.addEventListener('click', (e) => {
+    onContainerClick = (e) => {
       if (e.target.closest('[data-stop-prop]')) return;
 
       const catBtn = e.target.closest('[data-cat]');
@@ -535,9 +537,9 @@ export function mountMapView(container, queryParams) {
         selectPlace(id, true);
         setMobileSheet(false);
       }
-    });
+    };
 
-    container.addEventListener('keydown', (e) => {
+    onContainerKeydown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         const placeRow = e.target.closest('[data-select-place]');
         if (placeRow && !e.target.closest('a, button')) {
@@ -546,7 +548,10 @@ export function mountMapView(container, queryParams) {
           setMobileSheet(false);
         }
       }
-    });
+    };
+
+    container.addEventListener('click', onContainerClick);
+    container.addEventListener('keydown', onContainerKeydown);
 
     container.querySelector('#ctrl-zoom-in')?.addEventListener('click', () => map?.zoomIn());
     container.querySelector('#ctrl-zoom-out')?.addEventListener('click', () => map?.zoomOut());
@@ -576,6 +581,8 @@ export function mountMapView(container, queryParams) {
   return () => {
     unsubPlaces();
     unsubRoute();
+    if (onContainerClick) container.removeEventListener('click', onContainerClick);
+    if (onContainerKeydown) container.removeEventListener('keydown', onContainerKeydown);
     if (map) {
       map.remove();
       map = null;

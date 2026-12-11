@@ -87,11 +87,38 @@ export function showToast(message, action = null) {
   }, 3200);
 }
 
-/** Bozuk görsel bırakmayan güvenli fotoğraf etiketi */
+/** Bozuk görsel bırakmayan güvenli fotoğraf etiketi (inline onerror olmadan) */
+let imageFallbackInitialized = false;
+
+export function initImageFallbackHandler() {
+  if (imageFallbackInitialized || typeof document === 'undefined') return;
+  imageFallbackInitialized = true;
+
+  document.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target;
+      if (!img || img.tagName !== 'IMG' || !img.hasAttribute('data-place-img')) {
+        return;
+      }
+      const placeholder = document.createElement('div');
+      const extraClass = (img.dataset.fallbackClass || '').trim();
+      placeholder.className = extraClass
+        ? `img-placeholder ${extraClass}`
+        : 'img-placeholder';
+      const label = document.createElement('span');
+      label.textContent = img.dataset.fallbackAlt || '';
+      placeholder.appendChild(label);
+      img.replaceWith(placeholder);
+    },
+    true
+  );
+}
+
 export function renderPlaceImage(photo, altText, extraClass = '') {
   if (!photo || !photo.url) {
     return `
-      <div class="img-placeholder ${extraClass}">
+      <div class="img-placeholder ${esc(extraClass)}">
         <i data-lucide="image" aria-hidden="true"></i>
         <span>${esc(altText)}</span>
       </div>
@@ -102,8 +129,10 @@ export function renderPlaceImage(photo, altText, extraClass = '') {
       src="${esc(photo.url)}"
       alt="${esc(photo.caption || altText)}"
       loading="lazy"
-      class="${extraClass}"
-      onerror="this.outerHTML='<div class=\\'img-placeholder ${extraClass}\\'><span>${esc(altText).replace(/'/g, '')}</span></div>'"
+      class="${esc(extraClass)}"
+      data-place-img="true"
+      data-fallback-alt="${esc(altText)}"
+      data-fallback-class="${esc(extraClass)}"
     >
   `;
 }

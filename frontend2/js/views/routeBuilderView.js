@@ -15,6 +15,7 @@ import {
   formatRouteDistance,
   formatRouteDuration,
 } from '../routing.js';
+import { themeStore } from '../themeStore.js';
 import {
   CANAKKALE_BOUNDS,
   CANAKKALE_CENTER,
@@ -29,6 +30,7 @@ import {
 export function mountRouteBuilderView(container) {
   let map = null;
   let routeLayer = null;
+  let routePolyline = null;
   let markersLayer = null;
   let walkingResult = null;
   let isRouting = false;
@@ -36,6 +38,12 @@ export function mountRouteBuilderView(container) {
   let pickerOpen = false;
   let pickerQuery = '';
   let dragFromIndex = null;
+  let onContainerClick = null;
+  let onWindowKeydown = null;
+
+  function getRouteLineColor() {
+    return themeStore.isDark ? '#34D399' : '#0B3D2E';
+  }
 
   container.innerHTML = `
     <div class="route-workspace">
@@ -73,7 +81,7 @@ export function mountRouteBuilderView(container) {
       </section>
 
       <div class="map-canvas-wrap">
-        <div id="route-builder-map" role="application" aria-label="Rota haritası"></div>
+        <div id="route-builder-map" class="map-street-tone" role="application" aria-label="Rota haritası"></div>
       </div>
     </div>
 
@@ -112,7 +120,7 @@ export function mountRouteBuilderView(container) {
     renderStopsList(stops);
     renderMapMarkers(stops);
     updateWalkingRoute(stops);
-    if (pickerOpen) renderPickerModal();
+    if (pickerOpen) renderPickerResults();
   }
 
   function renderStats(stops) {
@@ -303,6 +311,7 @@ export function mountRouteBuilderView(container) {
 
   async function updateWalkingRoute(stops) {
     if (routeLayer) routeLayer.clearLayers();
+    routePolyline = null;
     const seq = ++routeReqId;
 
     if (stops.length < 2) {
@@ -317,7 +326,7 @@ export function mountRouteBuilderView(container) {
     renderStats(stops);
 
     const result = await fetchWalkingRoute(stops);
-    if (seq !== routeReqId) return;
+    if (seq !== routeReqId || !map) return;
 
     isRouting = false;
     walkingResult = result;
@@ -325,14 +334,63 @@ export function mountRouteBuilderView(container) {
 
     // Yalnızca gerçek sokak/yaya geometrisi döndüğünde rota çizgisi çizilir.
     if (result.isStreetSnapped && routeLayer && result.latLngs.length >= 2) {
-      L.polyline(result.latLngs, {
-        color: '#0B3D2E',
+      routePolyline = L.polyline(result.latLngs, {
+        color: getRouteLineColor(),
         weight: 4,
-        opacity: 0.88,
+        opacity: 0.9,
         lineCap: 'round',
         lineJoin: 'round',
       }).addTo(routeLayer);
     }
+  }
+
+  function renderPickerResults() {
+    const body = container.querySelector('#picker-modal-body');
+    if (!body) return;
+
+    const candidates = placesRepo.filter({ query: pickerQuery });
+    body.innerHTML =
+      candidates.length === 0
+        ? `<p class="text-muted" style="text-align:center;padding:24px 0;">Eşleşen durak bulunamadı.</p>`
+        : candidates
+            .map((p) => {
+              const inRoute = routeStore.contains(p.id);
+              const photo = p.photos[0] || null;
+              return `
+                <div class="route-stop-card" style="background:var(--bg-surface);">
+                  <div class="route-stop-thumb" style="overflow:hidden;">
+                    ${renderPlaceImage(photo, p.name)}
+                  </div>
+                  <div class="route-stop-info">
+                    <div class="route-stop-name">${esc(p.name)}</div>
+                    <div class="route-stop-sub">${esc(p.categoryLabel)}</div>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-sm ${inRoute ? 'btn-route-active' : 'btn-primary'}"
+                    data-picker-toggle="${esc(p.id)}"
+                  >
+                    <i data-lucide="${inRoute ? 'check' : 'plus'}"></i>
+                    <span>${inRoute ? 'Eklendi' : 'Ekle'}</span>
+                  </button>
+                </div>
+              `;
+            })
+            .join('');
+
+    refreshIcons(body);
+    body.querySelectorAll('[data-picker-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-picker-toggle');
+        const place = placesRepo.findById(id);
+        const added = routeStore.toggle(id);
+        if (place) {
+          showToast(
+            added ? `${place.name} rotanıza eklendi.` : `${place.name} rotanızdan çıkarıldı.`
+          );
+        }
+      });
+    });
   }
 
   function renderPickerModal() {
@@ -342,8 +400,6 @@ export function mountRouteBuilderView(container) {
       host.innerHTML = '';
       return;
     }
-
-    const candidates = placesRepo.filter({ query: pickerQuery });
 
     host.innerHTML = `
       <div class="modal-backdrop" id="picker-backdrop" role="dialog" aria-modal="true" aria-label="Rotaya durak ekle">
@@ -366,53 +422,18 @@ export function mountRouteBuilderView(container) {
               >
             </div>
           </div>
-          <div class="modal-body">
-            ${
-              candidates.length === 0
-                ? `<p class="text-muted" style="text-align:center;padding:24px 0;">Eşleşen durak bulunamadı.</p>`
-                : candidates
-                    .map((p) => {
-                      const inRoute = routeStore.contains(p.id);
-                      const photo = p.photos[0] || null;
-                      return `
-                        <div class="route-stop-card" style="background:var(--bg-surface);">
-                          <div class="route-stop-thumb" style="overflow:hidden;">
-                            ${renderPlaceImage(photo, p.name)}
-                          </div>
-                          <div class="route-stop-info">
-                            <div class="route-stop-name">${esc(p.name)}</div>
-                            <div class="route-stop-sub">${esc(p.categoryLabel)}</div>
-                          </div>
-                          <button
-                            type="button"
-                            class="btn btn-sm ${inRoute ? 'btn-route-active' : 'btn-primary'}"
-                            data-picker-toggle="${esc(p.id)}"
-                          >
-                            <i data-lucide="${inRoute ? 'check' : 'plus'}"></i>
-                            <span>${inRoute ? 'Eklendi' : 'Ekle'}</span>
-                          </button>
-                        </div>
-                      `;
-                    })
-                    .join('')
-            }
-          </div>
+          <div class="modal-body" id="picker-modal-body"></div>
         </div>
       </div>
     `;
 
     refreshIcons(host);
+    renderPickerResults();
 
     const searchInput = host.querySelector('#picker-search-input');
     searchInput?.addEventListener('input', (e) => {
       pickerQuery = e.target.value;
-      const pos = e.target.selectionStart;
-      renderPickerModal();
-      const refreshed = container.querySelector('#picker-search-input');
-      if (refreshed) {
-        refreshed.focus();
-        refreshed.setSelectionRange(pos, pos);
-      }
+      renderPickerResults();
     });
 
     host.querySelector('#close-stop-picker')?.addEventListener('click', () => {
@@ -424,18 +445,6 @@ export function mountRouteBuilderView(container) {
         pickerOpen = false;
         renderPickerModal();
       }
-    });
-    host.querySelectorAll('[data-picker-toggle]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-picker-toggle');
-        const place = placesRepo.findById(id);
-        const added = routeStore.toggle(id);
-        if (place) {
-          showToast(
-            added ? `${place.name} rotanıza eklendi.` : `${place.name} rotanızdan çıkarıldı.`
-          );
-        }
-      });
     });
   }
 
@@ -450,7 +459,7 @@ export function mountRouteBuilderView(container) {
       renderPickerModal();
     });
 
-    container.addEventListener('click', (e) => {
+    onContainerClick = (e) => {
       const upBtn = e.target.closest('[data-move-up]');
       if (upBtn) {
         routeStore.moveUp(Number(upBtn.getAttribute('data-move-up')));
@@ -476,18 +485,38 @@ export function mountRouteBuilderView(container) {
         routeStore.clear();
         showToast('Rota listeniz temizlendi.');
       }
-    });
+    };
+
+    onWindowKeydown = (e) => {
+      if (e.key === 'Escape' && pickerOpen) {
+        pickerOpen = false;
+        renderPickerModal();
+      }
+    };
+
+    container.addEventListener('click', onContainerClick);
+    window.addEventListener('keydown', onWindowKeydown);
   }
 
   const unsubPlaces = placesRepo.subscribe(() => syncAll());
   const unsubRoute = routeStore.subscribe(() => syncAll());
+  const unsubTheme = themeStore.subscribe(() => {
+    routePolyline?.setStyle({ color: getRouteLineColor() });
+  });
 
   return () => {
     unsubPlaces();
     unsubRoute();
+    unsubTheme();
+    if (onContainerClick) container.removeEventListener('click', onContainerClick);
+    if (onWindowKeydown) window.removeEventListener('keydown', onWindowKeydown);
+    routeReqId++;
     if (map) {
       map.remove();
       map = null;
+      routeLayer = null;
+      routePolyline = null;
+      markersLayer = null;
     }
   };
 }

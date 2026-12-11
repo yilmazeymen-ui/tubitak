@@ -20,6 +20,9 @@ import {
 } from '../ui.js';
 
 export function mountNearbyView(container) {
+  let disposed = false;
+  let locationReqId = 0;
+
   const state = {
     locating: true,
     origin: null, // { lat, lng }
@@ -29,6 +32,8 @@ export function mountNearbyView(container) {
   };
 
   function requestUserLocation() {
+    if (disposed) return;
+    const reqId = ++locationReqId;
     state.locating = true;
     state.locationError = null;
     state.isFallbackCenter = false;
@@ -43,6 +48,7 @@ export function mountNearbyView(container) {
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (disposed || reqId !== locationReqId) return;
         state.locating = false;
         state.origin = {
           lat: pos.coords.latitude,
@@ -53,6 +59,7 @@ export function mountNearbyView(container) {
         render();
       },
       (err) => {
+        if (disposed || reqId !== locationReqId) return;
         state.locating = false;
         if (err.code === err.PERMISSION_DENIED) {
           state.locationError =
@@ -75,6 +82,7 @@ export function mountNearbyView(container) {
   }
 
   function useCanakkaleCenter() {
+    locationReqId++;
     state.locating = false;
     state.origin = { lat: CANAKKALE_CENTER[0], lng: CANAKKALE_CENTER[1] };
     state.isFallbackCenter = true;
@@ -99,6 +107,7 @@ export function mountNearbyView(container) {
   }
 
   function render() {
+    if (disposed) return;
     const categories = placesRepo.getAvailableCategories();
 
     let bodyHtml = '';
@@ -311,6 +320,8 @@ export function mountNearbyView(container) {
   const unsubRoute = routeStore.subscribe(() => render());
 
   return () => {
+    disposed = true;
+    locationReqId++;
     unsubPlaces();
     unsubRoute();
   };

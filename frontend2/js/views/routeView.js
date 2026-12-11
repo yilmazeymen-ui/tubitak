@@ -12,6 +12,7 @@ import {
   formatRouteDistance,
   formatRouteDuration,
 } from '../routing.js';
+import { themeStore } from '../themeStore.js';
 import {
   CANAKKALE_BOUNDS,
   CANAKKALE_CENTER,
@@ -26,14 +27,21 @@ import {
 export function mountRouteView(container) {
   let map = null;
   let routeLayer = null;
+  let routePolyline = null;
   let markersLayer = null;
   let routeReqId = 0;
 
+  function getRouteLineColor() {
+    return themeStore.isDark ? '#34D399' : '#0B3D2E';
+  }
+
   function cleanupMap() {
+    routeReqId++;
     if (map) {
       map.remove();
       map = null;
       routeLayer = null;
+      routePolyline = null;
       markersLayer = null;
     }
   }
@@ -139,7 +147,7 @@ export function mountRouteView(container) {
           <!-- Rota Haritası -->
           <aside class="itinerary-map-card">
             <div class="itinerary-map-box">
-              <div id="route-view-map" role="application" aria-label="Rota haritası"></div>
+              <div id="route-view-map" class="map-street-tone" role="application" aria-label="Rota haritası"></div>
             </div>
             <div id="route-view-map-note" class="itinerary-map-note">
               Seçili duraklar numaralandırılmış sırayla gösterilir. Bu rota tarayıcınızda saklanmaktadır.
@@ -202,10 +210,10 @@ export function mountRouteView(container) {
     if (seq !== routeReqId || !map) return;
 
     if (result.isStreetSnapped && result.latLngs.length >= 2) {
-      L.polyline(result.latLngs, {
-        color: '#0B3D2E',
+      routePolyline = L.polyline(result.latLngs, {
+        color: getRouteLineColor(),
         weight: 4,
-        opacity: 0.88,
+        opacity: 0.9,
         lineCap: 'round',
         lineJoin: 'round',
       }).addTo(routeLayer);
@@ -232,10 +240,14 @@ export function mountRouteView(container) {
   render();
   const unsubPlaces = placesRepo.subscribe(() => render());
   const unsubRoute = routeStore.subscribe(() => render());
+  const unsubTheme = themeStore.subscribe(() => {
+    routePolyline?.setStyle({ color: getRouteLineColor() });
+  });
 
   return () => {
     unsubPlaces();
     unsubRoute();
+    unsubTheme();
     cleanupMap();
   };
 }
