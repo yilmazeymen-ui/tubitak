@@ -888,7 +888,8 @@ button {
 .burst-photo {
   position: absolute;
   margin: 0;
-  width: 210px;
+  width: clamp(220px, 19vw, 350px);
+  max-height: 28vh;
   aspect-ratio: 4 / 3;
   border-radius: 0;
   overflow: hidden;
@@ -925,24 +926,24 @@ button {
 
 /* Sağdaki kuleden sola çıkan hedefler */
 .burst-group[data-burst-dir="from-right"].is-open .burst-photo[data-burst-card="0"] {
-  transform: translate3d(11vw, -22vh, 0) scale(1) rotate(-2.2deg);
+  transform: translate3d(10vw, -26vh, 0) scale(1) rotate(-2deg);
 }
 .burst-group[data-burst-dir="from-right"].is-open .burst-photo[data-burst-card="1"] {
-  transform: translate3d(16vw, 2vh, 0) scale(1) rotate(1.4deg);
+  transform: translate3d(16vw, 1vh, 0) scale(1) rotate(1.4deg);
 }
 .burst-group[data-burst-dir="from-right"].is-open .burst-photo[data-burst-card="2"] {
-  transform: translate3d(10vw, 25vh, 0) scale(1) rotate(-1.2deg);
+  transform: translate3d(9.5vw, 27vh, 0) scale(1) rotate(-1.2deg);
 }
 
 /* Soldaki kuleden sağa çıkan hedefler */
 .burst-group[data-burst-dir="from-left"].is-open .burst-photo[data-burst-card="0"] {
-  transform: translate3d(-11vw, -22vh, 0) scale(1) rotate(2.2deg);
+  transform: translate3d(-10vw, -26vh, 0) scale(1) rotate(2deg);
 }
 .burst-group[data-burst-dir="from-left"].is-open .burst-photo[data-burst-card="1"] {
-  transform: translate3d(-16vw, 2vh, 0) scale(1) rotate(-1.4deg);
+  transform: translate3d(-16vw, 1vh, 0) scale(1) rotate(-1.4deg);
 }
 .burst-group[data-burst-dir="from-left"].is-open .burst-photo[data-burst-card="2"] {
-  transform: translate3d(-10vw, 25vh, 0) scale(1) rotate(1.2deg);
+  transform: translate3d(-9.5vw, 27vh, 0) scale(1) rotate(1.2deg);
 }
 
 .burst-photo img {
