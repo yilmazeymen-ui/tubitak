@@ -1,33 +1,45 @@
 /**
- * 2. Harita ve Keşif Sayfası Görünümü (Map & Exploration View)
+ * 2. Harita Görünümü (Map View)
  *
  * Leaflet + MarkerCluster kullanarak tüm gerçek backend duraklarını
- * senkronize liste, arama, kategori/dönem filtreleri ve kompakt bilgi
- * penceresiyle sunar.
+ * sade harita üzerinde ve tıklanabilir bilgi penceresiyle sunar.
  */
 
-import { placesRepo } from '../api.js';
+import { normalizeTr, placesRepo } from '../api.js';
 import { routeStore } from '../routeStore.js';
+import { themeStore } from '../themeStore.js';
 import {
   CANAKKALE_BOUNDS,
   CANAKKALE_CENTER,
   createBaseTileLayer,
   esc,
   refreshIcons,
-  renderEmptyState,
-  renderErrorState,
-  renderLoadingState,
   renderPlaceImage,
-} from '../ui.js';
+} from '../ui.js?v=6';
+
+const MAP_ICON_KEYS = new Set([
+  'mosque',
+  'churchSynagogue',
+  'stateBuilding',
+  'civilStructure',
+  'castle',
+  'bazaar',
+  'cemetery',
+  'monument',
+]);
+
+function getCategoryMarkerIconUrl(categoryKey, isDark) {
+  const key = MAP_ICON_KEYS.has(categoryKey) ? categoryKey : 'monument';
+  const themeDir = isDark ? 'dark' : 'light';
+  return `./assets/icons/map/${themeDir}/${key}.svg`;
+}
 
 export function mountMapView(container, queryParams) {
   const state = {
     query: queryParams.get('q') || '',
     category: queryParams.get('kategori') || '',
-    era: '',
     selectedId: queryParams.get('yer') || null,
     satellite: false,
-    mobileSheetOpen: false,
   };
 
   let map = null;
@@ -35,71 +47,68 @@ export function mountMapView(container, queryParams) {
   let clusterGroup = null;
   let markersById = new Map();
   let hasInitialFit = false;
+  let activeSuggestionIdx = -1;
+
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let isSearchEntering = !prefersReduced;
+  let revealFrame1 = 0;
+  let revealFrame2 = 0;
+  let revealTimeout = null;
+  let glassRaf = 0;
+  let glassAnimUntil = 0;
+  let updateUnifiedGlassPathFn = null;
+  let pumpUnifiedGlassFn = null;
 
   container.innerHTML = `
     <div class="map-workspace">
-      <aside id="map-sidebar" class="map-sidebar" aria-label="Durak keşif paneli">
-        <div class="map-sidebar-top">
-          <div class="map-sidebar-head">
-            <h1 class="heading-card" style="font-size:1.38rem;">Çanakkale'yi keşfet</h1>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span id="map-count-pill" class="count-pill">0 durak</span>
-              <button
-                type="button"
-                id="close-mobile-sheet"
-                class="btn-icon mobile-menu-btn"
-                aria-label="Listeyi kapat"
-              >
-                <i data-lucide="x"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="search-input-wrap">
-            <i data-lucide="search" class="search-icon"></i>
-            <label for="map-search-input" class="sr-only">Duraklarda ara</label>
-            <input
-              id="map-search-input"
-              class="input-field has-icon"
-              type="search"
-              value="${esc(state.query)}"
-              placeholder="Durak, bölge veya açıklama ara..."
-            >
-          </div>
-
-          <div id="map-category-chips" class="map-filter-scroll" aria-label="Kategori filtreleri"></div>
-          <div id="map-era-chips" class="map-filter-scroll" aria-label="Dönem filtreleri"></div>
-          <div id="map-clear-filters-wrap" style="margin-top:8px;text-align:right;display:none;">
-            <button type="button" id="map-clear-filters" class="inline-action">
-              <i data-lucide="filter-x"></i>
-              <span>Filtreleri temizle</span>
-            </button>
-          </div>
-        </div>
-
-        <div id="map-places-list" class="map-list"></div>
-
-        <div id="map-sidebar-footer" class="map-sidebar-footer"></div>
-      </aside>
-
       <div class="map-canvas-wrap">
         <div id="explore-map" class="map-street-tone" role="application" aria-label="Çanakkale etkileşimli turizm haritası"></div>
 
-        <!-- Mobil üst arama & filtre -->
-        <div class="mobile-map-top">
-          <div class="search-input-wrap">
-            <i data-lucide="search" class="search-icon"></i>
-            <label for="mobile-map-search" class="sr-only">Durak ara</label>
-            <input
-              id="mobile-map-search"
-              class="input-field has-icon"
-              type="search"
-              value="${esc(state.query)}"
-              placeholder="Çanakkale duraklarında ara..."
-            >
-          </div>
-          <div id="mobile-category-chips" class="map-filter-scroll"></div>
+        <!-- Üst bar + birleşik arama çıkıntısı için tek parça blur cam katmanı -->
+        <svg class="map-glass-clip-svg" width="0" height="0" aria-hidden="true">
+          <defs>
+            <clipPath id="map-glass-clip" clipPathUnits="userSpaceOnUse">
+              <path id="map-glass-clip-path" d="M 0 0 H 2000 V 74 H 0 Z"></path>
+            </clipPath>
+          </defs>
+        </svg>
+        <div id="map-unified-glass" class="map-unified-glass" aria-hidden="true"></div>
+
+        <!-- Üst orta kompakt arama çubuğu -->
+        <div class="map-floating-search ${state.query ? 'has-value' : ''} ${isSearchEntering ? 'is-entering' : ''}" role="search" aria-label="Haritada konum ara">
+          <i data-lucide="search" class="map-search-icon" aria-hidden="true"></i>
+          <label for="map-search-input" class="sr-only">Konum ara</label>
+          <input
+            id="map-search-input"
+            class="map-search-input"
+            type="text"
+            value="${esc(state.query)}"
+            placeholder="Konum ara..."
+            autocomplete="off"
+          >
+          <button
+            type="button"
+            id="map-search-clear"
+            class="map-search-clear"
+            aria-label="Aramayı temizle"
+            title="Temizle"
+            ${state.query ? '' : 'hidden'}
+          >
+            <i data-lucide="x" aria-hidden="true"></i>
+          </button>
         </div>
+
+        <!-- Arama çubuğu kapalıyken seçili kategoriyi gösteren sade rozet -->
+        <div id="map-active-cat-pill" class="map-active-cat-pill" aria-live="polite"></div>
+
+        <!-- Arama çubuğu büyüdüğünde hemen altında açılan kategoriler -->
+        <div id="map-category-bar" class="map-category-bar" role="group" aria-label="Kategori filtreleri"></div>
+
+        <!-- Yazmaya başlayınca açılan canlı arama önerileri -->
+        <div id="map-search-suggestions" class="map-search-suggestions" role="listbox" aria-label="Arama önerileri"></div>
 
         <!-- Harita kontrolleri -->
         <div class="map-controls" aria-label="Harita kontrolleri">
@@ -119,18 +128,6 @@ export function mountMapView(container, queryParams) {
 
         <!-- Seçili durak popup kartı -->
         <div id="map-popup-host"></div>
-
-        <!-- Mobil alt kontrol çubuğu -->
-        <div class="mobile-map-bottom-bar">
-          <button type="button" id="open-mobile-sheet" class="btn btn-secondary">
-            <i data-lucide="list"></i>
-            <span id="mobile-list-btn-label">Durak Listesi</span>
-          </button>
-          <a id="mobile-route-btn" class="btn btn-primary" href="#/rota-olustur">
-            <i data-lucide="route"></i>
-            <span id="mobile-route-btn-label">Rota</span>
-          </a>
-        </div>
       </div>
     </div>
   `;
@@ -148,26 +145,53 @@ export function mountMapView(container, queryParams) {
       center: CANAKKALE_CENTER,
       zoom: 14,
       minZoom: 10,
-      maxZoom: 18,
+      maxZoom: 20,
       maxBounds: CANAKKALE_BOUNDS,
       maxBoundsViscosity: 0.7,
       zoomControl: false,
+      attributionControl: false,
     });
 
     tileLayer = createBaseTileLayer(false).addTo(map);
 
     if (typeof L.markerClusterGroup === 'function') {
       clusterGroup = L.markerClusterGroup({
-        maxClusterRadius: 52,
+        maxClusterRadius: 80,
         spiderfyOnMaxZoom: true,
         showCoverageOnHover: false,
         iconCreateFunction(cluster) {
           const count = cluster.getChildCount();
+          const children = cluster.getAllChildMarkers();
+          const isDark = themeStore.isDark || state.satellite;
+
+          const uniqueKeys = [];
+          for (const m of children) {
+            const k = m.options?.categoryKey || 'monument';
+            if (!uniqueKeys.includes(k)) {
+              uniqueKeys.push(k);
+              if (uniqueKeys.length === 2) break;
+            }
+          }
+          if (uniqueKeys.length === 1) {
+            uniqueKeys.push(uniqueKeys[0]);
+          } else if (uniqueKeys.length === 0) {
+            uniqueKeys.push('monument', 'castle');
+          }
+
+          const leftUrl = getCategoryMarkerIconUrl(uniqueKeys[0], isDark);
+          const rightUrl = getCategoryMarkerIconUrl(uniqueKeys[1], isDark);
+
           return L.divIcon({
-            html: `<div class="atlas-cluster-pin">${count}</div>`,
+            html: `
+              <div class="atlas-cluster-stack">
+                <img class="atlas-cluster-card is-left" src="${leftUrl}" alt="" draggable="false">
+                <img class="atlas-cluster-card is-right" src="${rightUrl}" alt="" draggable="false">
+                <div class="atlas-cluster-badge">+${count}</div>
+              </div>
+            `,
             className: '',
-            iconSize: [40, 40],
-            iconAnchor: [20, 20],
+            iconSize: [64, 52],
+            iconAnchor: [32, 30],
           });
         },
       });
@@ -187,17 +211,91 @@ export function mountMapView(container, queryParams) {
     return placesRepo.filter({
       query: state.query,
       category: state.category,
-      era: state.era,
     });
   }
 
+  function getSearchSuggestions(rawQuery) {
+    const q = normalizeTr(String(rawQuery || '').trim());
+    if (!q) return [];
+
+    const pool = state.category
+      ? placesRepo.places.filter((p) => p.categoryKey === state.category)
+      : placesRepo.places;
+
+    const scored = [];
+    for (const place of pool) {
+      const nameNorm = normalizeTr(place.name);
+      const words = nameNorm.split(/\s+/);
+      let rank = -1;
+
+      if (nameNorm.startsWith(q)) {
+        rank = 0;
+      } else if (words.some((w) => w.startsWith(q))) {
+        rank = 1;
+      } else if (nameNorm.includes(q)) {
+        rank = 2;
+      } else {
+        const hay = normalizeTr(`${place.subtitle} ${place.categoryLabel} ${place.address} ${place.summary}`);
+        if (hay.includes(q)) rank = 3;
+      }
+
+      if (rank >= 0) {
+        scored.push({ place, rank, nameNorm });
+      }
+    }
+
+    scored.sort((a, b) => a.rank - b.rank || a.nameNorm.localeCompare(b.nameNorm, 'tr'));
+    return scored.slice(0, 6).map((s) => s.place);
+  }
+
+  function renderSuggestions() {
+    const box = container.querySelector('#map-search-suggestions');
+    if (!box) return;
+    const raw = state.query.trim();
+    if (!raw) {
+      box.innerHTML = '';
+      activeSuggestionIdx = -1;
+      return;
+    }
+
+    const items = getSearchSuggestions(raw);
+    if (!items.length) {
+      box.innerHTML = `<div class="map-suggestion-empty">Eşleşen konum bulunamadı</div>`;
+      activeSuggestionIdx = -1;
+      return;
+    }
+
+    if (activeSuggestionIdx >= items.length) activeSuggestionIdx = -1;
+
+    box.innerHTML = items
+      .map((place, idx) => {
+        const photo = place.photos[0] || null;
+        return `
+          <button
+            type="button"
+            class="map-suggestion-item ${idx === activeSuggestionIdx ? 'is-highlighted' : ''}"
+            role="option"
+            aria-selected="${idx === activeSuggestionIdx}"
+            data-suggest-id="${esc(place.id)}"
+          >
+            <span class="map-suggestion-thumb">
+              ${renderPlaceImage(photo, place.name)}
+            </span>
+            <span class="map-suggestion-name">${esc(place.name)}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    refreshIcons(box);
+  }
+
   function syncAll() {
-    renderFilters();
+    renderCategoryBar();
+    renderSuggestions();
     const filtered = getFiltered();
-    renderList(filtered);
     renderMarkers(filtered);
     renderPopup();
-    renderRouteFooter();
 
     if (!hasInitialFit && placesRepo.places.length > 0 && map) {
       hasInitialFit = true;
@@ -212,127 +310,52 @@ export function mountMapView(container, queryParams) {
     }
   }
 
-  function renderFilters() {
-    const categories = placesRepo.getAvailableCategories();
-    const eras = placesRepo.getAvailableEras();
-    const catHtml = categories.length
-      ? `
-        <button type="button" class="chip ${!state.category ? 'is-active' : ''}" data-cat="">
-          Tümü
-        </button>
-        ${categories
-          .map(
-            (c) => `
-              <button type="button" class="chip ${state.category === c.key ? 'is-active' : ''}" data-cat="${esc(c.key)}">
-                ${esc(c.label)}
-              </button>
-            `
-          )
-          .join('')}
-      `
-      : '';
-
-    const catDesktop = container.querySelector('#map-category-chips');
-    const catMobile = container.querySelector('#mobile-category-chips');
-    if (catDesktop) catDesktop.innerHTML = catHtml;
-    if (catMobile) catMobile.innerHTML = catHtml;
-
-    const eraBox = container.querySelector('#map-era-chips');
-    if (eraBox) {
-      eraBox.innerHTML =
-        eras.length > 1
-          ? eras
-              .map(
-                (e) => `
-                  <button type="button" class="chip ${state.era === e.key ? 'is-active' : ''}" data-era="${esc(e.key)}">
-                    ${esc(e.label)}
-                  </button>
-                `
-              )
-              .join('')
-          : '';
-    }
-
-    const hasFilters = Boolean(state.query.trim() || state.category || state.era);
-    const clearWrap = container.querySelector('#map-clear-filters-wrap');
-    if (clearWrap) clearWrap.style.display = hasFilters ? 'block' : 'none';
-  }
-
-  function renderList(filtered) {
-    const listEl = container.querySelector('#map-places-list');
-    const countPill = container.querySelector('#map-count-pill');
-    const mobileBtnLabel = container.querySelector('#mobile-list-btn-label');
-
-    if (countPill) countPill.textContent = `${filtered.length} durak`;
-    if (mobileBtnLabel) mobileBtnLabel.textContent = `Durak Listesi (${filtered.length})`;
-    if (!listEl) return;
-
-    if (placesRepo.loading && placesRepo.places.length === 0) {
-      listEl.innerHTML = renderLoadingState('Duraklar yükleniyor...', true);
-      return;
-    }
-    if (placesRepo.error && placesRepo.places.length === 0) {
-      listEl.innerHTML = renderErrorState(placesRepo.error, true);
-      refreshIcons(listEl);
-      return;
-    }
-    if (filtered.length === 0) {
-      listEl.innerHTML = renderEmptyState({
-        compact: true,
-        icon: 'search-x',
-        title: 'Durak bulunamadı',
-        subtitle: 'Arama veya kategori filtrelerine uyan bir durak bulunamadı.',
-        actionHtml: `<button type="button" class="btn btn-secondary btn-sm" data-clear-all>Filtreleri Temizle</button>`,
-      });
-      refreshIcons(listEl);
-      return;
-    }
-
-    listEl.innerHTML = filtered
-      .map((place) => {
-        const isSelected = state.selectedId === place.id;
-        const routeIdx = routeStore.indexOf(place.id);
-        const inRoute = routeIdx >= 0;
-        const photo = place.photos[0] || null;
-
-        return `
-          <div
-            class="map-place-item ${isSelected ? 'is-selected' : ''}"
-            data-select-place="${esc(place.id)}"
-            tabindex="0"
-            role="button"
-            aria-label="${esc(place.name)} durağını haritada göster"
-          >
-            <div class="map-place-thumb">
-              ${renderPlaceImage(photo, place.name)}
-              ${inRoute ? `<span class="thumb-route-badge">${routeIdx + 1}</span>` : ''}
-            </div>
-            <div class="map-place-info">
-              <div class="map-place-cat">${esc(place.categoryLabel)}</div>
-              <div class="map-place-name">${esc(place.name)}</div>
-              ${place.address ? `<div class="map-place-addr">${esc(place.address)}</div>` : ''}
-              <div class="map-place-actions">
-                <a class="inline-action" href="#/durak/${encodeURIComponent(place.id)}" data-stop-prop>
-                  <span>Detay</span>
-                  <i data-lucide="arrow-right"></i>
-                </a>
-                <button
-                  type="button"
-                  class="inline-action ${inRoute ? 'is-route' : ''}"
-                  data-toggle-route="${esc(place.id)}"
-                  data-stop-prop
-                >
-                  <i data-lucide="${inRoute ? 'check' : 'plus'}"></i>
-                  <span>${inRoute ? 'Rotada' : 'Rotaya Ekle'}</span>
+  function renderCategoryBar() {
+    const bar = container.querySelector('#map-category-bar');
+    if (bar) {
+      const categories = placesRepo.getAvailableCategories();
+      if (!categories.length) {
+        bar.innerHTML = '';
+      } else {
+        bar.innerHTML = `
+          <button type="button" class="map-cat-chip ${!state.category ? 'is-active' : ''}" data-map-cat="">
+            Tümü
+          </button>
+          ${categories
+            .map(
+              (c) => `
+                <button type="button" class="map-cat-chip ${state.category === c.key ? 'is-active' : ''}" data-map-cat="${esc(c.key)}">
+                  ${esc(c.label)}
                 </button>
-              </div>
-            </div>
-          </div>
+              `
+            )
+            .join('')}
         `;
-      })
-      .join('');
+      }
+    }
 
-    refreshIcons(listEl);
+    const activePill = container.querySelector('#map-active-cat-pill');
+    if (activePill) {
+      if (!state.category) {
+        activePill.innerHTML = '';
+      } else {
+        const cat = placesRepo.getAvailableCategories().find((c) => c.key === state.category);
+        const label = cat ? cat.label : state.category;
+        activePill.innerHTML = `
+          <button
+            type="button"
+            class="map-cat-chip is-active map-active-cat-btn"
+            data-clear-cat
+            aria-label="${esc(label)} filtresini kaldır"
+            title="Filtreyi kaldırmak için tıklayın"
+          >
+            <span>${esc(label)}</span>
+            <i data-lucide="x" aria-hidden="true"></i>
+          </button>
+        `;
+        refreshIcons(activePill);
+      }
+    }
   }
 
   function renderMarkers(filtered) {
@@ -340,23 +363,27 @@ export function mountMapView(container, queryParams) {
     clusterGroup.clearLayers();
     markersById.clear();
 
+    const isDark = themeStore.isDark || state.satellite;
+
     for (const place of filtered) {
-      const routeIdx = routeStore.indexOf(place.id);
-      const inRoute = routeIdx >= 0;
+      const inRoute = routeStore.contains(place.id);
       const isSelected = state.selectedId === place.id;
-      const label = inRoute ? String(routeIdx + 1) : String(place.stopNumber || '•');
+      const iconUrl = getCategoryMarkerIconUrl(place.categoryKey, isDark);
 
       const icon = L.divIcon({
-        html: `<div class="atlas-marker-pin ${inRoute ? 'is-in-route' : ''} ${isSelected ? 'is-selected' : ''}">${esc(label)}</div>`,
+        html: `<div class="atlas-category-pin ${inRoute ? 'is-in-route' : ''} ${isSelected ? 'is-selected' : ''}"><img src="${iconUrl}" alt="${esc(place.categoryLabel)}" draggable="false"></div>`,
         className: '',
-        iconSize: [34, 34],
-        iconAnchor: [17, 17],
+        iconSize: [40, 48],
+        iconAnchor: [20, 44],
       });
 
-      const marker = L.marker([place.lat, place.lng], { icon });
+      const marker = L.marker([place.lat, place.lng], {
+        icon,
+        categoryKey: place.categoryKey,
+      });
       marker.bindTooltip(esc(place.name), {
         direction: 'top',
-        offset: [0, -18],
+        offset: [0, -40],
         className: 'atlas-tooltip',
       });
       marker.on('click', (e) => {
@@ -416,35 +443,9 @@ export function mountMapView(container, queryParams) {
     });
   }
 
-  function renderRouteFooter() {
-    const footer = container.querySelector('#map-sidebar-footer');
-    const mobileRouteBtn = container.querySelector('#mobile-route-btn');
-    const mobileRouteLabel = container.querySelector('#mobile-route-btn-label');
-    const count = routeStore.count;
-
-    if (footer) {
-      footer.innerHTML = `
-        <div style="display:flex;align-items:center;gap:8px;font-size:0.86rem;font-weight:600;color:var(--brand-primary);">
-          <i data-lucide="route" style="width:17px;height:17px;color:var(--accent);"></i>
-          <span>${count > 0 ? `Rotanda ${count} durak var` : 'Kendi gezi rotanı oluştur'}</span>
-        </div>
-        <a class="btn btn-sm ${count > 0 ? 'btn-accent' : 'btn-primary'}" href="#/rota-olustur">
-          ${count > 0 ? 'Rotayı Düzenle' : 'Rota Oluştur'}
-        </a>
-      `;
-      refreshIcons(footer);
-    }
-
-    if (mobileRouteBtn && mobileRouteLabel) {
-      mobileRouteBtn.className = `btn ${count > 0 ? 'btn-accent' : 'btn-primary'}`;
-      mobileRouteLabel.textContent = count > 0 ? `Rota (${count})` : 'Rota';
-    }
-  }
-
   function selectPlace(id, focusMap = true) {
     state.selectedId = id;
     const filtered = getFiltered();
-    renderList(filtered);
     renderMarkers(filtered);
     renderPopup();
 
@@ -455,9 +456,6 @@ export function mountMapView(container, queryParams) {
           duration: 0.45,
         });
       }
-      // Seçili durak listede görünür alana kaydırılır
-      const card = container.querySelector(`[data-select-place="${CSS.escape(id)}"]`);
-      card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }
 
@@ -475,77 +473,239 @@ export function mountMapView(container, queryParams) {
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 16, animate });
   }
 
-  function clearFilters() {
-    state.query = '';
-    state.category = '';
-    state.era = '';
-    const dInput = container.querySelector('#map-search-input');
-    const mInput = container.querySelector('#mobile-map-search');
-    if (dInput) dInput.value = '';
-    if (mInput) mInput.value = '';
-    syncAll();
-  }
-
-  function setMobileSheet(open) {
-    state.mobileSheetOpen = open;
-    const sidebar = container.querySelector('#map-sidebar');
-    if (sidebar) sidebar.classList.toggle('is-sheet-open', open);
-  }
-
   function bindStaticEvents() {
-    const syncSearch = (val) => {
-      state.query = val;
-      const dInput = container.querySelector('#map-search-input');
-      const mInput = container.querySelector('#mobile-map-search');
-      if (dInput && dInput.value !== val) dInput.value = val;
-      if (mInput && mInput.value !== val) mInput.value = val;
-      syncAll();
+    const searchWrap = container.querySelector('.map-floating-search');
+    const searchInput = container.querySelector('#map-search-input');
+    const searchClear = container.querySelector('#map-search-clear');
+    const categoryBar = container.querySelector('#map-category-bar');
+    const activeCatPill = container.querySelector('#map-active-cat-pill');
+    const suggestionsBox = container.querySelector('#map-search-suggestions');
+    const siteHeader = document.getElementById('site-header');
+    const glassClipPath = container.querySelector('#map-glass-clip-path');
+
+    const updateUnifiedGlassPath = () => {
+      if (!glassClipPath || !siteHeader) return;
+      const w = Math.ceil(window.innerWidth);
+      const hRect = siteHeader.getBoundingClientRect();
+      const h = Math.round(hRect.height || 74);
+      const isDetached = siteHeader.classList.contains('is-search-detached');
+
+      if (!isDetached && searchWrap && !isSearchEntering) {
+        const sRect = searchWrap.getBoundingClientRect();
+        const x1 = sRect.left;
+        const x2 = sRect.right;
+        const y2 = sRect.bottom;
+        const radius = Math.min(20, Math.max(0, y2 - h), (x2 - x1) / 2);
+        if (y2 > h + 1 && x2 > x1 + 2) {
+          glassClipPath.setAttribute(
+            'd',
+            `M 0 0 H ${w} V ${h} H ${x2} V ${y2 - radius} A ${radius} ${radius} 0 0 1 ${x2 - radius} ${y2} H ${x1 + radius} A ${radius} ${radius} 0 0 1 ${x1} ${y2 - radius} V ${h} H 0 Z`
+          );
+          return;
+        }
+      }
+
+      glassClipPath.setAttribute('d', `M 0 0 H ${w} V ${h} H 0 Z`);
     };
 
-    container.querySelector('#map-search-input')?.addEventListener('input', (e) => syncSearch(e.target.value));
-    container.querySelector('#mobile-map-search')?.addEventListener('input', (e) => syncSearch(e.target.value));
+    const pumpUnifiedGlass = (durationMs = 450) => {
+      const now = performance.now();
+      glassAnimUntil = Math.max(glassAnimUntil, now + durationMs);
+      if (glassRaf) return;
+      const tick = () => {
+        updateUnifiedGlassPath();
+        if (performance.now() < glassAnimUntil) {
+          glassRaf = requestAnimationFrame(tick);
+        } else {
+          glassRaf = 0;
+        }
+      };
+      glassRaf = requestAnimationFrame(tick);
+    };
 
-    container.addEventListener('click', (e) => {
-      if (e.target.closest('[data-stop-prop]')) return;
+    updateUnifiedGlassPathFn = updateUnifiedGlassPath;
+    pumpUnifiedGlassFn = pumpUnifiedGlass;
 
-      const catBtn = e.target.closest('[data-cat]');
-      if (catBtn) {
-        const nextCat = catBtn.getAttribute('data-cat');
-        state.category = state.category === nextCat ? '' : nextCat;
-        syncAll();
-        return;
-      }
+    const syncHeaderNotch = () => {
+      if (!siteHeader || !searchWrap) return;
+      const isFocused =
+        searchWrap.contains(document.activeElement) ||
+        Boolean(categoryBar?.contains(document.activeElement)) ||
+        Boolean(suggestionsBox?.contains(document.activeElement));
+      const hasVal = Boolean(state.query.trim());
+      const isExpanded = isFocused || hasVal;
+      const showSuggestions = !isSearchEntering && isFocused && hasVal;
+      const showCategories = !isSearchEntering && isExpanded && !showSuggestions;
+      const showActiveCatPill = !isSearchEntering && !isExpanded && Boolean(state.category);
+      siteHeader.classList.toggle('is-search-detached', isSearchEntering || isExpanded);
+      categoryBar?.classList.toggle('is-open', showCategories);
+      suggestionsBox?.classList.toggle('is-open', showSuggestions);
+      activeCatPill?.classList.toggle('is-visible', showActiveCatPill);
+      pumpUnifiedGlass(450);
+    };
 
-      const eraBtn = e.target.closest('[data-era]');
-      if (eraBtn) {
-        const nextEra = eraBtn.getAttribute('data-era');
-        state.era = state.era === nextEra ? '' : nextEra;
-        syncAll();
-        return;
-      }
+    syncHeaderNotch();
+    window.addEventListener('resize', updateUnifiedGlassPath);
 
-      if (e.target.closest('#map-clear-filters') || e.target.closest('[data-clear-all]')) {
-        clearFilters();
-        return;
-      }
+    searchWrap?.addEventListener('mouseenter', () => {
+      siteHeader?.classList.add('is-search-hovered');
+      activeCatPill?.classList.add('is-shifted');
+      pumpUnifiedGlass(360);
+    });
 
-      const placeRow = e.target.closest('[data-select-place]');
-      if (placeRow) {
-        const id = placeRow.getAttribute('data-select-place');
-        selectPlace(id, true);
-        setMobileSheet(false);
+    searchWrap?.addEventListener('mouseleave', () => {
+      siteHeader?.classList.remove('is-search-hovered');
+      activeCatPill?.classList.remove('is-shifted');
+      pumpUnifiedGlass(360);
+    });
+
+    activeCatPill?.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-clear-cat]')) return;
+      state.category = '';
+      renderCategoryBar();
+      renderSuggestions();
+      const filtered = getFiltered();
+      renderMarkers(filtered);
+      renderPopup();
+      syncHeaderNotch();
+    });
+
+    let selectOnNextMouseUp = false;
+
+    searchWrap?.addEventListener('click', (e) => {
+      if (!e.target.closest('#map-search-clear') && document.activeElement !== searchInput) {
+        searchInput?.focus();
       }
     });
 
-    container.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        const placeRow = e.target.closest('[data-select-place]');
-        if (placeRow && !e.target.closest('a, button')) {
-          e.preventDefault();
-          selectPlace(placeRow.getAttribute('data-select-place'), true);
-          setMobileSheet(false);
+    searchInput?.addEventListener('focus', () => {
+      if (searchInput.value) {
+        searchInput.select();
+        selectOnNextMouseUp = true;
+      }
+    });
+
+    searchInput?.addEventListener('mouseup', (e) => {
+      if (selectOnNextMouseUp) {
+        e.preventDefault();
+        selectOnNextMouseUp = false;
+      }
+    });
+
+    searchWrap?.addEventListener('focusin', syncHeaderNotch);
+    searchWrap?.addEventListener('focusout', () => {
+      selectOnNextMouseUp = false;
+      requestAnimationFrame(syncHeaderNotch);
+    });
+
+    categoryBar?.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+    });
+
+    suggestionsBox?.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+    });
+
+    const pickSuggestion = (placeId) => {
+      const place = placesRepo.findById(placeId);
+      if (!place) return;
+      state.query = place.name;
+      if (searchInput) searchInput.value = place.name;
+      if (searchClear) searchClear.hidden = false;
+      searchWrap?.classList.add('has-value');
+      activeSuggestionIdx = -1;
+      selectPlace(place.id, true);
+      searchInput?.blur();
+      syncHeaderNotch();
+    };
+
+    suggestionsBox?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-suggest-id]');
+      if (!btn) return;
+      pickSuggestion(btn.getAttribute('data-suggest-id'));
+    });
+
+    categoryBar?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-map-cat]');
+      if (!btn) return;
+      const nextCat = btn.getAttribute('data-map-cat') || '';
+      state.category = state.category === nextCat ? '' : nextCat;
+      renderCategoryBar();
+      renderSuggestions();
+      const filtered = getFiltered();
+      if (state.selectedId && !filtered.some((p) => p.id === state.selectedId)) {
+        state.selectedId = null;
+      }
+      renderMarkers(filtered);
+      renderPopup();
+      if (state.category && filtered.length > 0) {
+        fitToPlaces(filtered, true);
+      }
+      searchInput?.focus();
+    });
+
+    const applySearch = (val, shouldFit = false) => {
+      state.query = val;
+      activeSuggestionIdx = -1;
+      const hasVal = Boolean(val.trim());
+      if (searchClear) searchClear.hidden = !hasVal;
+      searchWrap?.classList.toggle('has-value', hasVal);
+      renderSuggestions();
+      syncHeaderNotch();
+      const filtered = getFiltered();
+      if (state.selectedId && !filtered.some((p) => p.id === state.selectedId)) {
+        state.selectedId = null;
+      }
+      renderMarkers(filtered);
+      renderPopup();
+      if (shouldFit && filtered.length > 0) {
+        if (filtered.length === 1) {
+          selectPlace(filtered[0].id, true);
+        } else {
+          fitToPlaces(filtered, true);
         }
       }
+    };
+
+    searchInput?.addEventListener('input', (e) => {
+      applySearch(e.target.value, false);
+    });
+
+    searchInput?.addEventListener('keydown', (e) => {
+      const items = getSearchSuggestions(searchInput.value);
+      if (e.key === 'ArrowDown' && items.length > 0) {
+        e.preventDefault();
+        activeSuggestionIdx = (activeSuggestionIdx + 1) % items.length;
+        renderSuggestions();
+        return;
+      }
+      if (e.key === 'ArrowUp' && items.length > 0) {
+        e.preventDefault();
+        activeSuggestionIdx = (activeSuggestionIdx - 1 + items.length) % items.length;
+        renderSuggestions();
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (activeSuggestionIdx >= 0 && items[activeSuggestionIdx]) {
+          pickSuggestion(items[activeSuggestionIdx].id);
+        } else if (items.length === 1) {
+          pickSuggestion(items[0].id);
+        } else {
+          applySearch(searchInput.value, true);
+        }
+      } else if (e.key === 'Escape' && searchInput.value) {
+        searchInput.value = '';
+        applySearch('', false);
+      }
+    });
+
+    searchClear?.addEventListener('click', () => {
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
+      applySearch('', false);
     });
 
     container.querySelector('#ctrl-zoom-in')?.addEventListener('click', () => map?.zoomIn());
@@ -558,24 +718,69 @@ export function mountMapView(container, queryParams) {
       container.querySelector('#explore-map')?.classList.toggle('map-street-tone', !state.satellite);
       if (tileLayer) map.removeLayer(tileLayer);
       tileLayer = createBaseTileLayer(state.satellite).addTo(map);
+      renderMarkers(getFiltered());
     });
+  }
 
-    container.querySelector('#open-mobile-sheet')?.addEventListener('click', () => setMobileSheet(true));
-    container.querySelector('#close-mobile-sheet')?.addEventListener('click', () => setMobileSheet(false));
+  const revealSearchBar = () => {
+    if (!isSearchEntering) return;
+    isSearchEntering = false;
+    const searchWrap = container.querySelector('.map-floating-search');
+    if (!searchWrap) return;
+    void searchWrap.offsetHeight;
+    searchWrap.classList.remove('is-entering');
+    const siteHeader = document.getElementById('site-header');
+    const isFocused = searchWrap.contains(document.activeElement);
+    const hasVal = Boolean(state.query.trim());
+    siteHeader?.classList.toggle('is-search-detached', isFocused || hasVal);
+    container
+      .querySelector('#map-active-cat-pill')
+      ?.classList.toggle('is-visible', !isFocused && !hasVal && Boolean(state.category));
+    pumpUnifiedGlassFn?.(480);
+  };
+
+  const onRouteTransitionEnd = () => {
+    window.removeEventListener('route-transition-end', onRouteTransitionEnd);
+    clearTimeout(revealTimeout);
+    revealFrame1 = requestAnimationFrame(() => {
+      revealSearchBar();
+    });
+  };
+
+  if (isSearchEntering) {
+    if (document.documentElement.classList.contains('route-vt-active')) {
+      window.addEventListener('route-transition-end', onRouteTransitionEnd, { once: true });
+      revealTimeout = setTimeout(onRouteTransitionEnd, 450);
+    } else {
+      revealFrame1 = requestAnimationFrame(() => {
+        revealFrame2 = requestAnimationFrame(() => {
+          revealSearchBar();
+        });
+      });
+    }
   }
 
   const unsubPlaces = placesRepo.subscribe(() => syncAll());
   const unsubRoute = routeStore.subscribe(() => {
     const filtered = getFiltered();
-    renderList(filtered);
     renderMarkers(filtered);
     renderPopup();
-    renderRouteFooter();
+  });
+  const unsubTheme = themeStore.subscribe(() => {
+    renderMarkers(getFiltered());
   });
 
   return () => {
+    if (glassRaf) cancelAnimationFrame(glassRaf);
+    if (updateUnifiedGlassPathFn) window.removeEventListener('resize', updateUnifiedGlassPathFn);
+    cancelAnimationFrame(revealFrame1);
+    cancelAnimationFrame(revealFrame2);
+    clearTimeout(revealTimeout);
+    window.removeEventListener('route-transition-end', onRouteTransitionEnd);
+    document.getElementById('site-header')?.classList.remove('is-search-detached', 'is-search-hovered');
     unsubPlaces();
     unsubRoute();
+    unsubTheme();
     if (map) {
       map.remove();
       map = null;

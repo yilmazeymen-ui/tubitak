@@ -18,13 +18,76 @@ import { brandLogoImg, refreshIcons, showToast } from './ui.js';
 import { mountDetailView } from './views/detailView.js';
 import { mountDevView } from './views/devView.js';
 import { mountHomeView } from './views/homeView.js';
-import { mountMapView } from './views/mapView.js';
+import { mountMapView } from './views/mapView.js?v=32';
 import { mountNearbyView } from './views/nearbyView.js';
 import { mountRouteBuilderView } from './views/routeBuilderView.js';
 import { mountRouteView } from './views/routeView.js';
 
 let unmountCurrentView = null;
 let currentSection = 'home';
+let currentPath = null;
+let hasMountedOnce = false;
+let activeRouteTransition = null;
+let routeTransitionToken = 0;
+let fallbackAnimTimer = null;
+
+const SECTION_ORDER = {
+  home: 0,
+  map: 1,
+  nearby: 2,
+  'route-builder': 3,
+  'route-view': 4,
+  dev: 5,
+  detail: 6,
+};
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function resolveSection(normalizedPath) {
+  if (normalizedPath === '/harita' || normalizedPath === '/map') return 'map';
+  if (normalizedPath === '/cevremi-kesfet' || normalizedPath === '/yakin') return 'nearby';
+  if (normalizedPath.startsWith('/durak/')) return 'detail';
+  if (normalizedPath === '/dev' || normalizedPath === '/gelistirici') return 'dev';
+  if (normalizedPath === '/rota-olustur') return 'route-builder';
+  if (normalizedPath === '/rota') return 'route-view';
+  return 'home';
+}
+
+function getTransitionDirection(prevSection, nextSection, prevPath, nextPath) {
+  if (!hasMountedOnce) return null;
+  if (prevSection === nextSection) {
+    if (nextSection === 'detail' && prevPath !== nextPath) return 'forward';
+    return null;
+  }
+  const prevIdx = SECTION_ORDER[prevSection] ?? 0;
+  const nextIdx = SECTION_ORDER[nextSection] ?? 0;
+  return nextIdx > prevIdx ? 'forward' : 'backward';
+}
+
+function clearRouteTransitionClasses() {
+  document.documentElement.classList.remove(
+    'route-vt-active',
+    'route-vt-forward',
+    'route-vt-backward',
+    'route-vt-leaving-map'
+  );
+}
+
+function playFallbackSlide(main, direction) {
+  clearTimeout(fallbackAnimTimer);
+  main.classList.remove('route-enter-forward', 'route-enter-backward');
+  void main.offsetWidth;
+  main.classList.add(direction === 'forward' ? 'route-enter-forward' : 'route-enter-backward');
+  fallbackAnimTimer = setTimeout(() => {
+    main.classList.remove('route-enter-forward', 'route-enter-backward');
+  }, 380);
+}
 
 function parseHash() {
   const raw = window.location.hash.replace(/^#/, '') || '/';
@@ -105,7 +168,9 @@ function syncHeaderScrollState() {
   const header = document.getElementById('site-header');
   if (!header) return;
   const isHome = currentSection === 'home';
-  header.classList.toggle('is-hero-overlay', isHome);
+  const isMap = currentSection === 'map';
+  header.classList.toggle('is-hero-overlay', isHome || isMap);
+  header.classList.toggle('is-map-overlay', isMap);
   header.classList.toggle('is-scrolled', isHome && window.scrollY >= 80);
 
   const headerLogo = header.querySelector('.brand-logo');
@@ -119,12 +184,15 @@ function renderHeader() {
   if (!header) return;
   const count = routeStore.count;
   const isHome = currentSection === 'home';
+  const isMap = currentSection === 'map';
+  const isOverlay = isHome || isMap;
   const isScrolled = isHome && window.scrollY >= 80;
   const darkLogo = isHeaderUsingDarkSurface();
   const isDark = themeStore.isDark;
   const themeLabel = isDark ? 'Aydınlık temaya geç' : 'Karanlık temaya geç';
 
-  header.classList.toggle('is-hero-overlay', isHome);
+  header.classList.toggle('is-hero-overlay', isOverlay);
+  header.classList.toggle('is-map-overlay', isMap);
   header.classList.toggle('is-scrolled', isScrolled);
 
   header.innerHTML = `
@@ -155,7 +223,7 @@ function renderHeader() {
         >
           ${renderThemeToggleIcons()}
         </button>
-        <a class="btn ${isHome ? 'btn-light' : 'btn-primary'} btn-sm desktop-cta" href="#/harita">
+        <a class="btn ${isOverlay ? 'btn-light' : 'btn-primary'} btn-sm desktop-cta" href="#/harita">
           <i data-lucide="map"></i>
           <span>Haritayı Aç</span>
         </a>
@@ -299,69 +367,121 @@ function closeMobileDrawer() {
 function navigate() {
   closeMobileDrawer();
 
-  if (typeof unmountCurrentView === 'function') {
-    unmountCurrentView();
-    unmountCurrentView = null;
-  }
-
   const main = document.getElementById('main-content');
   if (!main) return;
 
   const { path, params } = parseHash();
   const normalized = path.toLowerCase();
+  const nextSection = resolveSection(normalized);
+  const direction = getTransitionDirection(currentSection, nextSection, currentPath, normalized);
 
-  if (normalized === '/harita' || normalized === '/map') {
-    currentSection = 'map';
-    document.title = 'Harita — Adım Adım Çanakkale';
-    renderHeader();
-    renderFooter(false);
-    unmountCurrentView = mountMapView(main, params);
-  } else if (normalized === '/cevremi-kesfet' || normalized === '/yakin') {
-    currentSection = 'nearby';
-    document.title = 'Çevremi Keşfet — Adım Adım Çanakkale';
-    renderHeader();
-    renderFooter(true);
-    unmountCurrentView = mountNearbyView(main);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  } else if (normalized.startsWith('/durak/')) {
-    const placeId = decodeURIComponent(path.slice('/durak/'.length));
-    currentSection = 'detail';
-    const found = placesRepo.findById(placeId);
-    document.title = found
-      ? `${found.name} — Adım Adım Çanakkale`
-      : 'Durak Detayı — Adım Adım Çanakkale';
-    renderHeader();
-    renderFooter(true);
-    unmountCurrentView = mountDetailView(main, placeId);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  } else if (normalized === '/dev' || normalized === '/gelistirici') {
-    currentSection = 'dev';
-    document.title = 'Geliştirici Menüsü — Adım Adım Çanakkale';
-    renderHeader();
-    renderFooter(true);
-    unmountCurrentView = mountDevView(main);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  } else if (normalized === '/rota-olustur') {
-    currentSection = 'route-builder';
-    document.title = 'Rota Oluştur — Adım Adım Çanakkale';
-    renderHeader();
-    renderFooter(false);
-    unmountCurrentView = mountRouteBuilderView(main);
-  } else if (normalized === '/rota') {
-    currentSection = 'route-view';
-    document.title = `${routeStore.title} — Adım Adım Çanakkale`;
-    renderHeader();
-    renderFooter(true);
-    unmountCurrentView = mountRouteView(main);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  } else {
-    currentSection = 'home';
-    document.title = 'Adım Adım Çanakkale';
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    renderHeader();
-    renderFooter(true);
-    unmountCurrentView = mountHomeView(main);
+  const commitRoute = () => {
+    if (typeof unmountCurrentView === 'function') {
+      unmountCurrentView();
+      unmountCurrentView = null;
+    }
+
+    currentSection = nextSection;
+    currentPath = normalized;
+    hasMountedOnce = true;
+
+    if (nextSection === 'map') {
+      document.title = 'Harita — Adım Adım Çanakkale';
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      renderHeader();
+      renderFooter(false);
+      unmountCurrentView = mountMapView(main, params);
+    } else if (nextSection === 'nearby') {
+      document.title = 'Çevremi Keşfet — Adım Adım Çanakkale';
+      renderHeader();
+      renderFooter(true);
+      unmountCurrentView = mountNearbyView(main);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } else if (nextSection === 'detail') {
+      const placeId = decodeURIComponent(path.slice('/durak/'.length));
+      const found = placesRepo.findById(placeId);
+      document.title = found
+        ? `${found.name} — Adım Adım Çanakkale`
+        : 'Durak Detayı — Adım Adım Çanakkale';
+      renderHeader();
+      renderFooter(true);
+      unmountCurrentView = mountDetailView(main, placeId);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } else if (nextSection === 'dev') {
+      document.title = 'Geliştirici Menüsü — Adım Adım Çanakkale';
+      renderHeader();
+      renderFooter(true);
+      unmountCurrentView = mountDevView(main);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } else if (nextSection === 'route-builder') {
+      document.title = 'Rota Oluştur — Adım Adım Çanakkale';
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      renderHeader();
+      renderFooter(false);
+      unmountCurrentView = mountRouteBuilderView(main);
+    } else if (nextSection === 'route-view') {
+      document.title = `${routeStore.title} — Adım Adım Çanakkale`;
+      renderHeader();
+      renderFooter(true);
+      unmountCurrentView = mountRouteView(main);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } else {
+      document.title = 'Adım Adım Çanakkale';
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      renderHeader();
+      renderFooter(true);
+      unmountCurrentView = mountHomeView(main);
+    }
+  };
+
+  if (!direction || prefersReducedMotion()) {
+    if (activeRouteTransition) {
+      try {
+        activeRouteTransition.skipTransition();
+      } catch {}
+      activeRouteTransition = null;
+    }
+    clearRouteTransitionClasses();
+    commitRoute();
+    return;
   }
+
+  if (typeof document.startViewTransition === 'function') {
+    if (activeRouteTransition) {
+      try {
+        activeRouteTransition.skipTransition();
+      } catch {}
+      activeRouteTransition = null;
+    }
+
+    const token = ++routeTransitionToken;
+    const leavingMap = currentSection === 'map' && nextSection !== 'map';
+    clearRouteTransitionClasses();
+    document.documentElement.classList.add(
+      'route-vt-active',
+      direction === 'forward' ? 'route-vt-forward' : 'route-vt-backward'
+    );
+    if (leavingMap) {
+      document.documentElement.classList.add('route-vt-leaving-map');
+    }
+
+    const transition = document.startViewTransition(() => {
+      commitRoute();
+    });
+    activeRouteTransition = transition;
+
+    transition.finished.finally(() => {
+      if (token === routeTransitionToken) {
+        activeRouteTransition = null;
+        clearRouteTransitionClasses();
+        window.dispatchEvent(new CustomEvent('route-transition-end'));
+      }
+    });
+    return;
+  }
+
+  commitRoute();
+  playFallbackSlide(main, direction);
 }
 
 function openAboutModal() {

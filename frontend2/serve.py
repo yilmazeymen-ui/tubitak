@@ -25,6 +25,10 @@ class AtlasDevHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=ROOT_DIR, **kwargs)
 
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        super().end_headers()
+
     def do_GET(self):
         if self.path.startswith("/api/") or self.path.startswith("/uploads/"):
             self._proxy_get()

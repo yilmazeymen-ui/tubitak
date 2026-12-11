@@ -509,7 +509,7 @@ export function mountHomeView(container) {
         el.style.opacity = opacity.toFixed(3);
         el.style.zIndex = String(Math.round(50 - abs * 8));
         el.style.filter = `brightness(${brightness.toFixed(2)})`;
-        el.style.pointerEvents = 'auto';
+        el.style.pointerEvents = '';
         el.classList.toggle('is-center', isCenter);
       }
 
@@ -542,8 +542,14 @@ export function mountHomeView(container) {
       startAnim();
     }
 
+    const isFinaleActive = () => {
+      const finaleScene = container.querySelector('[data-theater-scene="3"]');
+      return !finaleScene || finaleScene.classList.contains('is-active');
+    };
+
     // Fare / Dokunmatik sürükleme
     const onPointerDown = (e) => {
+      if (!isFinaleActive()) return;
       if (e.button !== undefined && e.button !== 0) return;
       isDragging = true;
       dragStartX = e.clientX;
@@ -583,6 +589,7 @@ export function mountHomeView(container) {
 
     // Karta tıklama (sürükleme yapılmadıysa)
     const onStageClick = (e) => {
+      if (!isFinaleActive()) return;
       if (totalDragDist > 8) {
         totalDragDist = 0;
         return;
@@ -604,8 +611,7 @@ export function mountHomeView(container) {
 
     // Klavye ok tuşları (Sahne 4 aktifken)
     const onKeyDown = (e) => {
-      const finaleScene = container.querySelector('[data-theater-scene="3"]');
-      if (!finaleScene || !finaleScene.classList.contains('is-active')) return;
+      if (!isFinaleActive()) return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         stepBy(1);

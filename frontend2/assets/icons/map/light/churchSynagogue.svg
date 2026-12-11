@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 48" width="40" height="48" fill="none" role="img" aria-label="Kilise ve Sinagog">
+  <!-- Pin body (Light Theme) -->
+  <path d="M20 3C11.16 3 4 10.16 4 19C4 29.5 16.4 40.6 19.2 43.2C19.65 43.62 20.35 43.62 20.8 43.2C23.6 40.6 36 29.5 36 19C36 10.16 28.84 3 20 3Z" fill="#FFFFFF" stroke="#0B3D2E" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="20" cy="19" r="12.2" fill="#E8F5EF"/>
+  <!-- Sacred sanctuary facade glyph -->
+  <g fill="none" stroke="#0B3D2E" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="11.5" y1="26" x2="28.5" y2="26"/>
+    <!-- Gable roof & walls -->
+    <path d="M12.5 18.2L20 12.4L27.5 18.2"/>
+    <path d="M14 17.2V26H26V17.2"/>
+    <!-- Twin arched sanctuary portals -->
+    <path d="M16.5 26V21.5C16.5 20.55 17.15 19.9 18 19.9C18.85 19.9 19.5 20.55 19.5 21.5V26"/>
+    <path d="M20.5 26V21.5C20.5 20.55 21.15 19.9 22 19.9C22.85 19.9 23.5 20.55 23.5 21.5V26"/>
+  </g>
+  <!-- Emerald rose window / star emblem -->
+  <circle cx="20" cy="16.4" r="1.4" fill="none" stroke="#059669" stroke-width="1.4"/>
+  <line x1="20" y1="10.2" x2="20" y2="12.2" stroke="#059669" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

@@ -197,13 +197,15 @@ export function createBaseTileLayer(satellite = false) {
     return L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       {
-        maxZoom: 19,
+        maxNativeZoom: 18,
+        maxZoom: 20,
         attribution: 'Tiles &copy; Esri',
       }
     );
   }
   return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
+    maxNativeZoom: 19,
+    maxZoom: 20,
     attribution: '&copy; OpenStreetMap contributors',
   });
 }
