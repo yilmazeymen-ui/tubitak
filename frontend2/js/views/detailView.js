@@ -225,7 +225,7 @@ export function mountDetailView(container, placeId) {
           <aside class="detail-aside">
             <div class="content-card" style="padding:20px;">
               <div class="mini-map-box">
-                <div id="detail-mini-map" aria-label="${esc(place.name)} konumu"></div>
+                <div id="detail-mini-map" class="map-street-tone" aria-label="${esc(place.name)} konumu"></div>
               </div>
 
               <div class="meta-list">
@@ -264,7 +264,7 @@ export function mountDetailView(container, placeId) {
                 </div>
               </div>
 
-              <div style="display:flex;flex-direction:column;gap:10px;">
+              <div id="detail-route-actions" style="display:flex;flex-direction:column;gap:10px;">
                 <button
                   type="button"
                   class="btn ${inRoute ? 'btn-route-active' : 'btn-accent'}"
@@ -352,9 +352,57 @@ export function mountDetailView(container, placeId) {
     L.marker([place.lat, place.lng], { icon }).addTo(miniMap);
   }
 
+  function syncRouteControls() {
+    const place = placesRepo.findById(placeId);
+    if (!place) return;
+
+    const actionsEl = container.querySelector('#detail-route-actions');
+    if (actionsEl) {
+      const inRoute = routeStore.contains(place.id);
+      const routeOrder = routeStore.indexOf(place.id) + 1;
+      actionsEl.innerHTML = `
+        <button
+          type="button"
+          class="btn ${inRoute ? 'btn-route-active' : 'btn-accent'}"
+          data-toggle-route="${esc(place.id)}"
+        >
+          <i data-lucide="${inRoute ? 'check' : 'plus'}"></i>
+          <span>${inRoute ? `Rotada (${routeOrder}. durak) — Çıkar` : 'Rotama Ekle'}</span>
+        </button>
+        <a class="btn btn-secondary" href="#/harita?yer=${encodeURIComponent(place.id)}">
+          <i data-lucide="map"></i>
+          <span>Haritada Göster</span>
+        </a>
+        ${
+          inRoute
+            ? `
+              <a class="btn btn-ghost" href="#/rota-olustur">
+                <i data-lucide="route"></i>
+                <span>Rotamı Düzenle</span>
+              </a>
+            `
+            : ''
+        }
+      `;
+      refreshIcons(actionsEl);
+    }
+
+    container.querySelectorAll('.nearby-section [data-toggle-route]').forEach((btn) => {
+      const id = btn.getAttribute('data-toggle-route');
+      const inRoute = routeStore.contains(id);
+      btn.className = `btn btn-sm ${inRoute ? 'btn-route-active' : 'btn-secondary'}`;
+      btn.setAttribute('aria-pressed', String(inRoute));
+      btn.innerHTML = `
+        <i data-lucide="${inRoute ? 'check' : 'plus'}"></i>
+        <span>${inRoute ? 'Rotada' : 'Rotaya Ekle'}</span>
+      `;
+      refreshIcons(btn);
+    });
+  }
+
   render();
   const unsubPlaces = placesRepo.subscribe(() => render());
-  const unsubRoute = routeStore.subscribe(() => render());
+  const unsubRoute = routeStore.subscribe(() => syncRouteControls());
 
   return () => {
     unsubPlaces();

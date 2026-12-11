@@ -139,16 +139,30 @@ export function clearDevPaletteOverrides() {
 
 export function applyDevPalette(palette) {
   const p = { ...DEFAULT_PALETTE, ...palette };
+  const opacity = Number.isFinite(Number(p.linesOpacity))
+    ? Math.max(0, Math.min(1, Number(p.linesOpacity)))
+    : DEFAULT_PALETTE.linesOpacity;
   clearDevPaletteOverrides();
 
   const styleEl = getOrCreateStyleEl();
   styleEl.textContent = `
+:root,
+[data-theme="light"] {
+  --brand-primary: ${p.brandPrimary};
+  --brand-emerald: ${p.brandEmerald};
+  --accent: ${p.brandEmerald};
+  --bg-page: ${p.bgPage};
+  --home-lines-stroke: ${hexToRgba(p.brandPrimary, opacity)};
+}
 [data-theme="dark"] {
   --home-bg: ${p.homeBg};
   --home-bg-alt: ${p.homeBgAlt};
   --home-card-bg: ${p.homeCardBg};
   --home-accent: ${p.homeAccent};
-  --home-lines-stroke: ${hexToRgba(p.linesColor, p.linesOpacity)};
+  --brand-primary: ${p.brandEmerald};
+  --brand-emerald: ${p.homeAccent};
+  --accent: ${p.homeAccent};
+  --home-lines-stroke: ${hexToRgba(p.linesColor, opacity)};
   --home-header-scrolled: ${hexToRgba(p.homeBg, 0.88)};
 }
 `;
@@ -177,10 +191,17 @@ export function initDevPalette() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    const isOldDefault =
+    const isUnmodifiedOldDefault =
       (!parsed.homeBg || parsed.homeBg.toUpperCase() === '#091B1A') &&
-      (!parsed.homeBgAlt || parsed.homeBgAlt.toUpperCase() === '#0C2323');
-    if (isOldDefault) return;
+      (!parsed.homeBgAlt || parsed.homeBgAlt.toUpperCase() === '#0C2323') &&
+      (!parsed.homeCardBg || parsed.homeCardBg.toUpperCase() === '#102B2A') &&
+      (!parsed.homeAccent || parsed.homeAccent.toUpperCase() === DEFAULT_PALETTE.homeAccent) &&
+      (!parsed.brandPrimary || parsed.brandPrimary.toUpperCase() === DEFAULT_PALETTE.brandPrimary) &&
+      (!parsed.brandEmerald || parsed.brandEmerald.toUpperCase() === DEFAULT_PALETTE.brandEmerald) &&
+      (!parsed.bgPage || parsed.bgPage.toUpperCase() === DEFAULT_PALETTE.bgPage) &&
+      (!parsed.linesColor || parsed.linesColor.toUpperCase() === DEFAULT_PALETTE.linesColor) &&
+      (parsed.linesOpacity === undefined || Number(parsed.linesOpacity) === 0.11);
+    if (isUnmodifiedOldDefault) return;
   } catch {
     return;
   }

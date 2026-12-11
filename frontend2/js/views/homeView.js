@@ -609,6 +609,24 @@ export function mountHomeView(container) {
       }
     };
 
+    const onStageKeyDown = (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('.cf-item');
+      if (!card) return;
+      e.preventDefault();
+      const idx = Number(card.getAttribute('data-cf-idx'));
+      const d = wrapDiff(idx, Math.round(targetPos));
+      if (Math.abs(d) < 0.2) {
+        const item = items[idx];
+        if (item?.id) {
+          window.location.hash = `#/durak/${encodeURIComponent(item.id)}`;
+        }
+      } else {
+        targetPos = Math.round(targetPos) + d;
+        startAnim();
+      }
+    };
+
     // Klavye ok tuşları (Sahne 4 aktifken)
     const onKeyDown = (e) => {
       if (!isFinaleActive()) return;
@@ -630,6 +648,7 @@ export function mountHomeView(container) {
     stage.addEventListener('pointerup', onPointerUp);
     stage.addEventListener('pointercancel', onPointerUp);
     stage.addEventListener('click', onStageClick);
+    stage.addEventListener('keydown', onStageKeyDown);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', onResize);
 
@@ -643,6 +662,7 @@ export function mountHomeView(container) {
       stage.removeEventListener('pointerup', onPointerUp);
       stage.removeEventListener('pointercancel', onPointerUp);
       stage.removeEventListener('click', onStageClick);
+      stage.removeEventListener('keydown', onStageKeyDown);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', onResize);
     };

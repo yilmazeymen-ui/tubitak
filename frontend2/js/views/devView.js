@@ -26,7 +26,8 @@ export function mountDevView(container) {
   let palette = loadDevPalette();
 
   function render() {
-    const opacityPct = Math.round((Number(palette.linesOpacity) || 0.11) * 100);
+    const rawOpacity = Number(palette.linesOpacity);
+    const opacityPct = Math.round((Number.isFinite(rawOpacity) ? rawOpacity : 0.08) * 100);
 
     container.innerHTML = `
       <div class="container dev-page">

@@ -14,7 +14,7 @@ import { placesRepo } from './api.js';
 import { initDevPalette } from './devPalette.js';
 import { routeStore } from './routeStore.js';
 import { themeStore } from './themeStore.js';
-import { brandLogoImg, refreshIcons, showToast } from './ui.js';
+import { brandLogoImg, initImageFallbackHandler, refreshIcons, showToast } from './ui.js';
 import { mountDetailView } from './views/detailView.js';
 import { mountDevView } from './views/devView.js';
 import { mountHomeView } from './views/homeView.js';
@@ -348,6 +348,7 @@ function openMobileDrawer() {
   refreshIcons(drawer);
   drawer.setAttribute('aria-hidden', 'false');
   drawer.classList.add('is-open');
+  document.getElementById('open-mobile-drawer')?.setAttribute('aria-expanded', 'true');
 
   drawer.querySelector('#mobile-theme-toggle')?.addEventListener('click', (e) => {
     themeStore.toggle(e.currentTarget);
@@ -362,10 +363,16 @@ function closeMobileDrawer() {
   if (!drawer) return;
   drawer.classList.remove('is-open');
   drawer.setAttribute('aria-hidden', 'true');
+  document.getElementById('open-mobile-drawer')?.setAttribute('aria-expanded', 'false');
+}
+
+function closeAboutModal() {
+  document.getElementById('about-project-modal')?.remove();
 }
 
 function navigate() {
   closeMobileDrawer();
+  closeAboutModal();
 
   const main = document.getElementById('main-content');
   if (!main) return;
@@ -578,9 +585,13 @@ themeStore.subscribe(() => {
 window.addEventListener('scroll', syncHeaderScrollState, { passive: true });
 window.addEventListener('hashchange', navigate);
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeMobileDrawer();
+  if (e.key === 'Escape') {
+    closeMobileDrawer();
+    closeAboutModal();
+  }
 });
 
+initImageFallbackHandler();
 initDevPalette();
 placesRepo.ensureLoaded();
 navigate();
