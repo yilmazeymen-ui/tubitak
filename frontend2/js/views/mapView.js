@@ -872,12 +872,12 @@ export function mountMapView(container, queryParams) {
               : ''
           }
 
-          <section class="map-detail-section">
-            <h3>Konum Bilgileri</h3>
-            <div class="map-detail-meta">
-              ${
-                place.address
-                  ? `
+          ${
+            place.address
+              ? `
+                <section class="map-detail-section">
+                  <h3>Konum Bilgileri</h3>
+                  <div class="map-detail-meta">
                     <div class="map-detail-meta-item">
                       <i data-lucide="map-pin" aria-hidden="true"></i>
                       <div>
@@ -885,31 +885,11 @@ export function mountMapView(container, queryParams) {
                         <span>${esc(place.address)}</span>
                       </div>
                     </div>
-                  `
-                  : ''
-              }
-              ${
-                place.cityName
-                  ? `
-                    <div class="map-detail-meta-item">
-                      <i data-lucide="compass" aria-hidden="true"></i>
-                      <div>
-                        <span class="map-detail-meta-label">Şehir</span>
-                        <span>${esc(place.cityName)}</span>
-                      </div>
-                    </div>
-                  `
-                  : ''
-              }
-              <div class="map-detail-meta-item">
-                <i data-lucide="globe" aria-hidden="true"></i>
-                <div>
-                  <span class="map-detail-meta-label">Koordinatlar</span>
-                  <span>${place.lat.toFixed(5)}° N, ${place.lng.toFixed(5)}° E</span>
-                </div>
-              </div>
-            </div>
-          </section>
+                  </div>
+                </section>
+              `
+              : ''
+          }
 
           ${
             sources.length > 0
@@ -1563,6 +1543,9 @@ export function mountMapView(container, queryParams) {
     });
 
     searchInput?.addEventListener('focus', () => {
+      if (state.detailOpen) {
+        setDetailOpen(false);
+      }
       if (searchInput.value) {
         searchInput.select();
         selectOnNextMouseUp = true;
@@ -1598,6 +1581,9 @@ export function mountMapView(container, queryParams) {
       if (searchClear) searchClear.hidden = false;
       searchWrap?.classList.add('has-value');
       activeSuggestionIdx = -1;
+      if (state.detailOpen) {
+        setDetailOpen(false);
+      }
       selectPlace(place.id, true);
       searchInput?.blur();
       syncHeaderNotch();
@@ -1614,12 +1600,12 @@ export function mountMapView(container, queryParams) {
       if (!btn) return;
       const nextCat = btn.getAttribute('data-map-cat') || '';
       state.category = state.category === nextCat ? '' : nextCat;
+      if (state.detailOpen) {
+        setDetailOpen(false);
+      }
       renderCategoryBar();
       renderSuggestions();
       const filtered = getFiltered();
-      if (state.selectedId && !filtered.some((p) => p.id === state.selectedId)) {
-        state.selectedId = null;
-      }
       renderMarkers(filtered);
       renderPopup();
       if (state.category && filtered.length > 0) {
@@ -1634,12 +1620,12 @@ export function mountMapView(container, queryParams) {
       const hasVal = Boolean(val.trim());
       if (searchClear) searchClear.hidden = !hasVal;
       searchWrap?.classList.toggle('has-value', hasVal);
+      if (state.detailOpen) {
+        setDetailOpen(false);
+      }
       renderSuggestions();
       syncHeaderNotch();
       const filtered = getFiltered();
-      if (state.selectedId && !filtered.some((p) => p.id === state.selectedId)) {
-        state.selectedId = null;
-      }
       renderMarkers(filtered);
       renderPopup();
       if (shouldFit && filtered.length > 0) {
