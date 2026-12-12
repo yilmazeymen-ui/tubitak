@@ -18,7 +18,7 @@ import { brandLogoImg, initImageFallbackHandler, refreshIcons, showToast } from 
 import { mountDetailView } from './views/detailView.js?v=45';
 import { mountDevView } from './views/devView.js?v=44';
 import { mountHomeView } from './views/homeView.js?v=44';
-import { mountMapView } from './views/mapView.js?v=53';
+import { mountMapView } from './views/mapView.js?v=58';
 import { mountNearbyView } from './views/nearbyView.js?v=44';
 import { mountRouteBuilderView } from './views/routeBuilderView.js?v=44';
 import { mountRouteView } from './views/routeView.js?v=44';

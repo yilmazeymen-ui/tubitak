@@ -100,6 +100,7 @@ export function mountHomeView(container) {
   let choreography = null;
   let pointerCleanup = () => {};
   let coverflowCleanup = () => {};
+  let ringResizeCleanup = () => {};
   let revealCleanup = () => {};
   let coverflowLayout = null;
   let isActive = true;
@@ -239,11 +240,17 @@ export function mountHomeView(container) {
                   fotoğraf galerisine ve tarihçesine harita üzerinden anında ulaşın.
                 </p>
                 <div class="tower-actions">
-                  <a class="btn btn-light" href="#/harita">
-                    <i data-lucide="map"></i>
-                    <span>Haritayı Aç${totalPlaces > 0 ? ` (${totalPlaces} durak)` : ''}</span>
-                    <i data-lucide="arrow-right" class="arrow-shift"></i>
-                  </a>
+                  <span class="btn-ring-wrap" data-btn-ring="0">
+                    <a class="btn btn-light" href="#/harita">
+                      <i data-lucide="map"></i>
+                      <span>Haritayı Aç${totalPlaces > 0 ? ` (${totalPlaces} durak)` : ''}</span>
+                      <i data-lucide="arrow-right" class="arrow-shift"></i>
+                    </a>
+                    <svg class="btn-progress-svg" aria-hidden="true">
+                      <rect class="btn-progress-track" pathLength="100" />
+                      <rect class="btn-progress-stroke" pathLength="100" />
+                    </svg>
+                  </span>
                 </div>
               </div>
             </section>
@@ -260,11 +267,17 @@ export function mountHomeView(container) {
                   tahmini yürüyüş süresiyle sırayla görün, dilediğiniz noktaya hemen geçin.
                 </p>
                 <div class="tower-actions">
-                  <a class="btn btn-light" href="#/cevremi-kesfet">
-                    <i data-lucide="locate-fixed"></i>
-                    <span>Yakınımdakileri Keşfet</span>
-                    <i data-lucide="arrow-right" class="arrow-shift"></i>
-                  </a>
+                  <span class="btn-ring-wrap" data-btn-ring="1">
+                    <a class="btn btn-light" href="#/cevremi-kesfet">
+                      <i data-lucide="locate-fixed"></i>
+                      <span>Yakınımdakileri Keşfet</span>
+                      <i data-lucide="arrow-right" class="arrow-shift"></i>
+                    </a>
+                    <svg class="btn-progress-svg" aria-hidden="true">
+                      <rect class="btn-progress-track" pathLength="100" />
+                      <rect class="btn-progress-stroke" pathLength="100" />
+                    </svg>
+                  </span>
                 </div>
               </div>
             </section>
@@ -281,11 +294,17 @@ export function mountHomeView(container) {
                   merkezindeki kültürel mirası başından sonuna eksiksiz deneyimleyin.
                 </p>
                 <div class="tower-actions">
-                  <a class="btn btn-light" href="${guidedHref}">
-                    <i data-lucide="footprints"></i>
-                    <span>Rotaya Başla</span>
-                    <i data-lucide="arrow-right" class="arrow-shift"></i>
-                  </a>
+                  <span class="btn-ring-wrap" data-btn-ring="2">
+                    <a class="btn btn-light" href="${guidedHref}">
+                      <i data-lucide="footprints"></i>
+                      <span>Rotaya Başla</span>
+                      <i data-lucide="arrow-right" class="arrow-shift"></i>
+                    </a>
+                    <svg class="btn-progress-svg" aria-hidden="true">
+                      <rect class="btn-progress-track" pathLength="100" />
+                      <rect class="btn-progress-stroke" pathLength="100" />
+                    </svg>
+                  </span>
                 </div>
               </div>
             </section>
@@ -302,11 +321,17 @@ export function mountHomeView(container) {
                     Görmek istediğin durakları seç, sırasını düzenle ve kendi Çanakkale yürüyüş planını oluştur.
                   </p>
                   <div class="tower-actions" id="finale-route-actions" style="justify-content:center;">
-                    <a class="btn btn-light btn-sm" href="#/rota-olustur">
-                      <i data-lucide="route"></i>
-                      <span>Rota Oluştur</span>
-                      <i data-lucide="arrow-right" class="arrow-shift"></i>
-                    </a>
+                    <span class="btn-ring-wrap" data-btn-ring="3">
+                      <a class="btn btn-light btn-sm" href="#/rota-olustur">
+                        <i data-lucide="route"></i>
+                        <span>Rota Oluştur</span>
+                        <i data-lucide="arrow-right" class="arrow-shift"></i>
+                      </a>
+                      <svg class="btn-progress-svg" aria-hidden="true">
+                        <rect class="btn-progress-track" pathLength="100" />
+                        <rect class="btn-progress-stroke" pathLength="100" />
+                      </svg>
+                    </span>
                     ${
                       savedCount > 0
                         ? `
@@ -691,6 +716,30 @@ export function mountHomeView(container) {
     groupEl.classList.toggle('is-open', isOpen);
   }
 
+  function syncBtnRingGeometry() {
+    container.querySelectorAll('[data-btn-ring]').forEach((wrap) => {
+      const btn = wrap.querySelector('.btn');
+      const svg = wrap.querySelector('.btn-progress-svg');
+      const rects = wrap.querySelectorAll('rect');
+      if (!btn || !svg || !rects.length || btn.offsetWidth === 0) return;
+      const pad = 6;
+      const w = Math.ceil(btn.offsetWidth + pad * 2);
+      const h = Math.ceil(btn.offsetHeight + pad * 2);
+      svg.setAttribute('width', String(w));
+      svg.setAttribute('height', String(h));
+      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      const rx = ((h - 3) / 2).toFixed(1);
+      rects.forEach((r) => {
+        r.setAttribute('x', '1.5');
+        r.setAttribute('y', '1.5');
+        r.setAttribute('width', String(Math.max(1, w - 3)));
+        r.setAttribute('height', String(Math.max(1, h - 3)));
+        r.setAttribute('rx', rx);
+        r.setAttribute('ry', rx);
+      });
+    });
+  }
+
   function setupChoreography() {
     const heroTrack = container.querySelector('#chapter-hero');
     const heroBg = container.querySelector('#hero-parallax-layer');
@@ -702,6 +751,20 @@ export function mountHomeView(container) {
     const burst0 = container.querySelector('[data-burst-group="0"]');
     const burst1 = container.querySelector('[data-burst-group="1"]');
     const burst2 = container.querySelector('[data-burst-group="2"]');
+
+    function setBtnRingProgress(index, ratio) {
+      const wrap = container.querySelector(`[data-btn-ring="${index}"]`);
+      if (!wrap) return;
+      const stroke = wrap.querySelector('.btn-progress-stroke');
+      if (!stroke) return;
+      const p = clamp01(ratio);
+      stroke.style.strokeDashoffset = (100 * (1 - p)).toFixed(2);
+      wrap.classList.toggle('is-complete', p >= 0.99);
+    }
+
+    requestAnimationFrame(syncBtnRingGeometry);
+    window.addEventListener('resize', syncBtnRingGeometry, { passive: true });
+    ringResizeCleanup = () => window.removeEventListener('resize', syncBtnRingGeometry);
 
     choreography = createScrollChoreography({
       damping: 0.14,
@@ -806,6 +869,12 @@ export function mountHomeView(container) {
             syncBurstGroup(burst1, progress >= 0.34 && progress < 0.49);
             syncBurstGroup(burst2, progress >= 0.62 && progress < 0.75);
 
+            // Buton çevresini 1 tam tur saran scroll outline ilerlemesi
+            setBtnRingProgress(0, progress / 0.24);
+            setBtnRingProgress(1, (progress - 0.32) / 0.20);
+            setBtnRingProgress(2, (progress - 0.60) / 0.18);
+            setBtnRingProgress(3, (progress - 0.82) / 0.18);
+
             // Aktif sahne metni
             let activeScene = 0;
             if (progress >= 0.82) activeScene = 3;
@@ -842,11 +911,17 @@ export function mountHomeView(container) {
     if (!actionsEl) return;
     const savedCount = routeStore.count;
     actionsEl.innerHTML = `
-      <a class="btn btn-light btn-sm" href="#/rota-olustur">
-        <i data-lucide="route"></i>
-        <span>Rota Oluştur</span>
-        <i data-lucide="arrow-right" class="arrow-shift"></i>
-      </a>
+      <span class="btn-ring-wrap" data-btn-ring="3">
+        <a class="btn btn-light btn-sm" href="#/rota-olustur">
+          <i data-lucide="route"></i>
+          <span>Rota Oluştur</span>
+          <i data-lucide="arrow-right" class="arrow-shift"></i>
+        </a>
+        <svg class="btn-progress-svg" aria-hidden="true">
+          <rect class="btn-progress-track" pathLength="100" />
+          <rect class="btn-progress-stroke" pathLength="100" />
+        </svg>
+      </span>
       ${
         savedCount > 0
           ? `
@@ -864,6 +939,7 @@ export function mountHomeView(container) {
       }
     `;
     refreshIcons(actionsEl);
+    requestAnimationFrame(syncBtnRingGeometry);
   }
 
   function syncBackgroundMode() {
@@ -902,6 +978,7 @@ export function mountHomeView(container) {
         syncBackgroundMode();
         syncRouteAction();
         coverflowLayout?.();
+        requestAnimationFrame(syncBtnRingGeometry);
         choreography?.resume();
       }
     },
@@ -916,6 +993,7 @@ export function mountHomeView(container) {
       choreography?.destroy();
       pointerCleanup();
       coverflowCleanup();
+      ringResizeCleanup();
       revealCleanup();
     },
   };

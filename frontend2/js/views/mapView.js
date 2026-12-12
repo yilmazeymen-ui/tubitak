@@ -5,7 +5,7 @@
  * sade harita üzerinde ve tıklanabilir bilgi penceresiyle sunar.
  */
 
-import { normalizeTr, placesRepo } from '../api.js';
+import { formatShortDistance, normalizeTr, placesRepo } from '../api.js';
 import { loadDevPalette } from '../devPalette.js';
 import { routeStore } from '../routeStore.js';
 import { themeStore } from '../themeStore.js';
@@ -102,6 +102,7 @@ export function mountMapView(container, queryParams) {
     category: queryParams.get('kategori') || '',
     selectedId: queryParams.get('yer') || null,
     satellite: false,
+    detailOpen: false,
   };
 
   let map = null;
@@ -481,7 +482,7 @@ export function mountMapView(container, queryParams) {
           </div>
           <div class="map-popup-media">
             <div class="map-popup-media-stage">
-              ${renderPlaceImage(photo, place.name)}
+              <div class="photo-slide">${renderPlaceImage(photo, place.name)}</div>
             </div>
             ${
               hasGallery
@@ -543,9 +544,15 @@ export function mountMapView(container, queryParams) {
             }
           </div>
           <div class="map-popup-actions">
-            <a class="btn btn-primary btn-sm" href="#/durak/${encodeURIComponent(place.id)}">
-              <span>Detayları Gör</span>
-            </a>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-toggle-detail
+              aria-expanded="${state.detailOpen ? 'true' : 'false'}"
+              aria-controls="map-detail-drawer"
+            >
+              <span>${state.detailOpen ? 'Detayları Gizle' : 'Detayları Gör'}</span>
+            </button>
             <button
               type="button"
               class="btn btn-sm ${inRoute ? 'btn-route-active' : 'btn-secondary'}"
@@ -560,48 +567,481 @@ export function mountMapView(container, queryParams) {
     `;
   }
 
+  let activeLightboxCleanup = null;
+
+  function slidePhotoInStage(stage, photo, placeName, dir = 0) {
+    if (!stage) return;
+    if (!dir || prefersReduced) {
+      stage.innerHTML = `<div class="photo-slide">${renderPlaceImage(photo, placeName)}</div>`;
+      return;
+    }
+
+    stage.querySelectorAll('.photo-slide.is-leaving').forEach((el) => el.remove());
+    const currentSlide = stage.querySelector('.photo-slide');
+    if (currentSlide) {
+      currentSlide.classList.remove('slide-in-right', 'slide-in-left');
+      currentSlide.classList.add('is-leaving', dir > 0 ? 'slide-out-left' : 'slide-out-right');
+      setTimeout(() => currentSlide.remove(), 340);
+    }
+
+    const nextSlide = document.createElement('div');
+    nextSlide.className = `photo-slide ${dir > 0 ? 'slide-in-right' : 'slide-in-left'}`;
+    nextSlide.innerHTML = renderPlaceImage(photo, placeName);
+    stage.appendChild(nextSlide);
+  }
+
+  function openPhotoLightbox(photos, startIdx, placeName, onIndexChange, originEl = null) {
+    if (!Array.isArray(photos) || !photos.length) return;
+    activeLightboxCleanup?.();
+
+    let idx = ((startIdx % photos.length) + photos.length) % photos.length;
+    const hasMultiple = photos.length > 1;
+
+    const lb = document.createElement('div');
+    lb.className = 'photo-lightbox is-opening';
+    lb.setAttribute('role', 'dialog');
+    lb.setAttribute('aria-modal', 'true');
+    lb.setAttribute('aria-label', `${placeName} görselleri`);
+    lb.innerHTML = `
+      <button type="button" class="photo-lightbox-close" aria-label="Kapat">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+      ${
+        hasMultiple
+          ? `
+            <button type="button" class="photo-lightbox-nav is-prev" data-lb-nav="-1" aria-label="Önceki görsel">
+              <i data-lucide="chevron-left" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="photo-lightbox-nav is-next" data-lb-nav="1" aria-label="Sonraki görsel">
+              <i data-lucide="chevron-right" aria-hidden="true"></i>
+            </button>
+          `
+          : ''
+      }
+      <div class="photo-lightbox-figure">
+        <div class="photo-lightbox-stage"></div>
+        <div class="photo-lightbox-caption" hidden></div>
+      </div>
+    `;
+
+    const stage = lb.querySelector('.photo-lightbox-stage');
+    const captionEl = lb.querySelector('.photo-lightbox-caption');
+
+    const getFlipTransform = () => {
+      if (!originEl || !originEl.isConnected || !stage) return null;
+      const fromRect = originEl.getBoundingClientRect();
+      const toRect = stage.getBoundingClientRect();
+      if (!fromRect.width || !fromRect.height || !toRect.width || !toRect.height) return null;
+      const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
+      const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
+      const scale = Math.max(0.14, Math.min(fromRect.width / toRect.width, fromRect.height / toRect.height));
+      return `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${scale.toFixed(4)})`;
+    };
+
+    const renderCurrent = (dir = 0) => {
+      const current = photos[idx];
+      slidePhotoInStage(stage, current, placeName, dir);
+      if (captionEl) {
+        const cap = String(current?.caption || '').trim();
+        const counter = hasMultiple ? `${idx + 1} / ${photos.length}` : '';
+        const text = [cap, counter].filter(Boolean).join(' · ');
+        captionEl.textContent = text;
+        captionEl.hidden = !text;
+      }
+      onIndexChange?.(idx, dir);
+    };
+
+    let isClosing = false;
+    const close = () => {
+      if (isClosing) return;
+      isClosing = true;
+      window.removeEventListener('keydown', onKeyDown);
+      activeLightboxCleanup = null;
+
+      if (prefersReduced || !stage) {
+        lb.remove();
+        return;
+      }
+
+      const backTransform = getFlipTransform();
+      lb.classList.add('is-closing');
+      stage.style.transition = 'transform 240ms cubic-bezier(0.4, 0, 1, 1), opacity 200ms ease';
+      stage.style.transform = backTransform || 'scale(0.92)';
+      stage.style.opacity = '0';
+      setTimeout(() => lb.remove(), 250);
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      } else if (hasMultiple && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        idx = (idx - 1 + photos.length) % photos.length;
+        renderCurrent(-1);
+      } else if (hasMultiple && e.key === 'ArrowRight') {
+        e.preventDefault();
+        idx = (idx + 1) % photos.length;
+        renderCurrent(1);
+      }
+    };
+
+    lb.addEventListener('click', (e) => {
+      if (e.target === lb || e.target.closest('.photo-lightbox-close')) {
+        close();
+      }
+    });
+
+    lb.querySelectorAll('[data-lb-nav]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const dir = Number(btn.getAttribute('data-lb-nav')) || 1;
+        idx = (idx + dir + photos.length) % photos.length;
+        renderCurrent(dir);
+      });
+    });
+
+    document.body.appendChild(lb);
+    renderCurrent(0);
+    refreshIcons(lb);
+    window.addEventListener('keydown', onKeyDown);
+    activeLightboxCleanup = close;
+
+    if (prefersReduced || !stage) {
+      lb.classList.remove('is-opening');
+      return;
+    }
+
+    const startTransform = getFlipTransform();
+    if (startTransform) {
+      stage.style.transition = 'none';
+      stage.style.transform = startTransform;
+      stage.style.opacity = '0.55';
+      void stage.offsetWidth;
+    }
+
+    requestAnimationFrame(() => {
+      lb.classList.remove('is-opening');
+      stage.style.transition = 'transform 360ms cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease';
+      stage.style.transform = 'translate(0px, 0px) scale(1)';
+      stage.style.opacity = '1';
+    });
+  }
+
   function pausePopupAudio(root = container) {
-    root?.querySelectorAll('.map-popup-audio audio').forEach((audio) => {
+    root?.querySelectorAll('.map-popup-audio audio, .map-detail-drawer video, .map-detail-drawer audio').forEach((media) => {
       try {
-        audio.pause();
+        media.pause();
       } catch {}
     });
   }
 
-  function launchDetailCurtainTransition(targetHref, cardEl) {
-    if (document.querySelector('.map-detail-curtain')) return;
-    pausePopupAudio(cardEl || container);
+  function formatDetailParagraphs(text) {
+    return String(text || '')
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => `<p>${esc(line)}</p>`)
+      .join('');
+  }
 
-    const curtain = document.createElement('div');
-    curtain.className = 'map-detail-curtain';
-    curtain.setAttribute('aria-hidden', 'true');
-    curtain.innerHTML = `
-      <div class="map-curtain-stripe"></div>
-      <div class="map-curtain-panel">
-        ${renderPopupBackgroundSvg()}
+  function buildDetailDrawerHtml(place) {
+    if (!place) return '';
+    const photos = Array.isArray(place.photos) ? place.photos : [];
+    const videos = Array.isArray(place.videos) ? place.videos : [];
+    const sources = Array.isArray(place.sources) ? place.sources : [];
+    const nearby = placesRepo.getNearby(place, 3);
+    const hasEditorial = Boolean(place.history || place.culturalNote);
+
+    const tags = [place.categoryLabel, place.eraLabel, place.yearLabel]
+      .map((t) => String(t || '').trim())
+      .filter(Boolean);
+
+    return `
+      <div class="map-detail-inner">
+        <header class="map-detail-header">
+          <div class="map-detail-header-copy">
+            ${
+              tags.length
+                ? `
+                  <div class="map-detail-tags">
+                    ${tags.map((tag, i) => `<span class="map-detail-tag ${i === 0 ? 'is-primary' : ''}">${esc(tag)}</span>`).join('')}
+                  </div>
+                `
+                : ''
+            }
+            <h2 class="map-detail-title">${esc(place.name)}</h2>
+            ${
+              place.subtitle && place.subtitle !== place.summary
+                ? `<p class="map-detail-subtitle">${esc(place.subtitle)}</p>`
+                : ''
+            }
+          </div>
+          <button
+            type="button"
+            class="map-detail-close"
+            data-close-detail
+            aria-label="Detayları kapat"
+            title="Detayları kapat"
+          >
+            <i data-lucide="x" aria-hidden="true"></i>
+          </button>
+        </header>
+
+        <div class="map-detail-sections">
+          ${
+            !hasEditorial && place.summary
+              ? `
+                <section class="map-detail-section">
+                  <h3>Genel Bakış</h3>
+                  <div class="map-detail-prose">${formatDetailParagraphs(place.summary)}</div>
+                </section>
+              `
+              : ''
+          }
+
+          ${
+            place.history
+              ? `
+                <section class="map-detail-section">
+                  <h3>Tarihçe</h3>
+                  <div class="map-detail-prose">${formatDetailParagraphs(place.history)}</div>
+                </section>
+              `
+              : ''
+          }
+
+          ${
+            place.culturalNote
+              ? `
+                <section class="map-detail-section">
+                  <h3>Kültürel Not</h3>
+                  <div class="map-detail-prose">${formatDetailParagraphs(place.culturalNote)}</div>
+                </section>
+              `
+              : ''
+          }
+
+          ${
+            photos.length > 1
+              ? `
+                <section class="map-detail-section">
+                  <h3>Fotoğraflar</h3>
+                  <div class="map-detail-gallery">
+                    ${photos
+                      .map(
+                        (ph, idx) => `
+                          <button
+                            type="button"
+                            class="map-detail-photo"
+                            data-detail-photo="${idx}"
+                            aria-label="${esc(ph.caption || `${place.name} görsel ${idx + 1}`)}"
+                          >
+                            <img src="${esc(ph.url)}" alt="${esc(ph.caption || place.name)}" loading="lazy">
+                            ${ph.caption ? `<span class="map-detail-photo-cap">${esc(ph.caption)}</span>` : ''}
+                          </button>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                </section>
+              `
+              : ''
+          }
+
+          ${
+            videos.length > 0
+              ? `
+                <section class="map-detail-section">
+                  <h3>Video</h3>
+                  <div class="map-detail-videos">
+                    ${videos
+                      .map(
+                        (v) => `
+                          <div class="map-detail-video-item">
+                            ${v.title ? `<p class="map-detail-video-title">${esc(v.title)}</p>` : ''}
+                            <video controls preload="metadata" src="${esc(v.url)}"></video>
+                            ${v.caption ? `<p class="map-detail-video-cap">${esc(v.caption)}</p>` : ''}
+                          </div>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                </section>
+              `
+              : ''
+          }
+
+          <section class="map-detail-section">
+            <h3>Konum Bilgileri</h3>
+            <div class="map-detail-meta">
+              ${
+                place.address
+                  ? `
+                    <div class="map-detail-meta-item">
+                      <i data-lucide="map-pin" aria-hidden="true"></i>
+                      <div>
+                        <span class="map-detail-meta-label">Adres</span>
+                        <span>${esc(place.address)}</span>
+                      </div>
+                    </div>
+                  `
+                  : ''
+              }
+              ${
+                place.cityName
+                  ? `
+                    <div class="map-detail-meta-item">
+                      <i data-lucide="compass" aria-hidden="true"></i>
+                      <div>
+                        <span class="map-detail-meta-label">Şehir</span>
+                        <span>${esc(place.cityName)}</span>
+                      </div>
+                    </div>
+                  `
+                  : ''
+              }
+              <div class="map-detail-meta-item">
+                <i data-lucide="globe" aria-hidden="true"></i>
+                <div>
+                  <span class="map-detail-meta-label">Koordinatlar</span>
+                  <span>${place.lat.toFixed(5)}° N, ${place.lng.toFixed(5)}° E</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          ${
+            sources.length > 0
+              ? `
+                <section class="map-detail-section">
+                  <h3>Kaynakça</h3>
+                  <ul class="map-detail-sources">
+                    ${sources.map((s) => `<li>${esc(s)}</li>`).join('')}
+                  </ul>
+                </section>
+              `
+              : ''
+          }
+
+          ${
+            nearby.length > 0
+              ? `
+                <section class="map-detail-section">
+                  <h3>Yakındaki Duraklar</h3>
+                  <div class="map-detail-nearby">
+                    ${nearby
+                      .map(
+                        (item) => `
+                          <button
+                            type="button"
+                            class="map-detail-nearby-card"
+                            data-nearby-place="${esc(item.place.id)}"
+                          >
+                            <span class="map-detail-nearby-thumb">
+                              ${renderPlaceImage(item.place.photos[0] || null, item.place.name)}
+                            </span>
+                            <span class="map-detail-nearby-info">
+                              <span class="map-detail-nearby-name">${esc(item.place.name)}</span>
+                              <span class="map-detail-nearby-meta">${esc(item.place.categoryLabel)} · ${esc(formatShortDistance(item.distanceMeters))}</span>
+                            </span>
+                          </button>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                </section>
+              `
+              : ''
+          }
+        </div>
       </div>
     `;
-    document.body.appendChild(curtain);
+  }
 
-    if (cardEl) {
-      cardEl.classList.add('is-curtain-launching');
+  function bindDetailDrawerEvents(drawerEl, place) {
+    if (!drawerEl || !place) return;
+    drawerEl.querySelector('[data-close-detail]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setDetailOpen(false);
+    });
+
+    const photos = Array.isArray(place.photos) ? place.photos : [];
+    drawerEl.querySelectorAll('[data-detail-photo]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.getAttribute('data-detail-photo')) || 0;
+        openPhotoLightbox(photos, idx, place.name, null, btn);
+      });
+    });
+
+    drawerEl.querySelectorAll('[data-nearby-place]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextId = btn.getAttribute('data-nearby-place');
+        if (nextId) {
+          selectPlace(nextId, true);
+        }
+      });
+    });
+  }
+
+  function syncDetailToggleButton(root = container) {
+    root?.querySelectorAll('[data-toggle-detail]').forEach((btn) => {
+      btn.setAttribute('aria-expanded', state.detailOpen ? 'true' : 'false');
+      const label = btn.querySelector('span');
+      if (label) {
+        label.textContent = state.detailOpen ? 'Detayları Gizle' : 'Detayları Gör';
+      }
+    });
+  }
+
+  function renderDetailDrawer(overlayEl, place) {
+    const drawerEl = overlayEl?.querySelector('#map-detail-drawer');
+    if (!drawerEl || !place) return;
+    drawerEl.innerHTML = buildDetailDrawerHtml(place);
+    drawerEl.scrollTop = 0;
+    refreshIcons(drawerEl);
+    bindDetailDrawerEvents(drawerEl, place);
+  }
+
+  function setDetailOpen(open) {
+    const host = container.querySelector('#map-popup-host');
+    const overlay = host?.querySelector('.map-popup-overlay:not(.is-closing)');
+    const place = state.selectedId ? placesRepo.findById(state.selectedId) : null;
+    const nextOpen = Boolean(open && overlay && place);
+
+    if (state.detailOpen === nextOpen && overlay?.classList.contains('is-detail-open') === nextOpen) {
+      return;
     }
 
-    setTimeout(() => {
-      window.__skipNextRouteTransition = true;
-      window.location.hash = targetHref;
-      if (cardEl) {
-        cardEl.classList.remove('is-curtain-launching');
+    state.detailOpen = nextOpen;
+
+    if (!overlay) return;
+
+    const drawerEl = overlay.querySelector('#map-detail-drawer');
+    if (nextOpen) {
+      if (drawerEl && !drawerEl.innerHTML.trim()) {
+        renderDetailDrawer(overlay, place);
       }
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          curtain.classList.add('is-revealing');
-          setTimeout(() => {
-            curtain.remove();
-          }, 280);
+      overlay.classList.add('is-stripe-ready');
+      void overlay.offsetWidth;
+      overlay.classList.add('is-detail-open');
+      drawerEl?.setAttribute('aria-hidden', 'false');
+    } else {
+      if (drawerEl) {
+        drawerEl.querySelectorAll('video, audio').forEach((media) => {
+          try {
+            media.pause();
+          } catch {}
         });
-      });
-    }, 580);
+        drawerEl.setAttribute('aria-hidden', 'true');
+      }
+      overlay.classList.add('is-stripe-ready');
+      overlay.classList.remove('is-detail-open');
+    }
+
+    syncDetailToggleButton(overlay);
   }
 
   function bindPopupCardEvents(cardEl, place) {
@@ -610,41 +1050,54 @@ export function mountMapView(container, queryParams) {
       selectPlace(null, false);
     });
 
-    const detailLink = cardEl.querySelector('.map-popup-actions a[href^="#/durak/"]');
-    detailLink?.addEventListener('click', (e) => {
-      if (prefersReduced || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
-        return;
-      }
+    const detailBtn = cardEl.querySelector('[data-toggle-detail]');
+    detailBtn?.addEventListener('click', (e) => {
       e.preventDefault();
-      const href = detailLink.getAttribute('href');
-      if (href) {
-        launchDetailCurtainTransition(href, cardEl);
-      }
+      e.stopPropagation();
+      setDetailOpen(!state.detailOpen);
     });
 
     const photos = Array.isArray(place.photos) ? place.photos : [];
+    let photoIdx = 0;
+    const stage = cardEl.querySelector('.map-popup-media-stage');
+    const bars = Array.from(cardEl.querySelectorAll('[data-photo-idx]'));
+
+    const showPhoto = (nextIdx, explicitDir = 0) => {
+      if (!photos.length) return;
+      const targetIdx = (nextIdx + photos.length) % photos.length;
+      if (targetIdx === photoIdx) return;
+      const dir = explicitDir || (targetIdx > photoIdx ? 1 : -1);
+      photoIdx = targetIdx;
+      slidePhotoInStage(stage, photos[photoIdx], place.name, dir);
+      bars.forEach((bar, idx) => {
+        const isActive = idx === photoIdx;
+        bar.classList.toggle('is-active', isActive);
+        bar.setAttribute('aria-selected', String(isActive));
+      });
+    };
+
+    if (photos.length > 0 && stage) {
+      stage.classList.add('is-clickable');
+      stage.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPhotoLightbox(
+          photos,
+          photoIdx,
+          place.name,
+          (nextIdx, dir) => {
+            if (nextIdx !== photoIdx) showPhoto(nextIdx, dir);
+          },
+          stage
+        );
+      });
+    }
+
     if (photos.length > 1) {
-      let photoIdx = 0;
-      const stage = cardEl.querySelector('.map-popup-media-stage');
-      const bars = Array.from(cardEl.querySelectorAll('[data-photo-idx]'));
-
-      const showPhoto = (nextIdx) => {
-        photoIdx = (nextIdx + photos.length) % photos.length;
-        if (stage) {
-          stage.innerHTML = renderPlaceImage(photos[photoIdx], place.name);
-        }
-        bars.forEach((bar, idx) => {
-          const isActive = idx === photoIdx;
-          bar.classList.toggle('is-active', isActive);
-          bar.setAttribute('aria-selected', String(isActive));
-        });
-      };
-
       cardEl.querySelectorAll('[data-photo-nav]').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           const dir = Number(btn.getAttribute('data-photo-nav')) || 1;
-          showPhoto(photoIdx + dir);
+          showPhoto(photoIdx + dir, dir);
         });
       });
 
@@ -665,14 +1118,32 @@ export function mountMapView(container, queryParams) {
       const trackEl = player.querySelector('[data-audio-track]');
       const fillEl = player.querySelector('[data-audio-fill]');
 
+      let isLoading = false;
+      const spinnerMarkup = `
+        <svg class="map-audio-spinner" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="4" r="2.1" opacity="1"></circle>
+          <circle cx="18.93" cy="8" r="2.1" opacity="0.82"></circle>
+          <circle cx="18.93" cy="16" r="2.1" opacity="0.64"></circle>
+          <circle cx="12" cy="20" r="2.1" opacity="0.46"></circle>
+          <circle cx="5.07" cy="16" r="2.1" opacity="0.28"></circle>
+          <circle cx="5.07" cy="8" r="2.1" opacity="0.16"></circle>
+        </svg>
+      `;
+
       const syncAudioUi = () => {
         if (!audio) return;
         const isPlaying = !audio.paused && !audio.ended;
         player.classList.toggle('is-playing', isPlaying);
+        player.classList.toggle('is-loading', isLoading);
         if (toggleBtn) {
-          toggleBtn.setAttribute('aria-label', isPlaying ? 'Sesli rehberi duraklat' : 'Sesli rehberi oynat');
-          toggleBtn.innerHTML = `<i data-lucide="${isPlaying ? 'pause' : 'play'}" aria-hidden="true"></i>`;
-          refreshIcons(toggleBtn);
+          if (isLoading) {
+            toggleBtn.setAttribute('aria-label', 'Sesli rehber yükleniyor');
+            toggleBtn.innerHTML = spinnerMarkup;
+          } else {
+            toggleBtn.setAttribute('aria-label', isPlaying ? 'Sesli rehberi duraklat' : 'Sesli rehberi oynat');
+            toggleBtn.innerHTML = `<i data-lucide="${isPlaying ? 'pause' : 'play'}" aria-hidden="true"></i>`;
+            refreshIcons(toggleBtn);
+          }
         }
       };
 
@@ -692,8 +1163,16 @@ export function mountMapView(container, queryParams) {
         e.stopPropagation();
         if (!audio) return;
         if (audio.paused) {
-          audio.play().catch(() => {});
+          if (audio.readyState < 3) {
+            isLoading = true;
+            syncAudioUi();
+          }
+          audio.play().catch(() => {
+            isLoading = false;
+            syncAudioUi();
+          });
         } else {
+          isLoading = false;
           audio.pause();
         }
       });
@@ -707,11 +1186,38 @@ export function mountMapView(container, queryParams) {
         syncProgress();
       });
 
-      audio?.addEventListener('play', syncAudioUi);
-      audio?.addEventListener('pause', syncAudioUi);
+      audio?.addEventListener('waiting', () => {
+        if (!audio.paused) {
+          isLoading = true;
+          syncAudioUi();
+        }
+      });
+      audio?.addEventListener('playing', () => {
+        isLoading = false;
+        syncAudioUi();
+      });
+      audio?.addEventListener('canplay', () => {
+        if (isLoading && !audio.paused) {
+          isLoading = false;
+          syncAudioUi();
+        }
+      });
+      audio?.addEventListener('play', () => {
+        if (audio.readyState < 3) isLoading = true;
+        syncAudioUi();
+      });
+      audio?.addEventListener('pause', () => {
+        isLoading = false;
+        syncAudioUi();
+      });
       audio?.addEventListener('ended', () => {
+        isLoading = false;
         syncAudioUi();
         syncProgress();
+      });
+      audio?.addEventListener('error', () => {
+        isLoading = false;
+        syncAudioUi();
       });
       audio?.addEventListener('loadedmetadata', syncProgress);
       audio?.addEventListener('timeupdate', syncProgress);
@@ -724,6 +1230,7 @@ export function mountMapView(container, queryParams) {
     const place = state.selectedId ? placesRepo.findById(state.selectedId) : null;
     if (!place) {
       renderedPopupId = null;
+      state.detailOpen = false;
       pausePopupAudio(host);
       const existing = host.querySelector('.map-popup-overlay');
       if (!existing || prefersReduced) {
@@ -733,7 +1240,7 @@ export function mountMapView(container, queryParams) {
         return;
       }
       if (!existing.classList.contains('is-closing')) {
-        existing.classList.remove('is-static');
+        existing.classList.remove('is-static', 'is-detail-open', 'is-stripe-ready');
         existing.querySelectorAll('.map-popup-card.is-exiting').forEach((el) => el.remove());
         existing.querySelectorAll('.map-popup-card.is-switching-in').forEach((el) => el.classList.remove('is-switching-in'));
         existing.classList.add('is-closing');
@@ -794,22 +1301,60 @@ export function mountMapView(container, queryParams) {
         existingSlot.appendChild(newCard);
         refreshIcons(newCard);
         bindPopupCardEvents(newCard, place);
+
+        const drawerEl = existingOverlay.querySelector('#map-detail-drawer');
+        if (drawerEl) {
+          pausePopupAudio(drawerEl);
+          if (state.detailOpen) {
+            renderDetailDrawer(existingOverlay, place);
+          } else {
+            drawerEl.innerHTML = '';
+          }
+        }
         return;
       }
     }
 
+    const overlayClasses = [
+      'map-popup-overlay',
+      isSamePlace ? 'is-static' : '',
+      isSamePlace || prefersReduced || state.detailOpen ? 'is-stripe-ready' : '',
+      state.detailOpen ? 'is-detail-open' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
     host.innerHTML = `
-      <div class="map-popup-overlay ${isSamePlace ? 'is-static' : ''}" role="dialog" aria-label="${esc(place.name)}">
+      <div class="${overlayClasses}" role="dialog" aria-label="${esc(place.name)}">
         <div class="map-popup-wedge" aria-hidden="true"></div>
-        <div class="map-popup-stripe" aria-hidden="true"></div>
+        <div class="map-popup-stripe">
+          <div class="map-detail-drawer" id="map-detail-drawer" aria-hidden="${state.detailOpen ? 'false' : 'true'}"></div>
+        </div>
         <div class="map-popup-card-slot">
           ${buildPopupCardHtml(place, inRoute)}
         </div>
       </div>
     `;
 
+    const overlayEl = host.querySelector('.map-popup-overlay');
+    const stripeEl = overlayEl?.querySelector('.map-popup-stripe');
+    if (overlayEl && stripeEl && !overlayEl.classList.contains('is-stripe-ready')) {
+      stripeEl.addEventListener(
+        'animationend',
+        (e) => {
+          if (e.animationName === 'mapStripeFillDown' && !overlayEl.classList.contains('is-closing')) {
+            overlayEl.classList.add('is-stripe-ready');
+          }
+        },
+        { once: true }
+      );
+    }
+
     refreshIcons(host);
     bindPopupCardEvents(host.querySelector('.map-popup-card'), place);
+    if (state.detailOpen && overlayEl) {
+      renderDetailDrawer(overlayEl, place);
+    }
   }
 
   function selectPlace(id, focusMap = true) {
@@ -1252,10 +1797,26 @@ export function mountMapView(container, queryParams) {
     }
   });
 
+  const onMapKeyDown = (e) => {
+    if (!isActive || e.key !== 'Escape') return;
+    if (activeLightboxCleanup) return;
+    const searchInput = container.querySelector('#map-search-input');
+    if (document.activeElement === searchInput && searchInput?.value) return;
+    if (state.detailOpen) {
+      e.preventDefault();
+      setDetailOpen(false);
+    } else if (state.selectedId) {
+      e.preventDefault();
+      selectPlace(null, false);
+    }
+  };
+  window.addEventListener('keydown', onMapKeyDown);
+
   return {
     onActivate(nextParams) {
       const wasActive = isActive;
       isActive = true;
+      window.addEventListener('keydown', onMapKeyDown);
       if (updateUnifiedGlassPathFn) {
         window.addEventListener('resize', updateUnifiedGlassPathFn);
       }
@@ -1282,8 +1843,10 @@ export function mountMapView(container, queryParams) {
     },
     onDeactivate() {
       isActive = false;
+      activeLightboxCleanup?.();
       pausePopupAudio(container);
       cancelSearchEnterTimers();
+      window.removeEventListener('keydown', onMapKeyDown);
       if (glassRaf) {
         cancelAnimationFrame(glassRaf);
         glassRaf = 0;
@@ -1297,8 +1860,10 @@ export function mountMapView(container, queryParams) {
     },
     destroy() {
       isActive = false;
+      activeLightboxCleanup?.();
       pausePopupAudio(container);
       cancelSearchEnterTimers();
+      window.removeEventListener('keydown', onMapKeyDown);
       if (glassRaf) cancelAnimationFrame(glassRaf);
       if (updateUnifiedGlassPathFn) window.removeEventListener('resize', updateUnifiedGlassPathFn);
       clearTimeout(popupExitTimer);
