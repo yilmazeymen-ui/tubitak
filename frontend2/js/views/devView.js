@@ -247,5 +247,9 @@ export function mountDevView(container) {
   }
 
   render();
-  return () => {};
+  return {
+    onActivate() {},
+    onDeactivate() {},
+    destroy() {},
+  };
 }

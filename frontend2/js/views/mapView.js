@@ -6,6 +6,7 @@
  */
 
 import { normalizeTr, placesRepo } from '../api.js';
+import { loadDevPalette } from '../devPalette.js';
 import { routeStore } from '../routeStore.js';
 import { themeStore } from '../themeStore.js';
 import {
@@ -34,6 +35,56 @@ function getCategoryMarkerIconUrl(categoryKey, isDark) {
   return `./assets/icons/map/${themeDir}/${key}.svg`;
 }
 
+function renderPopupBackgroundSvg() {
+  const mode = loadDevPalette().backgroundMode;
+  if (mode === 'none') return '';
+
+  const w = 500;
+  const h = 900;
+
+  if (mode === 'adventure-trails') {
+    const paths = [
+      'M 130 0 C 95 150, 45 240, 105 390 C 165 540, 225 600, 175 740 C 145 820, 138 860, 130 900',
+      'M 340 0 C 385 130, 430 230, 365 370 C 300 510, 255 600, 315 745 C 350 825, 342 865, 340 900',
+    ];
+    return `
+      <div class="home-lines-layer" aria-hidden="true">
+        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none">
+          ${paths.map((d) => `<path class="trail-dashed" d="${d}" />`).join('')}
+        </svg>
+      </div>
+    `;
+  }
+
+  const count = 14;
+  const lines = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const baseX = t * w;
+    const centerDist = t - 0.46;
+    const pinch = Math.exp(-(centerDist * centerDist) / 0.045) * -32;
+    const bend = (t < 0.46 ? -1 : 1) * 18;
+
+    const x0 = baseX.toFixed(1);
+    const x1 = (baseX + bend + pinch).toFixed(1);
+    const x2 = (baseX - bend * 0.7 - pinch * 0.55).toFixed(1);
+    const x3 = baseX.toFixed(1);
+
+    const y1 = (h * (0.3 + (t - 0.5) * 0.06)).toFixed(1);
+    const y2 = (h * (0.7 - (t - 0.5) * 0.06)).toFixed(1);
+
+    lines.push(`<polyline points="${x0},0 ${x1},${y1} ${x2},${y2} ${x3},${h}" />`);
+  }
+
+  return `
+    <div class="home-lines-layer" aria-hidden="true">
+      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none">
+        ${lines.join('')}
+      </svg>
+    </div>
+  `;
+}
+
 export function mountMapView(container, queryParams) {
   const state = {
     query: queryParams.get('q') || '',
@@ -48,6 +99,8 @@ export function mountMapView(container, queryParams) {
   let markersById = new Map();
   let hasInitialFit = false;
   let activeSuggestionIdx = -1;
+  let renderedPopupId = null;
+  let popupExitTimer = null;
 
   const prefersReduced =
     typeof window !== 'undefined' &&
@@ -59,8 +112,13 @@ export function mountMapView(container, queryParams) {
   let revealTimeout = null;
   let glassRaf = 0;
   let glassAnimUntil = 0;
+  let isActive = true;
+  let needsSync = false;
   let updateUnifiedGlassPathFn = null;
   let pumpUnifiedGlassFn = null;
+  let syncHeaderNotchFn = null;
+  let clearSearchBarFn = null;
+  let applyQueryParamsFn = null;
 
   container.innerHTML = `
     <div class="map-workspace">
@@ -396,30 +454,25 @@ export function mountMapView(container, queryParams) {
     }
   }
 
-  function renderPopup() {
-    const host = container.querySelector('#map-popup-host');
-    if (!host) return;
-    const place = state.selectedId ? placesRepo.findById(state.selectedId) : null;
-    if (!place) {
-      host.innerHTML = '';
-      return;
-    }
-
-    const inRoute = routeStore.contains(place.id);
+  function buildPopupCardHtml(place, inRoute, extraClass = '') {
     const photo = place.photos[0] || null;
-
-    host.innerHTML = `
-      <div class="map-popup-card" role="dialog" aria-label="${esc(place.name)}">
-        <div class="map-popup-media">
-          ${renderPlaceImage(photo, place.name)}
-          <button type="button" class="map-popup-close" id="popup-close-btn" aria-label="Kapat">
-            <i data-lucide="x" style="width:16px;height:16px;"></i>
-          </button>
-        </div>
-        <div class="map-popup-body">
-          <div class="map-place-cat">${esc(place.categoryLabel)}</div>
-          <h2 class="heading-card" style="margin-top:3px;font-size:1.22rem;">${esc(place.name)}</h2>
-          <p class="map-popup-summary">${esc(place.summary || place.subtitle)}</p>
+    return `
+      <div class="map-popup-card ${extraClass}">
+        ${renderPopupBackgroundSvg()}
+        <div class="map-popup-inner">
+          <div class="map-popup-top">
+            <div class="map-place-cat">${esc(place.categoryLabel)}</div>
+            <button type="button" class="map-popup-close" id="popup-close-btn" aria-label="Kapat">
+              <i data-lucide="x" style="width:16px;height:16px;"></i>
+            </button>
+          </div>
+          <div class="map-popup-media">
+            ${renderPlaceImage(photo, place.name)}
+          </div>
+          <div class="map-popup-body">
+            <h2 class="heading-card">${esc(place.name)}</h2>
+            <p class="map-popup-summary">${esc(place.summary || place.subtitle)}</p>
+          </div>
           <div class="map-popup-actions">
             <a class="btn btn-primary btn-sm" href="#/durak/${encodeURIComponent(place.id)}">
               <span>Detayları Gör</span>
@@ -436,6 +489,97 @@ export function mountMapView(container, queryParams) {
         </div>
       </div>
     `;
+  }
+
+  function renderPopup() {
+    const host = container.querySelector('#map-popup-host');
+    if (!host) return;
+    const place = state.selectedId ? placesRepo.findById(state.selectedId) : null;
+    if (!place) {
+      renderedPopupId = null;
+      const existing = host.querySelector('.map-popup-overlay');
+      if (!existing || prefersReduced) {
+        clearTimeout(popupExitTimer);
+        popupExitTimer = null;
+        host.innerHTML = '';
+        return;
+      }
+      if (!existing.classList.contains('is-closing')) {
+        existing.classList.remove('is-static');
+        existing.querySelectorAll('.map-popup-card.is-exiting').forEach((el) => el.remove());
+        existing.querySelectorAll('.map-popup-card.is-switching-in').forEach((el) => el.classList.remove('is-switching-in'));
+        existing.classList.add('is-closing');
+        clearTimeout(popupExitTimer);
+        popupExitTimer = setTimeout(() => {
+          popupExitTimer = null;
+          if (!state.selectedId) {
+            host.innerHTML = '';
+          }
+        }, 430);
+      }
+      return;
+    }
+
+    clearTimeout(popupExitTimer);
+    popupExitTimer = null;
+
+    const prevId = renderedPopupId;
+    const isSamePlace = prevId === place.id;
+    renderedPopupId = place.id;
+    const inRoute = routeStore.contains(place.id);
+
+    const existingOverlay = host.querySelector('.map-popup-overlay:not(.is-closing)');
+    const existingSlot = existingOverlay?.querySelector('.map-popup-card-slot');
+
+    if (existingOverlay && existingSlot) {
+      existingOverlay.setAttribute('aria-label', place.name);
+
+      if (isSamePlace) {
+        const currentCard = existingSlot.querySelector('.map-popup-card:not(.is-exiting)');
+        const routeBtn = currentCard?.querySelector('[data-toggle-route]');
+        if (routeBtn) {
+          routeBtn.className = `btn btn-sm ${inRoute ? 'btn-route-active' : 'btn-secondary'}`;
+          routeBtn.innerHTML = `
+            <i data-lucide="${inRoute ? 'check' : 'plus'}"></i>
+            <span>${inRoute ? 'Rotada' : 'Rotama Ekle'}</span>
+          `;
+          refreshIcons(routeBtn);
+          return;
+        }
+      }
+
+      if (!isSamePlace && !prefersReduced) {
+        existingSlot.querySelectorAll('.map-popup-card.is-exiting').forEach((el) => el.remove());
+        const oldCard = existingSlot.querySelector('.map-popup-card');
+        if (oldCard) {
+          oldCard.classList.remove('is-switching-in');
+          oldCard.classList.add('is-exiting');
+          oldCard.removeAttribute('id');
+          oldCard.querySelector('#popup-close-btn')?.removeAttribute('id');
+          setTimeout(() => oldCard.remove(), 380);
+        }
+
+        const tpl = document.createElement('template');
+        tpl.innerHTML = buildPopupCardHtml(place, inRoute, 'is-switching-in').trim();
+        const newCard = tpl.content.firstElementChild;
+        existingSlot.appendChild(newCard);
+        refreshIcons(newCard);
+        newCard.querySelector('#popup-close-btn')?.addEventListener('click', () => {
+          selectPlace(null, false);
+        });
+        return;
+      }
+    }
+
+    host.innerHTML = `
+      <div class="map-popup-overlay ${isSamePlace ? 'is-static' : ''}" role="dialog" aria-label="${esc(place.name)}">
+        <div class="map-popup-wedge" aria-hidden="true"></div>
+        <div class="map-popup-stripe" aria-hidden="true"></div>
+        <div class="map-popup-card-slot">
+          ${buildPopupCardHtml(place, inRoute)}
+        </div>
+      </div>
+    `;
 
     refreshIcons(host);
     host.querySelector('#popup-close-btn')?.addEventListener('click', () => {
@@ -445,6 +589,9 @@ export function mountMapView(container, queryParams) {
 
   function selectPlace(id, focusMap = true) {
     state.selectedId = id;
+    if (!id) {
+      clearSearchBarFn?.();
+    }
     const filtered = getFiltered();
     renderMarkers(filtered);
     renderPopup();
@@ -452,9 +599,16 @@ export function mountMapView(container, queryParams) {
     if (id && focusMap && map) {
       const place = placesRepo.findById(id);
       if (place) {
-        map.flyTo([place.lat, place.lng], Math.max(map.getZoom(), 16), {
-          duration: 0.45,
-        });
+        const targetZoom = Math.max(map.getZoom(), 16);
+        const mapWidth = map.getSize().x;
+        if (mapWidth > 768) {
+          const targetPoint = map.project([place.lat, place.lng], targetZoom);
+          targetPoint.x -= Math.round(mapWidth * 0.14);
+          const offsetLatLng = map.unproject(targetPoint, targetZoom);
+          map.flyTo(offsetLatLng, targetZoom, { duration: 0.45 });
+        } else {
+          map.flyTo([place.lat, place.lng], targetZoom, { duration: 0.45 });
+        }
       }
     }
   }
@@ -527,7 +681,9 @@ export function mountMapView(container, queryParams) {
     pumpUnifiedGlassFn = pumpUnifiedGlass;
 
     const syncHeaderNotch = () => {
-      if (!siteHeader || !searchWrap) return;
+      if (!isActive) return;
+      const header = document.getElementById('site-header');
+      if (!header || !searchWrap) return;
       const isFocused =
         searchWrap.contains(document.activeElement) ||
         Boolean(categoryBar?.contains(document.activeElement)) ||
@@ -537,15 +693,73 @@ export function mountMapView(container, queryParams) {
       const showSuggestions = !isSearchEntering && isFocused && hasVal;
       const showCategories = !isSearchEntering && isExpanded && !showSuggestions;
       const showActiveCatPill = !isSearchEntering && !isExpanded && Boolean(state.category);
-      siteHeader.classList.toggle('is-search-detached', isSearchEntering || isExpanded);
+      header.classList.toggle('is-search-detached', isSearchEntering || isExpanded);
       categoryBar?.classList.toggle('is-open', showCategories);
       suggestionsBox?.classList.toggle('is-open', showSuggestions);
       activeCatPill?.classList.toggle('is-visible', showActiveCatPill);
       pumpUnifiedGlass(450);
     };
 
+    syncHeaderNotchFn = syncHeaderNotch;
     syncHeaderNotch();
     window.addEventListener('resize', updateUnifiedGlassPath);
+
+    applyQueryParamsFn = (nextParams) => {
+      if (!nextParams) return;
+      const hasQ = nextParams.has('q');
+      const hasCat = nextParams.has('kategori');
+      const hasPlace = nextParams.has('yer');
+      if (!hasQ && !hasCat && !hasPlace) return;
+
+      if (hasQ) {
+        const q = nextParams.get('q') || '';
+        state.query = q;
+        if (searchInput) searchInput.value = q;
+        if (searchClear) searchClear.hidden = !q.trim();
+        searchWrap?.classList.toggle('has-value', Boolean(q.trim()));
+      }
+      if (hasCat) {
+        state.category = nextParams.get('kategori') || '';
+      }
+
+      renderCategoryBar();
+      renderSuggestions();
+      syncHeaderNotch();
+
+      if (hasPlace) {
+        const placeId = nextParams.get('yer') || null;
+        if (placeId) {
+          selectPlace(placeId, true);
+          return;
+        }
+      }
+
+      const filtered = getFiltered();
+      if (state.selectedId && !filtered.some((p) => p.id === state.selectedId)) {
+        state.selectedId = null;
+      }
+      renderMarkers(filtered);
+      renderPopup();
+      if (filtered.length > 0) {
+        fitToPlaces(filtered, true);
+      }
+    };
+
+    clearSearchBarFn = () => {
+      const hasVal = Boolean(state.query.trim());
+      const isFocused = Boolean(searchWrap?.contains(document.activeElement));
+      if (!hasVal && !isFocused) return;
+      state.query = '';
+      activeSuggestionIdx = -1;
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.blur();
+      }
+      if (searchClear) searchClear.hidden = true;
+      searchWrap?.classList.remove('has-value');
+      renderSuggestions();
+      syncHeaderNotch();
+    };
 
     searchWrap?.addEventListener('mouseenter', () => {
       siteHeader?.classList.add('is-search-hovered');
@@ -723,7 +937,7 @@ export function mountMapView(container, queryParams) {
   }
 
   const revealSearchBar = () => {
-    if (!isSearchEntering) return;
+    if (!isActive || !isSearchEntering) return;
     isSearchEntering = false;
     const searchWrap = container.querySelector('.map-floating-search');
     if (!searchWrap) return;
@@ -742,12 +956,37 @@ export function mountMapView(container, queryParams) {
   const onRouteTransitionEnd = () => {
     window.removeEventListener('route-transition-end', onRouteTransitionEnd);
     clearTimeout(revealTimeout);
+    revealTimeout = null;
     revealFrame1 = requestAnimationFrame(() => {
       revealSearchBar();
     });
   };
 
-  if (isSearchEntering) {
+  const cancelSearchEnterTimers = () => {
+    cancelAnimationFrame(revealFrame1);
+    cancelAnimationFrame(revealFrame2);
+    clearTimeout(revealTimeout);
+    revealFrame1 = 0;
+    revealFrame2 = 0;
+    revealTimeout = null;
+    window.removeEventListener('route-transition-end', onRouteTransitionEnd);
+  };
+
+  const startSearchEnterAnimation = () => {
+    cancelSearchEnterTimers();
+    if (prefersReduced) {
+      isSearchEntering = false;
+      container.querySelector('.map-floating-search')?.classList.remove('is-entering');
+      return;
+    }
+
+    isSearchEntering = true;
+    const searchWrap = container.querySelector('.map-floating-search');
+    if (searchWrap) {
+      searchWrap.classList.add('is-entering');
+    }
+    syncHeaderNotchFn?.();
+
     if (document.documentElement.classList.contains('route-vt-active')) {
       window.addEventListener('route-transition-end', onRouteTransitionEnd, { once: true });
       revealTimeout = setTimeout(onRouteTransitionEnd, 450);
@@ -758,32 +997,94 @@ export function mountMapView(container, queryParams) {
         });
       });
     }
+  };
+
+  if (isSearchEntering) {
+    startSearchEnterAnimation();
   }
 
-  const unsubPlaces = placesRepo.subscribe(() => syncAll());
+  const unsubPlaces = placesRepo.subscribe(() => {
+    if (isActive) {
+      syncAll();
+    } else {
+      needsSync = true;
+    }
+  });
   const unsubRoute = routeStore.subscribe(() => {
-    const filtered = getFiltered();
-    renderMarkers(filtered);
-    renderPopup();
+    if (isActive) {
+      const filtered = getFiltered();
+      renderMarkers(filtered);
+      renderPopup();
+    } else {
+      needsSync = true;
+    }
   });
   const unsubTheme = themeStore.subscribe(() => {
-    renderMarkers(getFiltered());
+    if (isActive) {
+      renderMarkers(getFiltered());
+    } else {
+      needsSync = true;
+    }
   });
 
-  return () => {
-    if (glassRaf) cancelAnimationFrame(glassRaf);
-    if (updateUnifiedGlassPathFn) window.removeEventListener('resize', updateUnifiedGlassPathFn);
-    cancelAnimationFrame(revealFrame1);
-    cancelAnimationFrame(revealFrame2);
-    clearTimeout(revealTimeout);
-    window.removeEventListener('route-transition-end', onRouteTransitionEnd);
-    document.getElementById('site-header')?.classList.remove('is-search-detached', 'is-search-hovered');
-    unsubPlaces();
-    unsubRoute();
-    unsubTheme();
-    if (map) {
-      map.remove();
-      map = null;
-    }
+  return {
+    onActivate(nextParams) {
+      const wasActive = isActive;
+      isActive = true;
+      if (updateUnifiedGlassPathFn) {
+        window.addEventListener('resize', updateUnifiedGlassPathFn);
+      }
+      if (needsSync) {
+        needsSync = false;
+        syncAll();
+      }
+      if (!wasActive) {
+        startSearchEnterAnimation();
+      } else {
+        syncHeaderNotchFn?.();
+      }
+      if (map) {
+        map.invalidateSize({ animate: false });
+      }
+      if (nextParams) {
+        applyQueryParamsFn?.(nextParams);
+      }
+      requestAnimationFrame(() => {
+        if (!isActive) return;
+        map?.invalidateSize({ animate: false });
+        updateUnifiedGlassPathFn?.();
+      });
+    },
+    onDeactivate() {
+      isActive = false;
+      cancelSearchEnterTimers();
+      if (glassRaf) {
+        cancelAnimationFrame(glassRaf);
+        glassRaf = 0;
+      }
+      if (updateUnifiedGlassPathFn) {
+        window.removeEventListener('resize', updateUnifiedGlassPathFn);
+      }
+      document
+        .getElementById('site-header')
+        ?.classList.remove('is-search-detached', 'is-search-hovered');
+    },
+    destroy() {
+      isActive = false;
+      cancelSearchEnterTimers();
+      if (glassRaf) cancelAnimationFrame(glassRaf);
+      if (updateUnifiedGlassPathFn) window.removeEventListener('resize', updateUnifiedGlassPathFn);
+      clearTimeout(popupExitTimer);
+      document
+        .getElementById('site-header')
+        ?.classList.remove('is-search-detached', 'is-search-hovered');
+      unsubPlaces();
+      unsubRoute();
+      unsubTheme();
+      if (map) {
+        map.remove();
+        map = null;
+      }
+    },
   };
 }

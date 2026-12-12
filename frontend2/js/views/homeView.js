@@ -13,7 +13,7 @@
 import { placesRepo } from '../api.js';
 import { loadDevPalette } from '../devPalette.js';
 import { routeStore } from '../routeStore.js';
-import { clamp01, createScrollChoreography, lerp } from '../scrollChoreography.js';
+import { clamp01, createScrollChoreography, lerp } from '../scrollChoreography.js?v=44';
 import { esc, observeReveals, refreshIcons } from '../ui.js';
 
 function smoothstep(t) {
@@ -101,6 +101,11 @@ export function mountHomeView(container) {
   let pointerCleanup = () => {};
   let coverflowCleanup = () => {};
   let revealCleanup = () => {};
+  let coverflowLayout = null;
+  let isActive = true;
+  let lastBgMode = loadDevPalette().backgroundMode;
+  let lastPlacesCount = -1;
+  let needsPlacesRender = false;
 
   function getPhotos9() {
     const apiUrls = placesRepo.places
@@ -125,7 +130,9 @@ export function mountHomeView(container) {
     revealCleanup();
 
     const photos = getPhotos9();
-    const bgSvg = renderHomeBackgroundSvg(loadDevPalette().backgroundMode);
+    lastBgMode = loadDevPalette().backgroundMode;
+    lastPlacesCount = placesRepo.places.length;
+    const bgSvg = renderHomeBackgroundSvg(lastBgMode);
     const totalPlaces = placesRepo.places.length;
     const firstPlaceId = placesRepo.places[0]?.id || '';
     const guidedHref = firstPlaceId
@@ -294,7 +301,7 @@ export function mountHomeView(container) {
                   <p class="tower-desc" style="margin:10px auto 18px;max-width:560px;font-size:0.94rem;">
                     Görmek istediğin durakları seç, sırasını düzenle ve kendi Çanakkale yürüyüş planını oluştur.
                   </p>
-                  <div class="tower-actions" style="justify-content:center;">
+                  <div class="tower-actions" id="finale-route-actions" style="justify-content:center;">
                     <a class="btn btn-light btn-sm" href="#/rota-olustur">
                       <i data-lucide="route"></i>
                       <span>Rota Oluştur</span>
@@ -629,7 +636,7 @@ export function mountHomeView(container) {
 
     // Klavye ok tuşları (Sahne 4 aktifken)
     const onKeyDown = (e) => {
-      if (!isFinaleActive()) return;
+      if (!isActive || !isFinaleActive()) return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         stepBy(1);
@@ -639,7 +646,12 @@ export function mountHomeView(container) {
       }
     };
 
-    const onResize = () => layoutCards(currentPos);
+    const onResize = () => {
+      if (!isActive) return;
+      layoutCards(currentPos);
+    };
+
+    coverflowLayout = () => layoutCards(currentPos);
 
     prevBtn?.addEventListener('click', () => stepBy(-1));
     nextBtn?.addEventListener('click', () => stepBy(1));
@@ -656,6 +668,7 @@ export function mountHomeView(container) {
 
     coverflowCleanup = () => {
       disposed = true;
+      coverflowLayout = null;
       if (rafId !== null) cancelAnimationFrame(rafId);
       stage.removeEventListener('pointerdown', onPointerDown);
       stage.removeEventListener('pointermove', onPointerMove);
@@ -824,16 +837,86 @@ export function mountHomeView(container) {
     pointerCleanup = () => heroStage.removeEventListener('pointermove', onMove);
   }
 
-  render();
-  const unsubPlaces = placesRepo.subscribe(() => render());
-  const unsubRoute = routeStore.subscribe(() => render());
+  function syncRouteAction() {
+    const actionsEl = container.querySelector('#finale-route-actions');
+    if (!actionsEl) return;
+    const savedCount = routeStore.count;
+    actionsEl.innerHTML = `
+      <a class="btn btn-light btn-sm" href="#/rota-olustur">
+        <i data-lucide="route"></i>
+        <span>Rota Oluştur</span>
+        <i data-lucide="arrow-right" class="arrow-shift"></i>
+      </a>
+      ${
+        savedCount > 0
+          ? `
+            <a class="btn btn-outline-light btn-sm" href="#/rota">
+              <i data-lucide="bookmark"></i>
+              <span>Kayıtlı Rotam (${savedCount})</span>
+            </a>
+          `
+          : `
+            <button type="button" class="btn btn-outline-light btn-sm" data-open-about>
+              <i data-lucide="info"></i>
+              <span>Proje Hakkında</span>
+            </button>
+          `
+      }
+    `;
+    refreshIcons(actionsEl);
+  }
 
-  return () => {
-    unsubPlaces();
-    unsubRoute();
-    choreography?.destroy();
-    pointerCleanup();
-    coverflowCleanup();
-    revealCleanup();
+  function syncBackgroundMode() {
+    const mode = loadDevPalette().backgroundMode;
+    if (mode === lastBgMode) return;
+    lastBgMode = mode;
+    const stage = container.querySelector('.tower-theater-stage');
+    if (!stage) return;
+    stage.querySelector('.home-lines-layer')?.remove();
+    const bgHtml = renderHomeBackgroundSvg(mode);
+    if (bgHtml) {
+      stage.insertAdjacentHTML('afterbegin', bgHtml);
+    }
+  }
+
+  render();
+  const unsubPlaces = placesRepo.subscribe(() => {
+    if (placesRepo.places.length === lastPlacesCount) return;
+    if (isActive) {
+      render();
+    } else {
+      needsPlacesRender = true;
+    }
+  });
+  const unsubRoute = routeStore.subscribe(() => {
+    syncRouteAction();
+  });
+
+  return {
+    onActivate() {
+      isActive = true;
+      if (needsPlacesRender) {
+        needsPlacesRender = false;
+        render();
+      } else {
+        syncBackgroundMode();
+        syncRouteAction();
+        coverflowLayout?.();
+        choreography?.resume();
+      }
+    },
+    onDeactivate() {
+      isActive = false;
+      choreography?.pause();
+    },
+    destroy() {
+      isActive = false;
+      unsubPlaces();
+      unsubRoute();
+      choreography?.destroy();
+      pointerCleanup();
+      coverflowCleanup();
+      revealCleanup();
+    },
   };
 }

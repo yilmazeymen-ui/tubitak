@@ -15,15 +15,17 @@ import { initDevPalette } from './devPalette.js';
 import { routeStore } from './routeStore.js';
 import { themeStore } from './themeStore.js';
 import { brandLogoImg, initImageFallbackHandler, refreshIcons, showToast } from './ui.js';
-import { mountDetailView } from './views/detailView.js';
-import { mountDevView } from './views/devView.js';
-import { mountHomeView } from './views/homeView.js';
-import { mountMapView } from './views/mapView.js?v=32';
-import { mountNearbyView } from './views/nearbyView.js';
-import { mountRouteBuilderView } from './views/routeBuilderView.js';
-import { mountRouteView } from './views/routeView.js';
+import { mountDetailView } from './views/detailView.js?v=44';
+import { mountDevView } from './views/devView.js?v=44';
+import { mountHomeView } from './views/homeView.js?v=44';
+import { mountMapView } from './views/mapView.js?v=45';
+import { mountNearbyView } from './views/nearbyView.js?v=44';
+import { mountRouteBuilderView } from './views/routeBuilderView.js?v=44';
+import { mountRouteView } from './views/routeView.js?v=44';
 
-let unmountCurrentView = null;
+const viewCache = new Map();
+const MAX_CACHED_DETAILS = 8;
+let activeCacheKey = null;
 let currentSection = 'home';
 let currentPath = null;
 let hasMountedOnce = false;
@@ -370,6 +372,103 @@ function closeAboutModal() {
   document.getElementById('about-project-modal')?.remove();
 }
 
+function normalizeLifecycle(result) {
+  if (typeof result === 'function') {
+    return { onActivate: null, onDeactivate: null, destroy: result };
+  }
+  return {
+    onActivate: typeof result?.onActivate === 'function' ? result.onActivate : null,
+    onDeactivate: typeof result?.onDeactivate === 'function' ? result.onDeactivate : null,
+    destroy: typeof result?.destroy === 'function' ? result.destroy : null,
+  };
+}
+
+function pruneDetailCache(keepKey) {
+  const detailKeys = [];
+  for (const key of viewCache.keys()) {
+    if (key.startsWith('detail:')) detailKeys.push(key);
+  }
+  while (detailKeys.length > MAX_CACHED_DETAILS) {
+    const oldest = detailKeys.shift();
+    if (!oldest || oldest === keepKey) continue;
+    const entry = viewCache.get(oldest);
+    if (entry) {
+      entry.destroy?.();
+      entry.el.remove();
+      viewCache.delete(oldest);
+    }
+  }
+}
+
+function resolveRouteMeta(nextSection, path) {
+  if (nextSection === 'map') {
+    return {
+      cacheKey: 'map',
+      title: 'Harita — Adım Adım Çanakkale',
+      showFooter: false,
+      placeId: null,
+    };
+  }
+  if (nextSection === 'nearby') {
+    return {
+      cacheKey: 'nearby',
+      title: 'Çevremi Keşfet — Adım Adım Çanakkale',
+      showFooter: true,
+      placeId: null,
+    };
+  }
+  if (nextSection === 'detail') {
+    const placeId = decodeURIComponent(path.slice('/durak/'.length));
+    const found = placesRepo.findById(placeId);
+    return {
+      cacheKey: `detail:${placeId}`,
+      title: found ? `${found.name} — Adım Adım Çanakkale` : 'Durak Detayı — Adım Adım Çanakkale',
+      showFooter: true,
+      placeId,
+    };
+  }
+  if (nextSection === 'dev') {
+    return {
+      cacheKey: 'dev',
+      title: 'Geliştirici Menüsü — Adım Adım Çanakkale',
+      showFooter: true,
+      placeId: null,
+    };
+  }
+  if (nextSection === 'route-builder') {
+    return {
+      cacheKey: 'route-builder',
+      title: 'Rota Oluştur — Adım Adım Çanakkale',
+      showFooter: false,
+      placeId: null,
+    };
+  }
+  if (nextSection === 'route-view') {
+    return {
+      cacheKey: 'route-view',
+      title: `${routeStore.title} — Adım Adım Çanakkale`,
+      showFooter: true,
+      placeId: null,
+    };
+  }
+  return {
+    cacheKey: 'home',
+    title: 'Adım Adım Çanakkale',
+    showFooter: true,
+    placeId: null,
+  };
+}
+
+function mountViewBySection(section, pane, params, placeId) {
+  if (section === 'map') return mountMapView(pane, params);
+  if (section === 'nearby') return mountNearbyView(pane);
+  if (section === 'detail') return mountDetailView(pane, placeId);
+  if (section === 'dev') return mountDevView(pane);
+  if (section === 'route-builder') return mountRouteBuilderView(pane);
+  if (section === 'route-view') return mountRouteView(pane);
+  return mountHomeView(pane);
+}
+
 function navigate() {
   closeMobileDrawer();
   closeAboutModal();
@@ -380,64 +479,69 @@ function navigate() {
   const { path, params } = parseHash();
   const normalized = path.toLowerCase();
   const nextSection = resolveSection(normalized);
+  const meta = resolveRouteMeta(nextSection, path);
   const direction = getTransitionDirection(currentSection, nextSection, currentPath, normalized);
 
   const commitRoute = () => {
-    if (typeof unmountCurrentView === 'function') {
-      unmountCurrentView();
-      unmountCurrentView = null;
+    const prevEntry = activeCacheKey ? viewCache.get(activeCacheKey) : null;
+
+    if (prevEntry && activeCacheKey === meta.cacheKey) {
+      currentSection = nextSection;
+      currentPath = normalized;
+      document.title = meta.title;
+      prevEntry.onActivate?.(params);
+      return;
+    }
+
+    if (prevEntry) {
+      prevEntry.scrollY = window.scrollY;
+      prevEntry.onDeactivate?.();
+      prevEntry.el.hidden = true;
     }
 
     currentSection = nextSection;
     currentPath = normalized;
     hasMountedOnce = true;
 
-    if (nextSection === 'map') {
-      document.title = 'Harita — Adım Adım Çanakkale';
-      window.scrollTo({ top: 0, behavior: 'instant' });
+    document.title = meta.title;
+    renderFooter(meta.showFooter);
+
+    const cached = viewCache.get(meta.cacheKey);
+    if (cached) {
+      viewCache.delete(meta.cacheKey);
+      viewCache.set(meta.cacheKey, cached);
+
+      cached.el.hidden = false;
+      activeCacheKey = meta.cacheKey;
+
+      const targetScrollY =
+        nextSection === 'map' || nextSection === 'route-builder' ? 0 : cached.scrollY;
+      window.scrollTo({ top: targetScrollY, behavior: 'instant' });
       renderHeader();
-      renderFooter(false);
-      unmountCurrentView = mountMapView(main, params);
-    } else if (nextSection === 'nearby') {
-      document.title = 'Çevremi Keşfet — Adım Adım Çanakkale';
-      renderHeader();
-      renderFooter(true);
-      unmountCurrentView = mountNearbyView(main);
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    } else if (nextSection === 'detail') {
-      const placeId = decodeURIComponent(path.slice('/durak/'.length));
-      const found = placesRepo.findById(placeId);
-      document.title = found
-        ? `${found.name} — Adım Adım Çanakkale`
-        : 'Durak Detayı — Adım Adım Çanakkale';
-      renderHeader();
-      renderFooter(true);
-      unmountCurrentView = mountDetailView(main, placeId);
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    } else if (nextSection === 'dev') {
-      document.title = 'Geliştirici Menüsü — Adım Adım Çanakkale';
-      renderHeader();
-      renderFooter(true);
-      unmountCurrentView = mountDevView(main);
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    } else if (nextSection === 'route-builder') {
-      document.title = 'Rota Oluştur — Adım Adım Çanakkale';
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      renderHeader();
-      renderFooter(false);
-      unmountCurrentView = mountRouteBuilderView(main);
-    } else if (nextSection === 'route-view') {
-      document.title = `${routeStore.title} — Adım Adım Çanakkale`;
-      renderHeader();
-      renderFooter(true);
-      unmountCurrentView = mountRouteView(main);
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    } else {
-      document.title = 'Adım Adım Çanakkale';
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      renderHeader();
-      renderFooter(true);
-      unmountCurrentView = mountHomeView(main);
+      cached.onActivate?.(params);
+      return;
+    }
+
+    const pane = document.createElement('div');
+    pane.className = 'view-pane';
+    pane.dataset.viewKey = meta.cacheKey;
+    main.appendChild(pane);
+
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    renderHeader();
+
+    const lifecycle = normalizeLifecycle(
+      mountViewBySection(nextSection, pane, params, meta.placeId)
+    );
+    viewCache.set(meta.cacheKey, {
+      el: pane,
+      scrollY: 0,
+      ...lifecycle,
+    });
+    activeCacheKey = meta.cacheKey;
+
+    if (nextSection === 'detail') {
+      pruneDetailCache(meta.cacheKey);
     }
   };
 

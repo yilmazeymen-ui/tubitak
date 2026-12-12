@@ -37,6 +37,7 @@ export function createScrollChoreography({
 
   let rafId = null;
   let disposed = false;
+  let paused = false;
   let lastActiveChapter = -1;
 
   function isDesktopMode() {
@@ -71,7 +72,7 @@ export function createScrollChoreography({
 
   function step() {
     rafId = null;
-    if (disposed) return;
+    if (disposed || paused) return;
 
     const desktop = isDesktopMode();
     let needsMore = false;
@@ -108,13 +109,28 @@ export function createScrollChoreography({
       });
     }
 
-    if (needsMore && !disposed) {
+    if (needsMore && !disposed && !paused) {
       rafId = requestAnimationFrame(step);
     }
   }
 
-  function schedule() {
+  function snap() {
     if (disposed) return;
+    computeTargets();
+    const desktop = isDesktopMode();
+    for (const entry of entries) {
+      entry.current = entry.target;
+      entry.enterCurrent = entry.enterTarget;
+      entry.onUpdate?.({
+        progress: entry.current,
+        enter: entry.enterCurrent,
+        desktop,
+      });
+    }
+  }
+
+  function schedule() {
+    if (disposed || paused) return;
     computeTargets();
     if (rafId === null) {
       rafId = requestAnimationFrame(step);
@@ -122,24 +138,29 @@ export function createScrollChoreography({
   }
 
   // İlk konumda anında uygula (sıfır sıçrama)
-  computeTargets();
-  for (const entry of entries) {
-    entry.current = entry.target;
-    entry.enterCurrent = entry.enterTarget;
-    entry.onUpdate?.({
-      progress: entry.current,
-      enter: entry.enterCurrent,
-      desktop: isDesktopMode(),
-    });
-  }
+  snap();
 
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', schedule, { passive: true });
 
   return {
     refresh: schedule,
+    snap,
+    pause() {
+      paused = true;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    },
+    resume() {
+      if (disposed) return;
+      paused = false;
+      snap();
+    },
     destroy() {
       disposed = true;
+      paused = true;
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       if (rafId !== null) {

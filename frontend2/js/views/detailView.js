@@ -22,6 +22,9 @@ import {
 export function mountDetailView(container, placeId) {
   let miniMap = null;
   let activePhotoIndex = 0;
+  let isActive = true;
+  let needsPlacesRender = false;
+  let needsRouteSync = false;
 
   function cleanupMap() {
     if (miniMap) {
@@ -401,12 +404,54 @@ export function mountDetailView(container, placeId) {
   }
 
   render();
-  const unsubPlaces = placesRepo.subscribe(() => render());
-  const unsubRoute = routeStore.subscribe(() => syncRouteControls());
+  const unsubPlaces = placesRepo.subscribe(() => {
+    if (isActive) {
+      render();
+    } else {
+      needsPlacesRender = true;
+    }
+  });
+  const unsubRoute = routeStore.subscribe(() => {
+    if (isActive) {
+      syncRouteControls();
+    } else {
+      needsRouteSync = true;
+    }
+  });
 
-  return () => {
-    unsubPlaces();
-    unsubRoute();
-    cleanupMap();
+  return {
+    onActivate() {
+      isActive = true;
+      if (needsPlacesRender) {
+        needsPlacesRender = false;
+        needsRouteSync = false;
+        render();
+      } else {
+        if (needsRouteSync) {
+          needsRouteSync = false;
+          syncRouteControls();
+        }
+        if (miniMap) {
+          miniMap.invalidateSize({ animate: false });
+          requestAnimationFrame(() => {
+            if (isActive) miniMap?.invalidateSize({ animate: false });
+          });
+        }
+      }
+    },
+    onDeactivate() {
+      isActive = false;
+      container.querySelectorAll('audio, video').forEach((media) => {
+        try {
+          media.pause();
+        } catch {}
+      });
+    },
+    destroy() {
+      isActive = false;
+      unsubPlaces();
+      unsubRoute();
+      cleanupMap();
+    },
   };
 }

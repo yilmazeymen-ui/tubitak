@@ -30,6 +30,8 @@ export function mountRouteView(container) {
   let routePolyline = null;
   let markersLayer = null;
   let routeReqId = 0;
+  let isActive = true;
+  let needsRender = false;
 
   function getRouteLineColor() {
     return themeStore.isDark ? '#34D399' : '#0B3D2E';
@@ -238,16 +240,46 @@ export function mountRouteView(container) {
   }
 
   render();
-  const unsubPlaces = placesRepo.subscribe(() => render());
-  const unsubRoute = routeStore.subscribe(() => render());
+  const unsubPlaces = placesRepo.subscribe(() => {
+    if (isActive) {
+      render();
+    } else {
+      needsRender = true;
+    }
+  });
+  const unsubRoute = routeStore.subscribe(() => {
+    if (isActive) {
+      render();
+    } else {
+      needsRender = true;
+    }
+  });
   const unsubTheme = themeStore.subscribe(() => {
     routePolyline?.setStyle({ color: getRouteLineColor() });
   });
 
-  return () => {
-    unsubPlaces();
-    unsubRoute();
-    unsubTheme();
-    cleanupMap();
+  return {
+    onActivate() {
+      isActive = true;
+      if (needsRender) {
+        needsRender = false;
+        render();
+      } else if (map) {
+        map.invalidateSize({ animate: false });
+        requestAnimationFrame(() => {
+          if (isActive) map?.invalidateSize({ animate: false });
+        });
+      }
+    },
+    onDeactivate() {
+      isActive = false;
+    },
+    destroy() {
+      isActive = false;
+      unsubPlaces();
+      unsubRoute();
+      unsubTheme();
+      cleanupMap();
+    },
   };
 }

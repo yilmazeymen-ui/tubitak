@@ -146,7 +146,7 @@ export function applyDevPalette(palette) {
 
   const styleEl = getOrCreateStyleEl();
   styleEl.textContent = `
-:root,
+:root:not([data-theme="dark"]),
 [data-theme="light"] {
   --brand-primary: ${p.brandPrimary};
   --brand-emerald: ${p.brandEmerald};
@@ -159,6 +159,8 @@ export function applyDevPalette(palette) {
   --home-bg-alt: ${p.homeBgAlt};
   --home-card-bg: ${p.homeCardBg};
   --home-accent: ${p.homeAccent};
+  --bg-page: ${p.homeBg};
+  --bg-surface: ${p.homeCardBg};
   --brand-primary: ${p.brandEmerald};
   --brand-emerald: ${p.homeAccent};
   --accent: ${p.homeAccent};

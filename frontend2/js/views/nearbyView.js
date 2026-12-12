@@ -21,6 +21,8 @@ import {
 
 export function mountNearbyView(container) {
   let disposed = false;
+  let isActive = true;
+  let needsRender = false;
   let locationReqId = 0;
 
   const state = {
@@ -316,13 +318,38 @@ export function mountNearbyView(container) {
   }
 
   requestUserLocation();
-  const unsubPlaces = placesRepo.subscribe(() => render());
-  const unsubRoute = routeStore.subscribe(() => render());
+  const unsubPlaces = placesRepo.subscribe(() => {
+    if (isActive) {
+      render();
+    } else {
+      needsRender = true;
+    }
+  });
+  const unsubRoute = routeStore.subscribe(() => {
+    if (isActive) {
+      render();
+    } else {
+      needsRender = true;
+    }
+  });
 
-  return () => {
-    disposed = true;
-    locationReqId++;
-    unsubPlaces();
-    unsubRoute();
+  return {
+    onActivate() {
+      isActive = true;
+      if (needsRender) {
+        needsRender = false;
+        render();
+      }
+    },
+    onDeactivate() {
+      isActive = false;
+    },
+    destroy() {
+      disposed = true;
+      isActive = false;
+      locationReqId++;
+      unsubPlaces();
+      unsubRoute();
+    },
   };
 }

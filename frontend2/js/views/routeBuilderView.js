@@ -38,6 +38,9 @@ export function mountRouteBuilderView(container) {
   let pickerOpen = false;
   let pickerQuery = '';
   let dragFromIndex = null;
+  let isActive = true;
+  let needsSync = false;
+  let savedListScrollTop = 0;
   let onContainerClick = null;
   let onWindowKeydown = null;
 
@@ -488,6 +491,7 @@ export function mountRouteBuilderView(container) {
     };
 
     onWindowKeydown = (e) => {
+      if (!isActive) return;
       if (e.key === 'Escape' && pickerOpen) {
         pickerOpen = false;
         renderPickerModal();
@@ -498,25 +502,68 @@ export function mountRouteBuilderView(container) {
     window.addEventListener('keydown', onWindowKeydown);
   }
 
-  const unsubPlaces = placesRepo.subscribe(() => syncAll());
-  const unsubRoute = routeStore.subscribe(() => syncAll());
+  const unsubPlaces = placesRepo.subscribe(() => {
+    if (isActive) {
+      syncAll();
+    } else {
+      needsSync = true;
+    }
+  });
+  const unsubRoute = routeStore.subscribe(() => {
+    if (isActive) {
+      syncAll();
+    } else {
+      needsSync = true;
+    }
+  });
   const unsubTheme = themeStore.subscribe(() => {
     routePolyline?.setStyle({ color: getRouteLineColor() });
   });
 
-  return () => {
-    unsubPlaces();
-    unsubRoute();
-    unsubTheme();
-    if (onContainerClick) container.removeEventListener('click', onContainerClick);
-    if (onWindowKeydown) window.removeEventListener('keydown', onWindowKeydown);
-    routeReqId++;
-    if (map) {
-      map.remove();
-      map = null;
-      routeLayer = null;
-      routePolyline = null;
-      markersLayer = null;
-    }
+  return {
+    onActivate() {
+      isActive = true;
+      const titleInput = container.querySelector('#route-title-input');
+      if (titleInput && titleInput.value !== routeStore.title) {
+        titleInput.value = routeStore.title;
+      }
+      if (needsSync) {
+        needsSync = false;
+        syncAll();
+      }
+      const listEl = container.querySelector('#route-stops-list');
+      if (listEl) {
+        listEl.scrollTop = savedListScrollTop;
+      }
+      if (map) {
+        map.invalidateSize({ animate: false });
+        requestAnimationFrame(() => {
+          if (isActive) map?.invalidateSize({ animate: false });
+        });
+      }
+    },
+    onDeactivate() {
+      isActive = false;
+      const listEl = container.querySelector('#route-stops-list');
+      if (listEl) {
+        savedListScrollTop = listEl.scrollTop;
+      }
+    },
+    destroy() {
+      isActive = false;
+      unsubPlaces();
+      unsubRoute();
+      unsubTheme();
+      if (onContainerClick) container.removeEventListener('click', onContainerClick);
+      if (onWindowKeydown) window.removeEventListener('keydown', onWindowKeydown);
+      routeReqId++;
+      if (map) {
+        map.remove();
+        map = null;
+        routeLayer = null;
+        routePolyline = null;
+        markersLayer = null;
+      }
+    },
   };
 }
