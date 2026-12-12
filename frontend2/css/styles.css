@@ -2200,6 +2200,29 @@ button {
   );
 }
 
+.institution-section > .home-lines-layer {
+  top: 0;
+  right: 0;
+  bottom: auto;
+  left: 0;
+  height: 100vh;
+  z-index: 1;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    rgba(0, 0, 0, 0.72) 7%,
+    rgba(0, 0, 0, 0.25) 16%,
+    transparent 26%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    rgba(0, 0, 0, 0.72) 7%,
+    rgba(0, 0, 0, 0.25) 16%,
+    transparent 26%
+  );
+}
+
 .institution-inner {
   position: relative;
   z-index: 2;

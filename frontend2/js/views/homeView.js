@@ -377,6 +377,7 @@ export function mountHomeView(container) {
           >
         </div>
         <div class="institution-scrim" aria-hidden="true"></div>
+        ${bgSvg}
 
         <div class="container institution-inner">
           <div class="institution-copy" data-reveal>
@@ -946,12 +947,25 @@ export function mountHomeView(container) {
     const mode = loadDevPalette().backgroundMode;
     if (mode === lastBgMode) return;
     lastBgMode = mode;
-    const stage = container.querySelector('.tower-theater-stage');
-    if (!stage) return;
-    stage.querySelector('.home-lines-layer')?.remove();
     const bgHtml = renderHomeBackgroundSvg(mode);
-    if (bgHtml) {
-      stage.insertAdjacentHTML('afterbegin', bgHtml);
+    const stage = container.querySelector('.tower-theater-stage');
+    if (stage) {
+      stage.querySelector('.home-lines-layer')?.remove();
+      if (bgHtml) {
+        stage.insertAdjacentHTML('afterbegin', bgHtml);
+      }
+    }
+    const institution = container.querySelector('.institution-section');
+    if (institution) {
+      institution.querySelector('.home-lines-layer')?.remove();
+      if (bgHtml) {
+        const scrim = institution.querySelector('.institution-scrim');
+        if (scrim) {
+          scrim.insertAdjacentHTML('afterend', bgHtml);
+        } else {
+          institution.insertAdjacentHTML('afterbegin', bgHtml);
+        }
+      }
     }
   }
 

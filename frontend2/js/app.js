@@ -17,7 +17,7 @@ import { themeStore } from './themeStore.js';
 import { brandLogoImg, initImageFallbackHandler, refreshIcons, showToast } from './ui.js';
 import { mountDetailView } from './views/detailView.js?v=45';
 import { mountDevView } from './views/devView.js?v=44';
-import { mountHomeView } from './views/homeView.js?v=44';
+import { mountHomeView } from './views/homeView.js?v=45';
 import { mountMapView } from './views/mapView.js?v=60';
 import { mountNearbyView } from './views/nearbyView.js?v=44';
 import { mountRouteBuilderView } from './views/routeBuilderView.js?v=44';
