@@ -7,6 +7,7 @@
  */
 
 import { formatShortDistance, placesRepo } from '../api.js';
+import { loadDevPalette } from '../devPalette.js';
 import { routeStore } from '../routeStore.js';
 import {
   createBaseTileLayer,
@@ -18,6 +19,59 @@ import {
   renderLoadingState,
   renderPlaceImage,
 } from '../ui.js';
+
+function renderDetailBackgroundSvg() {
+  const mode = loadDevPalette().backgroundMode;
+  if (mode === 'none') return '';
+
+  const w = 1440;
+  const h = 900;
+
+  if (mode === 'adventure-trails') {
+    const paths = [
+      'M 150 0 C 120 140, 40 220, 95 360 C 150 500, 260 540, 215 690 C 180 795, 165 845, 150 900',
+      'M 440 0 C 495 110, 560 190, 480 320 C 400 450, 330 530, 395 675 C 445 785, 425 840, 440 900',
+      'M 740 0 C 710 150, 845 230, 825 385 C 805 540, 665 600, 705 745 C 730 830, 745 865, 740 900',
+      'M 1050 0 C 1110 130, 1185 250, 1105 390 C 1025 530, 960 615, 1020 760 C 1055 835, 1045 865, 1050 900',
+      'M 1310 0 C 1255 160, 1390 270, 1345 430 C 1300 590, 1220 675, 1280 800 C 1305 850, 1312 875, 1310 900',
+    ];
+    return `
+      <div class="home-lines-layer" aria-hidden="true">
+        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none">
+          ${paths.map((d) => `<path class="trail-dashed" d="${d}" />`).join('')}
+        </svg>
+      </div>
+    `;
+  }
+
+  const count = 38;
+  const lines = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const baseX = t * w;
+    const centerDist = t - 0.46;
+    const pinch = Math.exp(-(centerDist * centerDist) / 0.022) * -56;
+    const bend = (t < 0.46 ? -1 : 1) * 28;
+
+    const x0 = baseX.toFixed(1);
+    const x1 = (baseX + bend + pinch).toFixed(1);
+    const x2 = (baseX - bend * 0.7 - pinch * 0.55).toFixed(1);
+    const x3 = baseX.toFixed(1);
+
+    const y1 = (h * (0.3 + (t - 0.5) * 0.06)).toFixed(1);
+    const y2 = (h * (0.7 - (t - 0.5) * 0.06)).toFixed(1);
+
+    lines.push(`<polyline points="${x0},0 ${x1},${y1} ${x2},${y2} ${x3},${h}" />`);
+  }
+
+  return `
+    <div class="home-lines-layer" aria-hidden="true">
+      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none">
+        ${lines.join('')}
+      </svg>
+    </div>
+  `;
+}
 
 export function mountDetailView(container, placeId) {
   let miniMap = null;
@@ -36,12 +90,14 @@ export function mountDetailView(container, placeId) {
   function render() {
     cleanupMap();
 
+    const bgSvg = renderDetailBackgroundSvg();
+
     if (placesRepo.loading && placesRepo.places.length === 0) {
-      container.innerHTML = `<div class="container detail-page">${renderLoadingState()}</div>`;
+      container.innerHTML = `<section class="detail-page-shell">${bgSvg}<div class="container detail-page">${renderLoadingState()}</div></section>`;
       return;
     }
     if (placesRepo.error && placesRepo.places.length === 0) {
-      container.innerHTML = `<div class="container detail-page">${renderErrorState(placesRepo.error)}</div>`;
+      container.innerHTML = `<section class="detail-page-shell">${bgSvg}<div class="container detail-page">${renderErrorState(placesRepo.error)}</div></section>`;
       refreshIcons(container);
       return;
     }
@@ -49,14 +105,17 @@ export function mountDetailView(container, placeId) {
     const place = placesRepo.findById(placeId);
     if (!place) {
       container.innerHTML = `
-        <div class="container detail-page">
-          ${renderEmptyState({
-            icon: 'map-pin-off',
-            title: 'Durak bulunamadı',
-            subtitle: 'Aradığınız turistik durak mevcut değil veya kaldırılmış olabilir.',
-            actionHtml: `<a class="btn btn-primary" href="#/harita">Haritaya Dön</a>`,
-          })}
-        </div>
+        <section class="detail-page-shell">
+          ${bgSvg}
+          <div class="container detail-page">
+            ${renderEmptyState({
+              icon: 'map-pin-off',
+              title: 'Durak bulunamadı',
+              subtitle: 'Aradığınız turistik durak mevcut değil veya kaldırılmış olabilir.',
+              actionHtml: `<a class="btn btn-primary" href="#/harita">Haritaya Dön</a>`,
+            })}
+          </div>
+        </section>
       `;
       refreshIcons(container);
       return;
@@ -78,7 +137,9 @@ export function mountDetailView(container, placeId) {
         .join('');
 
     container.innerHTML = `
-      <div class="container detail-page">
+      <section class="detail-page-shell">
+        ${bgSvg}
+        <div class="container detail-page">
         <nav class="breadcrumb" aria-label="Sayfa yolu">
           <a href="#/">Ana Sayfa</a>
           <span>/</span>
@@ -320,7 +381,8 @@ export function mountDetailView(container, placeId) {
             `
             : ''
         }
-      </div>
+        </div>
+      </section>
     `;
 
     refreshIcons(container);

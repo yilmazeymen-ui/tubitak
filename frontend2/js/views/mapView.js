@@ -39,13 +39,16 @@ function renderPopupBackgroundSvg() {
   const mode = loadDevPalette().backgroundMode;
   if (mode === 'none') return '';
 
-  const w = 500;
+  const w = 1440;
   const h = 900;
 
   if (mode === 'adventure-trails') {
     const paths = [
-      'M 130 0 C 95 150, 45 240, 105 390 C 165 540, 225 600, 175 740 C 145 820, 138 860, 130 900',
-      'M 340 0 C 385 130, 430 230, 365 370 C 300 510, 255 600, 315 745 C 350 825, 342 865, 340 900',
+      'M 150 0 C 120 140, 40 220, 95 360 C 150 500, 260 540, 215 690 C 180 795, 165 845, 150 900',
+      'M 440 0 C 495 110, 560 190, 480 320 C 400 450, 330 530, 395 675 C 445 785, 425 840, 440 900',
+      'M 740 0 C 710 150, 845 230, 825 385 C 805 540, 665 600, 705 745 C 730 830, 745 865, 740 900',
+      'M 1050 0 C 1110 130, 1185 250, 1105 390 C 1025 530, 960 615, 1020 760 C 1055 835, 1045 865, 1050 900',
+      'M 1310 0 C 1255 160, 1390 270, 1345 430 C 1300 590, 1220 675, 1280 800 C 1305 850, 1312 875, 1310 900',
     ];
     return `
       <div class="home-lines-layer" aria-hidden="true">
@@ -56,14 +59,14 @@ function renderPopupBackgroundSvg() {
     `;
   }
 
-  const count = 14;
+  const count = 38;
   const lines = [];
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1);
     const baseX = t * w;
     const centerDist = t - 0.46;
-    const pinch = Math.exp(-(centerDist * centerDist) / 0.045) * -32;
-    const bend = (t < 0.46 ? -1 : 1) * 18;
+    const pinch = Math.exp(-(centerDist * centerDist) / 0.022) * -56;
+    const bend = (t < 0.46 ? -1 : 1) * 28;
 
     const x0 = baseX.toFixed(1);
     const x1 = (baseX + bend + pinch).toFixed(1);
@@ -83,6 +86,14 @@ function renderPopupBackgroundSvg() {
       </svg>
     </div>
   `;
+}
+
+function formatAudioTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const total = Math.floor(sec);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 export function mountMapView(container, queryParams) {
@@ -455,7 +466,9 @@ export function mountMapView(container, queryParams) {
   }
 
   function buildPopupCardHtml(place, inRoute, extraClass = '') {
-    const photo = place.photos[0] || null;
+    const photos = Array.isArray(place.photos) ? place.photos : [];
+    const photo = photos[0] || null;
+    const hasGallery = photos.length > 1;
     return `
       <div class="map-popup-card ${extraClass}">
         ${renderPopupBackgroundSvg()}
@@ -467,11 +480,67 @@ export function mountMapView(container, queryParams) {
             </button>
           </div>
           <div class="map-popup-media">
-            ${renderPlaceImage(photo, place.name)}
+            <div class="map-popup-media-stage">
+              ${renderPlaceImage(photo, place.name)}
+            </div>
+            ${
+              hasGallery
+                ? `
+                  <div class="map-popup-media-nav">
+                    <button type="button" class="map-popup-media-btn is-prev" data-photo-nav="-1" aria-label="Önceki görsel">
+                      <i data-lucide="chevron-left" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="map-popup-media-btn is-next" data-photo-nav="1" aria-label="Sonraki görsel">
+                      <i data-lucide="chevron-right" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                  <div class="map-popup-media-bars" role="tablist" aria-label="Görsel göstergeleri">
+                    ${photos
+                      .map(
+                        (_, idx) => `
+                          <button
+                            type="button"
+                            class="map-popup-media-bar ${idx === 0 ? 'is-active' : ''}"
+                            data-photo-idx="${idx}"
+                            role="tab"
+                            aria-selected="${idx === 0}"
+                            aria-label="Görsel ${idx + 1}"
+                          ></button>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                `
+                : ''
+            }
           </div>
           <div class="map-popup-body">
             <h2 class="heading-card">${esc(place.name)}</h2>
             <p class="map-popup-summary">${esc(place.summary || place.subtitle)}</p>
+            ${
+              place.arAudioTrack?.url
+                ? `
+                  <div class="map-popup-audio" data-audio-player>
+                    <audio preload="metadata" src="${esc(place.arAudioTrack.url)}"></audio>
+                    <button type="button" class="map-audio-play" data-audio-toggle aria-label="Sesli rehberi oynat">
+                      <i data-lucide="play" aria-hidden="true"></i>
+                    </button>
+                    <div class="map-audio-main">
+                      <div class="map-audio-meta">
+                        <span class="map-audio-label">
+                          <i data-lucide="headphones" aria-hidden="true"></i>
+                          <span>Sesli Rehber</span>
+                        </span>
+                        <span class="map-audio-time" data-audio-time>0:00</span>
+                      </div>
+                      <div class="map-audio-track" data-audio-track role="slider" aria-label="Ses konumu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+                        <div class="map-audio-fill" data-audio-fill></div>
+                      </div>
+                    </div>
+                  </div>
+                `
+                : ''
+            }
           </div>
           <div class="map-popup-actions">
             <a class="btn btn-primary btn-sm" href="#/durak/${encodeURIComponent(place.id)}">
@@ -491,12 +560,171 @@ export function mountMapView(container, queryParams) {
     `;
   }
 
+  function pausePopupAudio(root = container) {
+    root?.querySelectorAll('.map-popup-audio audio').forEach((audio) => {
+      try {
+        audio.pause();
+      } catch {}
+    });
+  }
+
+  function launchDetailCurtainTransition(targetHref, cardEl) {
+    if (document.querySelector('.map-detail-curtain')) return;
+    pausePopupAudio(cardEl || container);
+
+    const curtain = document.createElement('div');
+    curtain.className = 'map-detail-curtain';
+    curtain.setAttribute('aria-hidden', 'true');
+    curtain.innerHTML = `
+      <div class="map-curtain-stripe"></div>
+      <div class="map-curtain-panel">
+        ${renderPopupBackgroundSvg()}
+      </div>
+    `;
+    document.body.appendChild(curtain);
+
+    if (cardEl) {
+      cardEl.classList.add('is-curtain-launching');
+    }
+
+    setTimeout(() => {
+      window.__skipNextRouteTransition = true;
+      window.location.hash = targetHref;
+      if (cardEl) {
+        cardEl.classList.remove('is-curtain-launching');
+      }
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          curtain.classList.add('is-revealing');
+          setTimeout(() => {
+            curtain.remove();
+          }, 280);
+        });
+      });
+    }, 580);
+  }
+
+  function bindPopupCardEvents(cardEl, place) {
+    if (!cardEl) return;
+    cardEl.querySelector('#popup-close-btn')?.addEventListener('click', () => {
+      selectPlace(null, false);
+    });
+
+    const detailLink = cardEl.querySelector('.map-popup-actions a[href^="#/durak/"]');
+    detailLink?.addEventListener('click', (e) => {
+      if (prefersReduced || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      const href = detailLink.getAttribute('href');
+      if (href) {
+        launchDetailCurtainTransition(href, cardEl);
+      }
+    });
+
+    const photos = Array.isArray(place.photos) ? place.photos : [];
+    if (photos.length > 1) {
+      let photoIdx = 0;
+      const stage = cardEl.querySelector('.map-popup-media-stage');
+      const bars = Array.from(cardEl.querySelectorAll('[data-photo-idx]'));
+
+      const showPhoto = (nextIdx) => {
+        photoIdx = (nextIdx + photos.length) % photos.length;
+        if (stage) {
+          stage.innerHTML = renderPlaceImage(photos[photoIdx], place.name);
+        }
+        bars.forEach((bar, idx) => {
+          const isActive = idx === photoIdx;
+          bar.classList.toggle('is-active', isActive);
+          bar.setAttribute('aria-selected', String(isActive));
+        });
+      };
+
+      cardEl.querySelectorAll('[data-photo-nav]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const dir = Number(btn.getAttribute('data-photo-nav')) || 1;
+          showPhoto(photoIdx + dir);
+        });
+      });
+
+      bars.forEach((bar) => {
+        bar.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number(bar.getAttribute('data-photo-idx'));
+          if (Number.isFinite(idx)) showPhoto(idx);
+        });
+      });
+    }
+
+    const player = cardEl.querySelector('[data-audio-player]');
+    if (player) {
+      const audio = player.querySelector('audio');
+      const toggleBtn = player.querySelector('[data-audio-toggle]');
+      const timeEl = player.querySelector('[data-audio-time]');
+      const trackEl = player.querySelector('[data-audio-track]');
+      const fillEl = player.querySelector('[data-audio-fill]');
+
+      const syncAudioUi = () => {
+        if (!audio) return;
+        const isPlaying = !audio.paused && !audio.ended;
+        player.classList.toggle('is-playing', isPlaying);
+        if (toggleBtn) {
+          toggleBtn.setAttribute('aria-label', isPlaying ? 'Sesli rehberi duraklat' : 'Sesli rehberi oynat');
+          toggleBtn.innerHTML = `<i data-lucide="${isPlaying ? 'pause' : 'play'}" aria-hidden="true"></i>`;
+          refreshIcons(toggleBtn);
+        }
+      };
+
+      const syncProgress = () => {
+        if (!audio) return;
+        const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        const cur = audio.currentTime || 0;
+        const pct = dur ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+        if (fillEl) fillEl.style.width = `${pct}%`;
+        if (trackEl) trackEl.setAttribute('aria-valuenow', String(Math.round(pct)));
+        if (timeEl) {
+          timeEl.textContent = dur ? `${formatAudioTime(cur)} / ${formatAudioTime(dur)}` : formatAudioTime(cur);
+        }
+      };
+
+      toggleBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!audio) return;
+        if (audio.paused) {
+          audio.play().catch(() => {});
+        } else {
+          audio.pause();
+        }
+      });
+
+      trackEl?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        const rect = trackEl.getBoundingClientRect();
+        const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        audio.currentTime = ratio * audio.duration;
+        syncProgress();
+      });
+
+      audio?.addEventListener('play', syncAudioUi);
+      audio?.addEventListener('pause', syncAudioUi);
+      audio?.addEventListener('ended', () => {
+        syncAudioUi();
+        syncProgress();
+      });
+      audio?.addEventListener('loadedmetadata', syncProgress);
+      audio?.addEventListener('timeupdate', syncProgress);
+    }
+  }
+
   function renderPopup() {
     const host = container.querySelector('#map-popup-host');
     if (!host) return;
     const place = state.selectedId ? placesRepo.findById(state.selectedId) : null;
     if (!place) {
       renderedPopupId = null;
+      pausePopupAudio(host);
       const existing = host.querySelector('.map-popup-overlay');
       if (!existing || prefersReduced) {
         clearTimeout(popupExitTimer);
@@ -552,6 +780,7 @@ export function mountMapView(container, queryParams) {
         existingSlot.querySelectorAll('.map-popup-card.is-exiting').forEach((el) => el.remove());
         const oldCard = existingSlot.querySelector('.map-popup-card');
         if (oldCard) {
+          pausePopupAudio(oldCard);
           oldCard.classList.remove('is-switching-in');
           oldCard.classList.add('is-exiting');
           oldCard.removeAttribute('id');
@@ -564,9 +793,7 @@ export function mountMapView(container, queryParams) {
         const newCard = tpl.content.firstElementChild;
         existingSlot.appendChild(newCard);
         refreshIcons(newCard);
-        newCard.querySelector('#popup-close-btn')?.addEventListener('click', () => {
-          selectPlace(null, false);
-        });
+        bindPopupCardEvents(newCard, place);
         return;
       }
     }
@@ -582,9 +809,7 @@ export function mountMapView(container, queryParams) {
     `;
 
     refreshIcons(host);
-    host.querySelector('#popup-close-btn')?.addEventListener('click', () => {
-      selectPlace(null, false);
-    });
+    bindPopupCardEvents(host.querySelector('.map-popup-card'), place);
   }
 
   function selectPlace(id, focusMap = true) {
@@ -1057,6 +1282,7 @@ export function mountMapView(container, queryParams) {
     },
     onDeactivate() {
       isActive = false;
+      pausePopupAudio(container);
       cancelSearchEnterTimers();
       if (glassRaf) {
         cancelAnimationFrame(glassRaf);
@@ -1071,6 +1297,7 @@ export function mountMapView(container, queryParams) {
     },
     destroy() {
       isActive = false;
+      pausePopupAudio(container);
       cancelSearchEnterTimers();
       if (glassRaf) cancelAnimationFrame(glassRaf);
       if (updateUnifiedGlassPathFn) window.removeEventListener('resize', updateUnifiedGlassPathFn);

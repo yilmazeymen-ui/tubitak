@@ -15,10 +15,10 @@ import { initDevPalette } from './devPalette.js';
 import { routeStore } from './routeStore.js';
 import { themeStore } from './themeStore.js';
 import { brandLogoImg, initImageFallbackHandler, refreshIcons, showToast } from './ui.js';
-import { mountDetailView } from './views/detailView.js?v=44';
+import { mountDetailView } from './views/detailView.js?v=45';
 import { mountDevView } from './views/devView.js?v=44';
 import { mountHomeView } from './views/homeView.js?v=44';
-import { mountMapView } from './views/mapView.js?v=45';
+import { mountMapView } from './views/mapView.js?v=53';
 import { mountNearbyView } from './views/nearbyView.js?v=44';
 import { mountRouteBuilderView } from './views/routeBuilderView.js?v=44';
 import { mountRouteView } from './views/routeView.js?v=44';
@@ -545,7 +545,12 @@ function navigate() {
     }
   };
 
-  if (!direction || prefersReducedMotion()) {
+  const skipNextTransition = Boolean(window.__skipNextRouteTransition);
+  if (skipNextTransition) {
+    window.__skipNextRouteTransition = false;
+  }
+
+  if (skipNextTransition || !direction || prefersReducedMotion()) {
     if (activeRouteTransition) {
       try {
         activeRouteTransition.skipTransition();
